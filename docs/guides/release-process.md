@@ -9,7 +9,19 @@ Releases are produced only by `.github/workflows/release.yml` with semantic-rele
 | `dev` | Pre-release (`vX.Y.Z-dev.N`) | Morphe Manager users who enable pre-releases for this source |
 | `main` | Stable (`vX.Y.Z`) | Everyone who added this source |
 
-- All commits land on `dev`. For a stable release, merge `dev` into `main` with a plain merge commit (never squash or rebase), then the workflow back-merges `main` into `dev`.
+This is a solo repository, so changes do not go through pull requests:
+
+- **Patch work** goes to `dev` first, so it ships as a pre-release you can test from Morphe Manager.
+- **Small, safe changes** (docs, tooling, `chore:` fixes, or a fix already verified on `dev`) may be committed straight to `main`. A `feat:` or `fix:` commit on `main` publishes a stable release immediately, so only do that when it is ready for every user.
+- **Promote `dev` to stable** by merging locally with a plain merge commit (never squash or rebase, which would break semantic-release's history):
+
+  ```bash
+  git switch main && git pull --ff-only
+  git merge --no-ff dev
+  git push origin main
+  ```
+
+- **Keep `dev` in sync.** After a stable release, the release workflow back-merges `main` into `dev` and pushes it, so run `git pull` on `dev` before continuing. After a direct `chore:` commit to `main` (which makes no release), merge it yourself: `git switch dev && git merge main && git push`.
 - Never force push either branch and never rewrite a release commit; fix a bad release with a new one.
 
 ## What triggers a release
@@ -31,6 +43,6 @@ Releases are produced only by `.github/workflows/release.yml` with semantic-rele
 
 ## One-time repository settings
 
-- Settings > Actions > General > Workflow permissions: allow GitHub Actions to create and approve pull requests (needed by the back-merge PR).
+- None are required. The template's "allow GitHub Actions to create and approve pull requests" setting only served its auto-PR workflow, which this repo removed (the release back-merge pushes directly).
 - Optional signing: `./gradlew generateSigningKey`, commit `morphe-signing.pub`, store `morphe-signing.key` as the `MORPHE_SIGNING_KEY` secret, keep a backup off-machine, and delete the local key. Never commit the key (`npm run check` fails if it is tracked).
 - Optional: `patches-bundle.png` at the repo root for the icon in Morphe Manager.
