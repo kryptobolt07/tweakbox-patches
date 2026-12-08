@@ -138,7 +138,7 @@ local.properties
 /analysis/*
 !/analysis/README.md
 # Patched APKs, patch results and scratch from scripts/patch-apk.sh
-/artifacts/
+/artifacts
 # Local Morphe Desktop jar and other downloaded tools
 /tools/
 # App packages from APKMirror and others

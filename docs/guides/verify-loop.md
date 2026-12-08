@@ -21,7 +21,7 @@ CI runs L0 (`checks.yml`) and L1 (`release.yml`) on every push. L2 and L3 need t
 
 ## 0. Start
 
-- `git status`; work on `dev`; preserve unrelated changes; stage explicit paths.
+- `git status`; work on `dev` (small, safe non-patch changes may go straight to `main`, see `docs/guides/release-process.md`); preserve unrelated changes; stage explicit paths.
 - Scratch, decompiles and captures go to `analysis/<app>/` and `artifacts/` (both git-ignored).
 - If the user asks for less than the full loop, run what is cheap (L0–L1, L2 if the APK is present) and state clearly what was not verified.
 
@@ -76,7 +76,7 @@ scripts/patch-apk.sh analysis/<app>/<version>/original.apk
 
 - Update the spec in place: versions verified, expectation results, *Verification record* (date, levels run, what is not verified).
 - Run the follow-up check from `AGENTS.md` (feature map, plan checkboxes, `Compatibility`, README). Fix small items now and log larger ones in `docs/TODO.md`.
-- Commit on `dev` with explicit paths: `feat:` for a new patch or option, `fix:` for a repair. Never commit APKs, decompiles or `artifacts/`.
+- Commit on `dev` (pre-release first) with explicit paths: `feat:` for a new patch or option, `fix:` for a repair. Never commit APKs, decompiles or `artifacts/`.
 
 ## 8. Report to the user
 

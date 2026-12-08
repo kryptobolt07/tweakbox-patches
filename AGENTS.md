@@ -4,7 +4,7 @@ Operating manual for all contributors and coding agents working on **Tweakbox Pa
 
 ## Guardrails
 
-- **Git & branches:** Inspect `git status` before editing; preserve unrelated changes; stage explicit paths only. All work lands on `dev`; `main` only receives plain (never squashed) merges from `dev` for stable releases. Never push, merge to `main`, rewrite history, force push, or discard changes without the user's authorization.
+- **Git & branches (solo repo, no pull requests):** Inspect `git status` before editing; preserve unrelated changes; stage explicit paths only. Patch work goes to `dev` (pre-release channel) by default. Small, safe changes such as docs, tooling and `chore:` fixes may be committed straight to `main` when the user is fine with that. Promote `dev` to stable by merging locally, never through a PR: `git switch main && git merge --no-ff dev`, then push, never squash or rebase. After committing directly to `main`, bring `dev` up to date with `git switch dev && git merge main`. Never push, rewrite history, force push, or discard changes without the user's authorization. See `docs/guides/release-process.md`.
 - **Commit types decide releases:** Use only `feat:` (new patch or option, minor pre-release), `fix:` (patch pre-release) and `chore:` (no release: docs, tooling, refactors). Write `feat:`/`fix:` subjects for users: they become the changelog.
 - **Releases are automated:** Never create releases or tags by hand and never edit generated files: `patches-list.json`, `patches-bundle.json`, `PATCHES.md`, `CHANGELOG.md`, and the README section between `PATCHES_START` and `PATCHES_END`. `release.yml` and `.releaserc` own them; change those files instead of writing new release scripts.
 - **No copyrighted or secret material in git:** Never commit APKs (`*.apk`, `*.apkm`, `*.xapk`, `*.apks`), decompiled sources, `.mpp` bundles, `morphe-signing.key`, or GitHub tokens. Decompiled code and captures go only in the git-ignored `analysis/` and `artifacts/` folders (see `docs/guides/reverse-engineering.md`).
@@ -38,6 +38,7 @@ Before finishing any change, check downstream impact: the patch's living spec, `
 ## Standard Commands
 
 - `npm run check` — fast repo-health checks: feature map paths and coverage, plan progress parity, TODO ids, and no APKs, bundles or keys tracked in git
+- `scripts/decompile.sh <app.apk>` — jadx + apktool into `analysis/<package>/<version>/` (git-ignored)
 - `./gradlew buildAndroid` — build patches and extensions into `patches/build/libs/patches-*.mpp` (also runs `checkAndroidApi`, which fails on JDK APIs missing on Android)
 - `./gradlew check` — compile plus the Android API check and any extension unit tests
 - `java -jar <morphe-desktop>-all.jar patch --patches patches/build/libs/patches-<version>.mpp --validate <app>.apk` — apply the bundle and fail on fingerprints that do not match exactly one method (`docs/guides/verify-loop.md`)

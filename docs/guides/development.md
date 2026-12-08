@@ -4,7 +4,7 @@ Contributor setup for **Tweakbox Patches**. For the patch workflow see `docs/gui
 
 ## Prerequisites
 
-- **JDK 21 or newer** (CI uses Temurin 21). Check with `java -version`.
+- **A full JDK 21 or newer** (CI uses Temurin 21). It must include `javac`: a JRE-only Java fails the extension build with "does not provide the required capabilities: [JAVA_COMPILER]". Check with `javac -version`; point `JAVA_HOME` (and `org.gradle.java.installations.paths` in `$GRADLE_USER_HOME/gradle.properties`) at the JDK.
 - **Android SDK** with a platform matching `compileSdk` (extensions are built as Android modules). Set `ANDROID_HOME`, or `sdk.dir` in a git-ignored `local.properties`.
 - **GitHub Packages token:** the Morphe Gradle plugin and patcher are published to GitHub Packages, which needs authentication even for public packages. Either:
   - add `gpr.user = <github user>` and `gpr.key = <PAT with read:packages>` to `~/.gradle/gradle.properties` (never the repo's `gradle.properties`), or
@@ -12,7 +12,19 @@ Contributor setup for **Tweakbox Patches**. For the patch workflow see `docs/gui
 - **Node.js** (LTS) for `npm run check` and the release tooling.
 - **Morphe Desktop** for L2/L3: `gh release download -R MorpheApp/morphe-desktop --pattern '*-all.jar' -D tools` (`tools/` is git-ignored), or set `MORPHE_DESKTOP_JAR`.
 - **adb** (Android platform-tools) and an emulator or test device for L3.
-- Optional: [jadx](https://github.com/skylot/jadx) and [apktool](https://apktool.org) for reverse engineering.
+- [jadx](https://github.com/skylot/jadx) and [apktool](https://apktool.org) **3.x** for reverse engineering (`scripts/decompile.sh` runs both). Older distro apktool packages (2.7) fail on current Android resource tables.
+- Optional speed-ups: [scrcpy](https://github.com/Genymobile/scrcpy) (mirror and record the device), [Frida](https://frida.re) with a matching `frida-server` (confirm a method is the right one at runtime before writing a fingerprint), and an HTTP proxy such as HTTP Toolkit (find server field and flag names to use as anchors).
+
+### Environment variables
+
+| Variable | Used by | Purpose |
+|---|---|---|
+| `ANDROID_HOME` | Gradle, emulator | Android SDK location (or `sdk.dir` in `local.properties`) |
+| `GRADLE_USER_HOME` | Gradle | Where Gradle caches live and where `gpr.user` / `gpr.key` go (default `~/.gradle`) |
+| `MORPHE_DESKTOP_JAR` | `scripts/patch-apk.sh` | Morphe Desktop jar (default: newest `tools/morphe-desktop-*-all.jar`) |
+| `TWEAKBOX_ANALYSIS` | `scripts/decompile.sh` | Store decompiled apps on a roomier disk; `analysis/<package>` becomes a symlink |
+
+Decompiles (1–3 GB per app version), Gradle caches, SDK images and the IDE add up quickly. Put them on a disk with room via these variables. `artifacts/` may also be a symlink to another disk (it is git-ignored).
 
 ## Commands
 
@@ -22,6 +34,7 @@ npm run check                        # repo health and patch convention checks (
 npm run test:tooling                 # tests for the repo's own scripts
 ./gradlew buildAndroid               # patches/build/libs/patches-<version>.mpp (+ checkAndroidApi)
 ./gradlew check                      # compile, Android API check, extension unit tests
+scripts/decompile.sh <app.apk>       # jadx + apktool into analysis/<package>/<version>/
 scripts/patch-apk.sh <app.apk>       # build + patch with --validate, output in artifacts/patched/
 scripts/patch-apk.sh --install <apk> # same, then install on the adb device
 ```
@@ -37,7 +50,7 @@ scripts/patch-apk.sh --install <apk> # same, then install on the adb device
 | `patches/build.gradle.kts` | Bundle metadata (`about`), Android API check |
 | `extensions/<module>/` | Java code merged into the patched app (`.mpe`) |
 | `docs/` | Feature map, specs, guides, plans, TODO backlog |
-| `scripts/` | `check-repo-health.mjs`, `patch-apk.sh` |
+| `scripts/` | `check-repo-health.mjs`, `decompile.sh`, `patch-apk.sh` |
 | `tests/tooling/` | `node:test` suites for `scripts/` |
 | `analysis/`, `artifacts/`, `tools/` | Local only, git-ignored: decompiles, patch results, downloaded jars |
 
