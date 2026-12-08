@@ -7,6 +7,7 @@ One-page lookup from each app and patch area to its patch sources, extension sou
 | App (package) | Patches | Patch sources | Extension sources | Specs | Compatibility |
 |---|---|---|---|---|---|
 | **Example (template)** *(`com.example.app`; remove with T-001)* | Example Patch, internal patch | `patches/src/main/kotlin/app/tweakbox/patches/example/*.kt` | `extensions/extension/src/main/java/app/tweakbox/extension/ExamplePatch.java` | — | `COMPATIBILITY_EXAMPLE*` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt` |
+| **Reddit** (`com.reddit.frontpage`) | Search chat messages (opt-in scaffold) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt` | `extensions/reddit/` | `docs/specs/reddit-chat-search-spec.md` | `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt` (experimental `2026.49.0`) |
 
 ## Shared & tooling
 
@@ -14,7 +15,7 @@ One-page lookup from each app and patch area to its patch sources, extension sou
 |---|---|---|
 | Shared constants | `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt` | One `Compatibility` per app with pinned versions |
 | Patch list generator | `patches/src/main/kotlin/util/PatchListGenerator.kt` | Writes `patches-list.json` during release (template-owned) |
-| Bundle metadata & build | `patches/build.gradle.kts`, `extensions/extension/build.gradle.kts`, `settings.gradle.kts`, `gradle/libs.versions.toml` | `about` block, Android API check, extension `.mpe` names |
+| Bundle metadata & build | `patches/build.gradle.kts`, `extensions/extension/build.gradle.kts`, `extensions/reddit/build.gradle.kts`, `settings.gradle.kts`, `gradle/libs.versions.toml` | `about` block, Android API check, extension `.mpe` names |
 | Repo health checks | `scripts/check-repo-health.mjs`, `tests/tooling/check-repo-health.test.mjs` | `npm run check`, `npm run test:tooling` |
 | Patch helper | `scripts/patch-apk.sh` | Build, patch with `--validate`, install; evidence in `artifacts/` |
 | Decompile helper | `scripts/decompile.sh` | jadx + apktool into `analysis/<package>/<version>/` |

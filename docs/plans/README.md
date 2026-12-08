@@ -6,4 +6,4 @@ Create plans from `docs/templates/plan.md`. Every commit completing plan items f
 
 | Plan | Status | Progress | Summary |
 |---|---|---|---|
-| _none yet_ | | | |
+| [Reddit chat search](active/reddit-chat-search.md) | `in-progress` | 3 / 6 | Opt-in search for loaded messages in the open conversation |
