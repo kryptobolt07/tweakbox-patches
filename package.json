@@ -1,4 +1,9 @@
 {
+  "scripts": {
+    "check": "node scripts/check-repo-health.mjs",
+    "check:strict": "node scripts/check-repo-health.mjs --strict",
+    "test:tooling": "node --test \"tests/tooling/**/*.test.mjs\""
+  },
   "devDependencies": {
     "@cleyrop-org/semantic-release-backmerge": "^6.2.0",
     "@MorpheApp/changelog": "git+https://github.com/MorpheApp/changelog.git#bundle",

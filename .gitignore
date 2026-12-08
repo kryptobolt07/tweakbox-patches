@@ -132,3 +132,20 @@ node_modules/
 # Ignore IDEA files
 .idea/
 local.properties
+
+### Tweakbox dev environment
+# Decompiled apps and research notes (copyrighted, never commit; see docs/guides/reverse-engineering.md)
+/analysis/*
+!/analysis/README.md
+# Patched APKs, patch results and scratch from scripts/patch-apk.sh
+/artifacts/
+# Local Morphe Desktop jar and other downloaded tools
+/tools/
+# App packages from APKMirror and others
+*.apkm
+*.xapk
+*.apks
+*.mpp
+# Claude Code worktrees
+/.claude/worktrees/
+.kotlin/

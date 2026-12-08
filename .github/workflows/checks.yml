@@ -1,0 +1,37 @@
+name: Checks
+
+# L0 repo health and patch convention checks (docs/guides/verify-loop.md).
+# The build itself is verified by release.yml on every push.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Repo health
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Repo health checks
+        run: node scripts/check-repo-health.mjs
+
+      - name: Tooling tests
+        run: node --test "tests/tooling/**/*.test.mjs"
