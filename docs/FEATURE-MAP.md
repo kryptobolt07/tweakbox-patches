@@ -17,5 +17,6 @@ One-page lookup from each app and patch area to its patch sources, extension sou
 | Bundle metadata & build | `patches/build.gradle.kts`, `extensions/extension/build.gradle.kts`, `settings.gradle.kts`, `gradle/libs.versions.toml` | `about` block, Android API check, extension `.mpe` names |
 | Repo health checks | `scripts/check-repo-health.mjs`, `tests/tooling/check-repo-health.test.mjs` | `npm run check`, `npm run test:tooling` |
 | Patch helper | `scripts/patch-apk.sh` | Build, patch with `--validate`, install; evidence in `artifacts/` |
+| Decompile helper | `scripts/decompile.sh` | jadx + apktool into `analysis/<package>/<version>/` |
 | CI | `.github/workflows/checks.yml`, `.github/workflows/release.yml` | L0 checks on every push; build and semantic release |
 | Agent & contributor docs | `AGENTS.md`, `CLAUDE.md`, `.claude/skills/verify-loop/SKILL.md`, `docs/guides/verify-loop.md`, `docs/guides/patch-conventions.md`, `docs/guides/reverse-engineering.md`, `docs/guides/development.md`, `docs/guides/release-process.md`, `docs/templates/spec.md`, `docs/templates/plan.md` | |

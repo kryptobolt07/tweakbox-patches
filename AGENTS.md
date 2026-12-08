@@ -38,6 +38,7 @@ Before finishing any change, check downstream impact: the patch's living spec, `
 ## Standard Commands
 
 - `npm run check` — fast repo-health checks: feature map paths and coverage, plan progress parity, TODO ids, and no APKs, bundles or keys tracked in git
+- `scripts/decompile.sh <app.apk>` — jadx + apktool into `analysis/<package>/<version>/` (git-ignored)
 - `./gradlew buildAndroid` — build patches and extensions into `patches/build/libs/patches-*.mpp` (also runs `checkAndroidApi`, which fails on JDK APIs missing on Android)
 - `./gradlew check` — compile plus the Android API check and any extension unit tests
 - `java -jar <morphe-desktop>-all.jar patch --patches patches/build/libs/patches-<version>.mpp --validate <app>.apk` — apply the bundle and fail on fingerprints that do not match exactly one method (`docs/guides/verify-loop.md`)

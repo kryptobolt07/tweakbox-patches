@@ -16,6 +16,8 @@ Decompiled code is the app vendor's copyright. Keep it local and record only you
 
 ## Tools
 
+`scripts/decompile.sh <apk|apkm|xapk>` reads the package and version with `aapt2`, then runs jadx and apktool in parallel into `analysis/<package>/<version>/`. With `TWEAKBOX_ANALYSIS` set, the data is stored on that disk and `analysis/<package>` is a symlink.
+
 - [jadx](https://github.com/skylot/jadx) (`jadx-gui` to browse, `jadx -d analysis/<app>/<version>/jadx <apk>` to dump) for Java-like reading and string search.
 - [apktool](https://apktool.org) (`apktool d -o analysis/<app>/<version>/apktool <apk>`) for smali, `res/values/public.xml` resource ids and the manifest.
 - `aapt2 dump badging <apk>` or `apkanalyzer manifest version-name <apk>` for package name, version name and version code.
