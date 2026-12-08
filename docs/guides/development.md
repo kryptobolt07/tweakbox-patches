@@ -12,7 +12,7 @@ Contributor setup for **Tweakbox Patches**. For the patch workflow see `docs/gui
 - **Node.js** (LTS) for `npm run check` and the release tooling.
 - **Morphe Desktop** for L2/L3: `gh release download -R MorpheApp/morphe-desktop --pattern '*-all.jar' -D tools` (`tools/` is git-ignored), or set `MORPHE_DESKTOP_JAR`.
 - **adb** (Android platform-tools) and an emulator or test device for L3.
-- [jadx](https://github.com/skylot/jadx) and [apktool](https://apktool.org) for reverse engineering (`scripts/decompile.sh` runs both).
+- [jadx](https://github.com/skylot/jadx) and [apktool](https://apktool.org) **3.x** for reverse engineering (`scripts/decompile.sh` runs both). Older distro apktool packages (2.7) fail on current Android resource tables.
 - Optional speed-ups: [scrcpy](https://github.com/Genymobile/scrcpy) (mirror and record the device), [Frida](https://frida.re) with a matching `frida-server` (confirm a method is the right one at runtime before writing a fingerprint), and an HTTP proxy such as HTTP Toolkit (find server field and flag names to use as anchors).
 
 ### Environment variables

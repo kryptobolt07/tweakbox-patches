@@ -30,8 +30,10 @@ case "${input,,}" in
     apk="$tmp/base.apk" ;;
 esac
 
-badging="$(aapt2 dump badging "$apk" 2>/dev/null | head -n1)"
-pkg="$(sed -n "s/.*name='\([^']*\)'.*/\1/p" <<<"$badging")"
+# Write to a file first: piping aapt2 into head would SIGPIPE it and trip `set -o pipefail`.
+aapt2 dump badging "$apk" >"$tmp/badging" 2>/dev/null || true
+badging="$(grep -m1 "^package:" "$tmp/badging" || true)"
+pkg="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<<"$badging")"
 ver="$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<<"$badging")"
 [[ -n "$pkg" && -n "$ver" ]] || { echo "could not read package/version with aapt2" >&2; exit 1; }
 
