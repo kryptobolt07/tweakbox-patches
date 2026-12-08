@@ -1,0 +1,21 @@
+# Feature Map
+
+One-page lookup from each app and patch area to its patch sources, extension sources, specs and pinned compatibility. Update it in the same commit whenever files are added, renamed or removed. `npm run check` verifies every listed path exists and every patch and extension source is listed (by path or glob).
+
+## Patches by app
+
+| App (package) | Patches | Patch sources | Extension sources | Specs | Compatibility |
+|---|---|---|---|---|---|
+| **Example (template)** *(`com.example.app`; remove with T-001)* | Example Patch, internal patch | `patches/src/main/kotlin/app/tweakbox/patches/example/*.kt` | `extensions/extension/src/main/java/app/tweakbox/extension/ExamplePatch.java` | — | `COMPATIBILITY_EXAMPLE*` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt` |
+
+## Shared & tooling
+
+| Area | Files | Notes |
+|---|---|---|
+| Shared constants | `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt` | One `Compatibility` per app with pinned versions |
+| Patch list generator | `patches/src/main/kotlin/util/PatchListGenerator.kt` | Writes `patches-list.json` during release (template-owned) |
+| Bundle metadata & build | `patches/build.gradle.kts`, `extensions/extension/build.gradle.kts`, `settings.gradle.kts`, `gradle/libs.versions.toml` | `about` block, Android API check, extension `.mpe` names |
+| Repo health checks | `scripts/check-repo-health.mjs`, `tests/tooling/check-repo-health.test.mjs` | `npm run check`, `npm run test:tooling` |
+| Patch helper | `scripts/patch-apk.sh` | Build, patch with `--validate`, install; evidence in `artifacts/` |
+| CI | `.github/workflows/checks.yml`, `.github/workflows/release.yml` | L0 checks on every push; build and semantic release |
+| Agent & contributor docs | `AGENTS.md`, `CLAUDE.md`, `.claude/skills/verify-loop/SKILL.md`, `docs/guides/verify-loop.md`, `docs/guides/patch-conventions.md`, `docs/guides/reverse-engineering.md`, `docs/guides/development.md`, `docs/guides/release-process.md`, `docs/templates/spec.md`, `docs/templates/plan.md` | |

@@ -1,0 +1,18 @@
+# Rolling TODO & Follow-Up Backlog
+
+Keep this file short (under ~100 lines). Follow the "Fix Now or Log It" rule in `AGENTS.md`: fix small, directly caused items in the same commit; log larger or out-of-scope follow-ups here; give multi-step work (3+ coordinated tasks) a plan in `docs/plans/active/`.
+
+Format: `- [ ] **T-NNN** \`[area]\` What to do — *Files:* … — *Why/Origin:* … — *Done when:* …`. Ids are never reused (`npm run check` rejects duplicates). Flip to `- [x]` in the commit that finishes an item; prune done items once more than ~15 pile up.
+
+---
+
+## Now / High Priority
+
+- [ ] **T-001** `[patches]` Replace the template's example patch with the first real Tweakbox patch, then delete `ExamplePatch.kt`, `InternalPatch.kt`, the example `Fingerprints.kt`, the example extension class and the `COMPATIBILITY_EXAMPLE*` constants — *Files:* `patches/src/main/kotlin/app/tweakbox/patches/example/`, `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`, `extensions/extension/`, `docs/FEATURE-MAP.md` — *Why/Origin:* Template scaffolding — *Done when:* the first app has a spec, a pinned `Compatibility` and passes the verify loop through L2, and no example code remains.
+- [ ] **T-002** `[repo]` Allow GitHub Actions to create and approve pull requests (Settings > Actions > General > Workflow permissions) — *Files:* repository settings only — *Why/Origin:* Template setup step 3; `release.yml` back-merge PRs need it — *Done when:* the setting is on (user action).
+
+## Follow-Ups & Hygiene
+
+- [ ] **T-003** `[release]` Decide on release signing: run `./gradlew generateSigningKey`, commit `morphe-signing.pub`, and add `MORPHE_SIGNING_KEY` as a repository secret — *Files:* `morphe-signing.pub` — *Why/Origin:* Template optional step 9 — *Done when:* releases are signed, or the decision not to sign is recorded here.
+- [ ] **T-004** `[repo]` Add a `patches-bundle.png` icon for Morphe Manager, and decide on AI issue triage (add the `OPENROUTER_API_KEY` secret or disable the workflow) — *Files:* `patches-bundle.png`, `.github/workflows/issue_triage.yml` — *Why/Origin:* Template optional steps 7 and 10 — *Done when:* the icon is committed and triage is either configured or disabled.
+- [ ] **T-005** `[dev-env]` Install the Android SDK and add GitHub Packages credentials on the main dev machine so L1 runs locally (it currently only runs in CI) — *Files:* `~/.gradle/gradle.properties`, `local.properties` (both outside git) — *Why/Origin:* First local `./gradlew` run had no SDK or `read:packages` token — *Done when:* `./gradlew buildAndroid` succeeds locally.

@@ -144,6 +144,10 @@ To triage an issue again, such as after a failed run, use Actions > Issue triage
 
 See the [Morphe documentation](https://github.com/MorpheApp/morphe-documentation) for more information.
 
+### 🧑‍💻 Contributing
+
+Contributors and coding agents start with [AGENTS.md](AGENTS.md). Setup is in [docs/guides/development.md](docs/guides/development.md), the build-and-verify workflow (`npm run check`, `./gradlew buildAndroid`, `scripts/patch-apk.sh`) is in [docs/guides/verify-loop.md](docs/guides/verify-loop.md), and patch rules are in [docs/guides/patch-conventions.md](docs/guides/patch-conventions.md).
+
 ## 📜 License
 
 Tweakbox Patches are licensed under the [GNU General Public License v3.0](LICENSE)
