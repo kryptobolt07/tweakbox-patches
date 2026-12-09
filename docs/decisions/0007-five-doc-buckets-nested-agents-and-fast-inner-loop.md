@@ -1,10 +1,11 @@
 # 0007. Collapse docs to five buckets, nest AGENTS.md rules, and separate inner loop
 
 - **Status:** `accepted`
+- **Supersedes:** [0001](0001-record-decisions-journal-and-tiered-plans.md)
 - **Date:** `2026-12-09`
 - **Scope:** `repo`
 - **Summary:** Collapse 11 overlapping doc buckets into 5 (specs, app dossiers, TODO, ADRs, optional journal), move domain rules to nested AGENTS.md files, add `brief.mjs` and `apk-slice.mjs`, and keep repo hygiene at commit time.
-- **Related:** [ADR 0001](0001-record-decisions-journal-and-tiered-plans.md) (superseded), [ADR 0006](0006-code-synced-specs-splittable-docs-and-traceability.md), [docs/README.md](../README.md)
+- **Related:** [ADR 0006](0006-code-synced-specs-splittable-docs-and-traceability.md), [docs/README.md](../README.md)
 
 ## Context
 

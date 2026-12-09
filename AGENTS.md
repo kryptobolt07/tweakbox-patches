@@ -7,7 +7,7 @@ Third-party patch source for Morphe (never use "Morphe" in project branding). Fo
 - **No vendor code or secrets in Git:** Never commit APKs, decompiled sources, smali, obfuscated names, `.mpp` bundles, `morphe-signing.key`, or tokens. Raw RE goes only in git-ignored `analysis/` and `artifacts/`.
 - **Git & releases:** Patches → `dev`; spikes → `poc/<slug>`; safe docs/tooling `chore:` → `main`. Promote with `git switch main && git merge --no-ff dev`. Commits: `feat:`, `fix:`, `chore:`. Never edit generated release files (`patches-*.json`, `PATCHES.md`, `CHANGELOG.md`, README `PATCHES_START..END`).
 - **Device testing:** User's emulator/device only, read-only (no credentials, CAPTCHAs, posting, or account changes).
-- **Session wrap-up:** Update the feature spec (`docs/specs/<app>-<feature>.md`) and `docs/TODO.md`, then run `npm run docs:index && npm run check`.
+- **Session wrap-up:** Update the feature spec (`docs/specs/<app>-<feature>.md`) and `docs/TODO.md`, then run `npm run docs:index && npm run check`. If an approach was rejected, record it in the spec's `## Dead ends` (dossier `## Pitfalls` for app-level) with `@v<version>`.
 
 ## Loops
 

@@ -22,6 +22,9 @@
  * 16. spec-coverage        every non-template app dossier with patches links a spec; active specs are listed in a dossier
  * 17. spec-targets         a shipped spec (hub + parts) names every version its Compatibility pins
  * 18. spec-code-sync       active specs with Kotlin fingerprints carry up-to-date `<!-- code-ref:start -->` blocks
+ * 19. adr-number/adr-ref   unique 4-digit ADR prefixes (file & title), valid ADR refs, bidirectional Supersedes
+ * 20. dead-ends-empty      `## Dead ends` in specs/specParts must be non-empty when present
+ * 21. exec-plan-*          `## Execution plan` integrity (IDs, deps, verify, status, shipped-open, spec-only scope)
  *
  * Warnings (exit 0 unless --strict):
  *  - custom-block          `custom = {` fingerprint blocks (allowed only when unavoidable)
@@ -48,13 +51,16 @@ import {
   headingSlugs,
   KINDS,
   KNOWLEDGE_DIRS,
+  parseTable,
   PARTS_START,
   plain,
   renderIndexes,
   renderPartIndexes,
   resolveHeaderLinks,
   resolveParentPath,
+  sectionBody,
   specSourcePaths,
+  stripHtmlComments,
   versionTags,
   walk,
 } from './docs-lib.mjs';
@@ -320,8 +326,48 @@ function checkKnowledgeBase(root, errors, warnings) {
   const docs = collectDocs(root);
   const byRel = new Map(docs.map((d) => [d.rel, d]));
 
-  // 10-11. Header metadata and hard size budgets
-  const adrNumbers = new Set(docs.filter((d) => d.kind === 'decision').map((d) => d.name.slice(0, 4)));
+  // 10-11. Header metadata, ADR uniqueness/refs, and hard size budgets
+  const decisions = docs.filter((d) => d.kind === 'decision');
+  const adrNumbers = new Set(decisions.map((d) => d.name.slice(0, 4)));
+  /** @type {Map<string, typeof decisions[number]>} */
+  const adrByNumber = new Map();
+  /** @type {Map<string, string>} */
+  const seenAdrFileNum = new Map();
+  /** @type {Map<string, string>} */
+  const seenAdrTitleNum = new Map();
+  for (const d of decisions) {
+    const fileNum = d.name.slice(0, 4);
+    if (seenAdrFileNum.has(fileNum)) {
+      errors.push(`adr-number: duplicate ADR number ${fileNum} (${seenAdrFileNum.get(fileNum)} and ${d.rel})`);
+    } else {
+      seenAdrFileNum.set(fileNum, d.rel);
+      adrByNumber.set(fileNum, d);
+    }
+    const titleNum = d.title.match(/^(\d{4})\.\s/)?.[1];
+    if (titleNum) {
+      if (seenAdrTitleNum.has(titleNum) && seenAdrTitleNum.get(titleNum) !== seenAdrFileNum.get(fileNum)) {
+        errors.push(`adr-number: duplicate ADR title number ${titleNum} (${seenAdrTitleNum.get(titleNum)} and ${d.rel})`);
+      } else if (!seenAdrTitleNum.has(titleNum)) {
+        seenAdrTitleNum.set(titleNum, d.rel);
+      }
+    }
+  }
+
+  /** Extract 4-digit ADR numbers from an ADR-bearing metadata field (ignoring dates and version strings). */
+  const adrRefsInMetaField = (/** @type {string | undefined} */ value) => {
+    if (!value) return [];
+    const scrubbed = value
+      .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
+      .replace(/@?v?\d+\.\d+(?:\.\d+)*/g, ' ');
+    /** @type {Set<string>} */
+    const out = new Set();
+    for (const m of scrubbed.matchAll(/\[(\d{4})\]\([^)]*\)/g)) out.add(m[1]);
+    for (const m of scrubbed.matchAll(/\bADR\s+(\d{4})\b/gi)) out.add(m[1]);
+    for (const m of scrubbed.matchAll(/decisions\/(\d{4})-[a-z0-9-]+\.md/g)) out.add(m[1]);
+    for (const m of scrubbed.matchAll(/(?<![A-Za-z0-9_./-])(\d{4})(?![A-Za-z0-9_.-])/g)) out.add(m[1]);
+    return [...out];
+  };
+
   for (const d of docs) {
     const def = KINDS[d.kind];
     if (!d.title) errors.push(`doc-meta: ${d.rel} has no "# Title" line`);
@@ -343,10 +389,25 @@ function checkKnowledgeBase(root, errors, warnings) {
       errors.push(`doc-meta: ${d.rel} Date does not match its file name`);
     }
     if (d.kind === 'decision') {
-      if (!d.title.startsWith(`${d.name.slice(0, 4)}. `)) errors.push(`doc-meta: ${d.rel} title must start with "${d.name.slice(0, 4)}. "`);
+      const selfNum = d.name.slice(0, 4);
+      if (!d.title.startsWith(`${selfNum}. `)) errors.push(`doc-meta: ${d.rel} title must start with "${selfNum}. "`);
+      const supersededByNums = adrRefsInMetaField(d.meta['Superseded by']);
+      const supersedesNums = adrRefsInMetaField(d.meta.Supersedes);
       if (firstWord(d.meta.Status) === 'superseded') {
-        const by = plain(d.meta['Superseded by']).match(/\d{4}/)?.[0];
-        if (!by || !adrNumbers.has(by)) errors.push(`doc-meta: ${d.rel} is superseded but "Superseded by" names no existing ADR`);
+        const valid = supersededByNums.some((n) => adrNumbers.has(n));
+        if (!valid) errors.push(`doc-meta: ${d.rel} is superseded but "Superseded by" names no existing ADR`);
+      }
+      for (const n of supersededByNums) {
+        const target = adrByNumber.get(n);
+        if (target && !adrRefsInMetaField(target.meta.Supersedes).includes(selfNum)) {
+          errors.push(`doc-meta: ${d.rel} is Superseded by ${target.rel}, but ${target.rel} lacks "- **Supersedes:**" pointing back to ${selfNum}`);
+        }
+      }
+      for (const n of supersedesNums) {
+        const target = adrByNumber.get(n);
+        if (target && !adrRefsInMetaField(target.meta['Superseded by']).includes(selfNum)) {
+          errors.push(`doc-meta: ${d.rel} Supersedes ${target.rel}, but ${target.rel} lacks "- **Superseded by:**" pointing back to ${selfNum}`);
+        }
       }
     }
     if (d.text.length > def.budget) {
@@ -355,6 +416,27 @@ function checkKnowledgeBase(root, errors, warnings) {
           ? 'split a topic into a child doc with "- **Parent:** [README](README.md)" instead of compressing detail'
           : 'split into a follow-up or link instead of repeating';
       errors.push(`doc-budget: ${d.rel} is ${d.text.length} bytes (budget ${def.budget}); ${advice}`);
+    }
+  }
+
+  // M2: adr-ref across committed docs (metadata fields Related/Supersedes/Superseded by, [NNNN](...) links, ADR NNNN)
+  const adrCheckedFiles = walk(root, 'docs').filter((f) => f.endsWith('.md') && !f.startsWith('docs/templates/'));
+  for (const rel of adrCheckedFiles) {
+    /** @type {Set<string>} */
+    const cited = new Set();
+    const doc = byRel.get(rel);
+    if (doc) {
+      for (const field of ['Related', 'Supersedes', 'Superseded by']) {
+        for (const n of adrRefsInMetaField(doc.meta[field])) cited.add(n);
+      }
+    }
+    const stripped = read(root, rel).replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
+    for (const m of stripped.matchAll(/\[(\d{4})\]\([^)]+\)/g)) cited.add(m[1]);
+    for (const m of stripped.matchAll(/\bADR\s+(\d{4})\b/g)) cited.add(m[1]);
+    for (const n of cited) {
+      if (!adrNumbers.has(n)) {
+        errors.push(`adr-ref: ${rel} cites ADR ${n}, which does not exist in docs/decisions/`);
+      }
     }
   }
   if (exists(root, 'docs/TODO.md') && read(root, 'docs/TODO.md').split('\n').length > 120) {
@@ -579,6 +661,65 @@ function checkKnowledgeBase(root, errors, warnings) {
       if (pinned.includes(tag.version) || seenStale.has(tag.version)) continue;
       seenStale.add(tag.version);
       warnings.push(`fact-freshness: ${d.rel}:${tag.line} @v${tag.version} is not in current pinned targets (${pinned.join(', ')})`);
+    }
+  }
+
+  // M3: Dead ends non-empty when present on spec / specPart
+  for (const d of docs.filter((x) => x.kind === 'spec' || x.kind === 'specPart')) {
+    const raw = sectionBody(d.text, 'Dead ends');
+    if (raw !== null && !stripHtmlComments(raw).trim()) {
+      errors.push(`dead-ends-empty: ${d.rel} has an empty "## Dead ends" section (add entries or omit the heading)`);
+    }
+  }
+
+  // M4: Execution plan integrity on spec / specPart
+  const EXEC_STATUSES = new Set(['todo', 'doing', 'done', 'dropped']);
+  for (const d of docs.filter((x) => x.kind === 'spec' || x.kind === 'specPart')) {
+    const raw = sectionBody(d.text, 'Execution plan');
+    if (raw === null) continue;
+    const rows = parseTable(stripHtmlComments(raw));
+    const parent = d.kind === 'specPart' ? byRel.get(resolveParentPath(d) ?? '') : null;
+    const specStatus = firstWord(d.kind === 'spec' ? d.meta.Status : parent?.meta.Status);
+
+    /** @type {Set<string>} */
+    const seenIds = new Set();
+    for (const row of rows) {
+      const id = plain(row.ID);
+      if (!/^[A-Z]\d{2}$/.test(id)) {
+        errors.push(`exec-plan-ids: ${d.rel} has malformed execution plan ID "${id || '(empty)'}" (expected e.g. A01)`);
+      } else if (seenIds.has(id)) {
+        errors.push(`exec-plan-ids: ${d.rel} has duplicate execution plan ID "${id}"`);
+      } else {
+        seenIds.add(id);
+      }
+    }
+    for (const row of rows) {
+      const rowId = plain(row.ID) || '(row)';
+      const rawDeps = plain(row['Depends on']);
+      if (rawDeps && rawDeps !== '—' && rawDeps !== '-') {
+        for (const dep of rawDeps.split(',').map((s) => plain(s)).filter(Boolean)) {
+          if (!seenIds.has(dep)) {
+            errors.push(`exec-plan-deps: ${d.rel} row ${rowId} depends on unknown ID "${dep}"`);
+          }
+        }
+      }
+      const verify = plain(row.Verify);
+      if (!verify || verify === '—' || verify === '-') {
+        errors.push(`exec-plan-verify: ${d.rel} row ${rowId} has an empty Verify cell`);
+      }
+      const st = firstWord(row.Status).toLowerCase();
+      if (!EXEC_STATUSES.has(st)) {
+        errors.push(`exec-plan-status: ${d.rel} row ${rowId} has invalid Status "${st || '(empty)'}" (expected todo, doing, done, or dropped)`);
+      } else if (specStatus === 'shipped' && st !== 'done' && st !== 'dropped') {
+        errors.push(`exec-plan-shipped-open: ${d.rel} row ${rowId} is "${st}" while spec status is shipped`);
+      }
+    }
+  }
+
+  // M5: Execution plan scope guard (disallowed in journal, decision, dossier, dossierPart)
+  for (const d of docs.filter((x) => ['journal', 'decision', 'dossier', 'dossierPart'].includes(x.kind))) {
+    if (sectionBody(d.text, 'Execution plan') !== null) {
+      errors.push(`exec-plan-place: ${d.rel} must not contain "## Execution plan" (execution plans belong only in specs)`);
     }
   }
 }

@@ -15,7 +15,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectRepoAnchors } from './anchors.mjs';
 import { compatibilityPins } from './check-repo-health.mjs';
-import { childrenOf, collectDocs, firstWord, plain, specSourcePaths } from './docs-lib.mjs';
+import {
+  childrenOf,
+  collectDocs,
+  firstWord,
+  parseTable,
+  plain,
+  sectionBody,
+  specSourcePaths,
+  stripHtmlComments,
+} from './docs-lib.mjs';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -54,19 +63,82 @@ function decompileStatus(root, pkg, version) {
   };
 }
 
+/** Truncate `s` cleanly to `max` characters. @param {string} s @param {number} max */
+function clip(s, max) {
+  const clean = s.replace(/\s+/g, ' ').trim();
+  return clean.length > max ? `${clean.slice(0, max - 3)}...` : clean;
+}
+
 /** Extract `DEAD_END:` warnings from local note files. */
-function collectDeadEnds(root, noteRels) {
-  /** @type {Array<{ file: string, text: string }>} */
+function collectNoteDeadEnds(root, noteRels) {
+  /** @type {Array<{ source: 'note', text: string }>} */
   const out = [];
   for (const rel of noteRels) {
     const abs = path.join(root, rel);
     if (!fs.existsSync(abs)) continue;
     for (const line of fs.readFileSync(abs, 'utf8').split('\n')) {
       const m = line.match(/DEAD_END:\s*(.+)/);
-      if (m) out.push({ file: rel, text: m[1].trim() });
+      if (m) out.push({ source: 'note', text: m[1].trim() });
     }
   }
   return out;
+}
+
+/** Extract dead-end items from `## Dead ends` across a spec and its `Parent:` child parts. */
+function collectSpecDeadEnds(specMembers) {
+  /** @type {Array<{ source: 'spec', text: string }>} */
+  const out = [];
+  for (const m of specMembers) {
+    const raw = sectionBody(m.text, 'Dead ends');
+    if (raw === null) continue;
+    const cleaned = stripHtmlComments(raw);
+    for (const line of cleaned.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      const text = trimmed.replace(/^(?:[-*+]|\d+\.)\s+/, '').trim();
+      if (text) out.push({ source: 'spec', text });
+    }
+  }
+  return out;
+}
+
+/** Extract execution plan progress and next step (`doing` before `todo`, excluding `dropped` from `total`). */
+function collectExecutionPlan(specMembers) {
+  /** @type {Array<Record<string, string>>} */
+  const rows = [];
+  let hasSection = false;
+  for (const m of specMembers) {
+    const raw = sectionBody(m.text, 'Execution plan');
+    if (raw === null) continue;
+    hasSection = true;
+    rows.push(...parseTable(stripHtmlComments(raw)));
+  }
+  if (!hasSection || !rows.length) return null;
+
+  let done = 0;
+  let dropped = 0;
+  /** @type {{ id: string, task: string, verify: string, status: string } | null} */
+  let firstDoing = null;
+  /** @type {{ id: string, task: string, verify: string, status: string } | null} */
+  let firstTodo = null;
+
+  for (const r of rows) {
+    const status = firstWord(r.Status).toLowerCase();
+    if (status === 'done') done++;
+    else if (status === 'dropped') dropped++;
+    else if (status === 'doing' && !firstDoing) {
+      firstDoing = { id: plain(r.ID), task: (r.Task ?? '').trim(), verify: plain(r.Verify), status };
+    } else if (status === 'todo' && !firstTodo) {
+      firstTodo = { id: plain(r.ID), task: (r.Task ?? '').trim(), verify: plain(r.Verify), status };
+    }
+  }
+
+  return {
+    done,
+    total: rows.length - dropped,
+    dropped,
+    next: firstDoing ?? firstTodo ?? null,
+  };
 }
 
 /** Parse open TODO items from docs/TODO.md. */
@@ -162,9 +234,12 @@ export function buildBrief(root, query = null) {
     matchingFingerprints.some((fp) => fp.name === h.fingerprint) || tokens.some((tok) => `${h.file} ${h.fingerprint}`.toLowerCase().includes(tok)),
   );
 
+  const specParts = spec ? childrenOf(docs, spec.rel) : [];
+  const specMembers = spec ? [spec, ...specParts] : [];
   const matchingNotes = decompile.notes.filter((n) => tokens.some((tok) => n.toLowerCase().includes(tok)));
   const notesToShow = matchingNotes.length ? matchingNotes : decompile.notes;
-  const deadEnds = collectDeadEnds(root, notesToShow);
+  const deadEnds = [...collectSpecDeadEnds(specMembers), ...collectNoteDeadEnds(root, notesToShow)].slice(0, 2);
+  const plan = collectExecutionPlan(specMembers);
 
   return {
     mode: 'feature',
@@ -179,7 +254,7 @@ export function buildBrief(root, query = null) {
       ? {
           rel: spec.rel,
           status: firstWord(spec.meta.Status),
-          parts: childrenOf(docs, spec.rel).map((p) => p.rel),
+          parts: specParts.map((p) => p.rel),
           summary: spec.meta.Summary ?? '',
         }
       : null,
@@ -187,7 +262,8 @@ export function buildBrief(root, query = null) {
     fingerprints: matchingFingerprints.slice(0, 6),
     hooks: matchingHooks.slice(0, 6),
     notes: notesToShow.slice(0, 5),
-    deadEnds: deadEnds.slice(0, 4),
+    deadEnds,
+    plan,
   };
 }
 
@@ -243,8 +319,17 @@ export function formatBrief(b) {
     lines.push(`Hooks:     ${b.hooks.map((h) => `${h.fingerprint} -> ${h.extensionCalls.join('|') || 'inline'}`).join(', ')}`);
   }
   lines.push(`Notes:     ${b.notes.length ? b.notes.join(', ') : `none (scaffold: npm run analysis:note -- ${b.package ?? '<pkg>'} ${b.pins[0] ?? b.verified ?? '<ver>'} <topic>)`}`);
-  for (const d of b.deadEnds) {
-    lines.push(`DEAD_END:  [${path.posix.basename(d.file)}] ${d.text}`);
+  if (b.deadEnds.length) {
+    const formatted = b.deadEnds.map((d) => `(${d.source}) ${clip(d.text, 80)}`).join('; ');
+    lines.push(`Dead ends: ${formatted}`);
+  }
+  if (b.plan) {
+    if (b.plan.next) {
+      const task = clip(b.plan.next.task, 60);
+      lines.push(`Plan:      ${b.plan.done} / ${b.plan.total} done — next ${b.plan.next.id} ${task} (verify: ${b.plan.next.verify})`);
+    } else {
+      lines.push(`Plan:      ${b.plan.done} / ${b.plan.total} done — all steps complete`);
+    }
   }
   lines.push(
     `Loop:      npm run apk:slice -- ${b.package ?? '<pkg>'} ${b.pins[0] ?? b.verified ?? '<ver>'} <target> | scripts/patch-apk.sh <apk>`,

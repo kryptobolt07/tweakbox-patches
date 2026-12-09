@@ -41,7 +41,7 @@ Design system, reusable native components, theming and where settings can live.
 
 ## Pitfalls
 
-Things that cost time: obfuscation quirks, decompiler gaps and runtime traps.
+Things that cost time: obfuscation quirks, decompiler gaps and runtime traps, including approaches that do not work (write them as 'don't try X: reason' with `@v<version>`).
 
 ## Open questions
 

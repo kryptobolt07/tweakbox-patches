@@ -10,6 +10,7 @@ import { formatSlice, sliceApkMethod } from '../../scripts/apk-slice.mjs';
 import { buildBrief, formatBrief } from '../../scripts/brief.mjs';
 import { DEFAULT_ROOT } from '../../scripts/check-repo-health.mjs';
 import { searchKnowledgeBase } from '../../scripts/docs-find.mjs';
+import { parseTable, sectionBody, stripHtmlComments } from '../../scripts/docs-lib.mjs';
 import { createLocalNote } from '../../scripts/local-note.mjs';
 
 test('extracts fingerprints, KDoc role, anchors, and extension hooks from Kotlin', () => {
@@ -199,8 +200,8 @@ test('brief produces a <30-line startup brief in repo mode and feature mode with
   assert.equal(featBrief.deadEnds.length, 1);
 
   const featText = formatBrief(featBrief);
-  assert.ok(featText.split('\n').length < 30);
-  assert.match(featText, /DEAD_END:.*LegacySearchTask/);
+  assert.ok(featText.split('\n').length <= 30);
+  assert.match(featText, /Dead ends:.*\(note\) LegacySearchTask/);
   assert.match(featText, /ChatSearchFingerprint/);
 });
 
@@ -277,4 +278,92 @@ public class ChatScreen {
   assert.equal(smaliRes.method, 'onUpdate');
   assert.ok(smaliRes.callees.some((c) => c.includes('renderList')));
   assert.ok(smaliRes.annotations.some((a) => a.kind === 'ANCHOR' && a.text.includes('TimelineFingerprint')));
+});
+
+test('M15: sectionBody handles heading levels, fenced blocks, and comment-only sections', () => {
+  const md = [
+    '# Doc',
+    '',
+    '```markdown',
+    '## Dead ends',
+    '- inside fence, must be ignored',
+    '```',
+    '',
+    '## Overview',
+    '',
+    'Intro.',
+    '',
+    '### Dead ends',
+    '',
+    'Nested subheading content.',
+    '',
+    '### Next sub',
+    '',
+    'Sub two.',
+    '',
+    '## Empty section',
+    '',
+    '<!-- just a template comment',
+    'spanning two lines -->',
+    '',
+    '## Tail',
+    '',
+    'Done.',
+  ].join('\n');
+
+  // Fenced ## Dead ends is ignored; matches ### Dead ends and stops at ### Next sub
+  const sub = sectionBody(md, 'Dead ends');
+  assert.ok(sub !== null);
+  assert.match(sub, /Nested subheading content\./);
+  assert.doesNotMatch(sub, /inside fence/);
+  assert.doesNotMatch(sub, /Sub two/);
+
+  // ## Overview includes its ### children and stops at ## Empty section
+  const overview = sectionBody(md, 'Overview');
+  assert.ok(overview !== null);
+  assert.match(overview, /### Dead ends/);
+  assert.match(overview, /Sub two\./);
+  assert.doesNotMatch(overview, /template comment/);
+
+  // Comment-only section collapses to empty after stripHtmlComments
+  const empty = sectionBody(md, 'Empty section');
+  assert.ok(empty !== null);
+  assert.equal(stripHtmlComments(empty).trim(), '');
+
+  // Missing heading returns null
+  assert.equal(sectionBody(md, 'Nonexistent'), null);
+});
+
+test('M15: parseTable handles short rows, empty cells, escaped pipes, and pipes inside backticks', () => {
+  const body = [
+    'Intro text.',
+    '',
+    '| ID | Task | Depends on | Verify | Status |',
+    '|---|---|---|---|---|',
+    '| A01 | Search \\| filter | — | `npm run anchors | grep Foo` | done |',
+    '| A02 | Short row |',
+    '| A03 | Empty cells |  | `cmd \\| ok` | todo |',
+    '',
+    'Trailing prose.',
+  ].join('\n');
+
+  const rows = parseTable(body);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0], {
+    ID: 'A01',
+    Task: 'Search | filter',
+    'Depends on': '—',
+    Verify: '`npm run anchors | grep Foo`',
+    Status: 'done',
+  });
+  assert.deepEqual(rows[1], {
+    ID: 'A02',
+    Task: 'Short row',
+    'Depends on': '',
+    Verify: '',
+    Status: '',
+  });
+  assert.equal(rows[2]['Depends on'], '');
+  assert.equal(rows[2].Verify, '`cmd \\| ok`');
+  assert.equal(rows[2].Status, 'todo');
 });

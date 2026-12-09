@@ -93,6 +93,181 @@ export const plain = (/** @type {string | undefined} */ v) => (v ?? '').replace(
 /** First word of a header value, e.g. "`in-progress` (since …)" → "in-progress". */
 export const firstWord = (/** @type {string | undefined} */ v) => plain(v).split(/[\s,;|(]/)[0] ?? '';
 
+/** Strip HTML comments (`<!-- ... -->`) so template comments never count as content. @param {string} text */
+export function stripHtmlComments(text) {
+  return text.replace(/<!--[\s\S]*?-->/g, '');
+}
+
+/**
+ * Return the body of the first Markdown heading (`##` or deeper) whose text matches `heading`
+ * exactly, or `null`. Ignores headings inside fenced code blocks (``` or ~~~).
+ * @param {string} markdown
+ * @param {string} heading
+ * @returns {string | null}
+ */
+export function sectionBody(markdown, heading) {
+  const target = heading.trim();
+  const lines = markdown.split('\n');
+  /** @type {string | null} */
+  let fenceChar = null;
+  let foundLevel = 0;
+  /** @type {string[]} */
+  const body = [];
+
+  for (const line of lines) {
+    const fence = line.match(/^\s*(```+|~~~+)/);
+    if (fence) {
+      const ch = fence[1][0];
+      if (!fenceChar) fenceChar = ch;
+      else if (fenceChar === ch) fenceChar = null;
+      if (foundLevel) body.push(line);
+      continue;
+    }
+    if (!fenceChar) {
+      const m = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+      if (m) {
+        const level = m[1].length;
+        if (foundLevel) {
+          if (level <= foundLevel) break;
+        } else if (level >= 2 && m[2].trim() === target) {
+          foundLevel = level;
+          continue;
+        }
+      }
+    }
+    if (foundLevel) body.push(line);
+  }
+  return foundLevel ? body.join('\n') : null;
+}
+
+/**
+ * Split a Markdown pipe-table row on unescaped `|` characters outside backticks.
+ * @param {string} line
+ * @returns {string[]}
+ */
+function splitTableRow(line) {
+  let s = line.trim();
+  if (s.startsWith('|')) s = s.slice(1);
+  /** @type {string[]} */
+  const cells = [];
+  let cur = '';
+  let inCode = false;
+  let codeTicks = 0;
+  let lastWasDelimiter = false;
+
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '`') {
+      let run = 1;
+      while (s[i + run] === '`') run++;
+      cur += '`'.repeat(run);
+      if (!inCode) {
+        inCode = true;
+        codeTicks = run;
+      } else if (run === codeTicks) {
+        inCode = false;
+        codeTicks = 0;
+      }
+      lastWasDelimiter = false;
+      i += run - 1;
+      continue;
+    }
+    if (!inCode && ch === '\\' && s[i + 1] === '|') {
+      cur += '|';
+      lastWasDelimiter = false;
+      i++;
+      continue;
+    }
+    if (!inCode && ch === '|') {
+      cells.push(cur.trim());
+      cur = '';
+      lastWasDelimiter = true;
+      continue;
+    }
+    cur += ch;
+    if (!/\s/.test(ch)) lastWasDelimiter = false;
+  }
+  if (!lastWasDelimiter) cells.push(cur.trim());
+  return cells;
+}
+
+/** True when a line has at least one unescaped `|` outside backticks. @param {string} line */
+function hasUnescapedPipe(line) {
+  let inCode = false;
+  let codeTicks = 0;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '`') {
+      let run = 1;
+      while (line[i + run] === '`') run++;
+      if (!inCode) {
+        inCode = true;
+        codeTicks = run;
+      } else if (run === codeTicks) {
+        inCode = false;
+        codeTicks = 0;
+      }
+      i += run - 1;
+      continue;
+    }
+    if (!inCode && ch === '\\' && line[i + 1] === '|') {
+      i++;
+      continue;
+    }
+    if (!inCode && ch === '|') return true;
+  }
+  return false;
+}
+
+/**
+ * Parse the first Markdown pipe-table in `body` into `[{ col: value }]`.
+ * Tolerates `—`, empty cells, and missing trailing cells, and never splits on `|` inside backticks.
+ * @param {string} body
+ * @returns {Array<Record<string, string>>}
+ */
+export function parseTable(body) {
+  const lines = body.split('\n');
+  /** @type {string | null} */
+  let fenceChar = null;
+  let headerIdx = -1;
+  /** @type {string[]} */
+  let headers = [];
+
+  for (let i = 0; i < lines.length - 1; i++) {
+    const fence = lines[i].match(/^\s*(```+|~~~+)/);
+    if (fence) {
+      const ch = fence[1][0];
+      if (!fenceChar) fenceChar = ch;
+      else if (fenceChar === ch) fenceChar = null;
+      continue;
+    }
+    if (fenceChar) continue;
+    if (!hasUnescapedPipe(lines[i]) || !hasUnescapedPipe(lines[i + 1])) continue;
+    const sepCells = splitTableRow(lines[i + 1]);
+    if (sepCells.length > 0 && sepCells.every((c) => /^:?-{2,}:?$/.test(c))) {
+      headers = splitTableRow(lines[i]);
+      headerIdx = i;
+      break;
+    }
+  }
+  if (headerIdx < 0 || !headers.length) return [];
+
+  /** @type {Array<Record<string, string>>} */
+  const rows = [];
+  for (let i = headerIdx + 2; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || !hasUnescapedPipe(line)) break;
+    const cells = splitTableRow(line);
+    /** @type {Record<string, string>} */
+    const row = {};
+    for (let j = 0; j < headers.length; j++) {
+      row[headers[j]] = cells[j] ?? '';
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
 /** Parse `# Title` and the `- **Key:** value` header bullets before the first `## ` heading. */
 export function parseMeta(text) {
   let title = '';

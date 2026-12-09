@@ -81,6 +81,19 @@ Kotlin sources (`Fingerprints.kt` and `*Patch.kt`) are the single source of trut
 _No Kotlin patch sources linked yet._
 <!-- code-ref:end -->
 
+## Dead ends
+
+<!-- omit if empty; non-empty if present; tag entries @v<version> -->
+
+## Execution plan
+
+<!-- only for 3+ step features; owns step status; Expectations stays behavioural -->
+
+| ID | Task | Files | Depends on | Verify | Status |
+|---|---|---|---|---|---|
+| A01 | Add fingerprint and verify uniqueness | `Fingerprints.kt` | — | `npm run anchors:check -- <pkg> <ver>` | todo |
+| A02 | Wire extension hook and validate APK | `<Name>Patch.kt`, `<Class>.java` | A01 | `scripts/patch-apk.sh --quiet <apk>` | todo |
+
 ## Expectations
 
 | ID | Must be true | Level | Evidence | Result |

@@ -14,6 +14,8 @@ Minimal, 5-bucket knowledge base built for **progressive disclosure** and **two-
 
 **Two-file wrap-up:** At the end of a feature session, update only `docs/specs/<app>-<feature>.md` and `docs/TODO.md` (plus `docs/apps/<app>/README.md` only when adding new patch/extension source paths).
 
+**Conditional spec sections:** Feature-specific dead ends live in the spec's `## Dead ends` (tagged `@v<version>`); app-wide dead ends live in the dossier's `## Pitfalls`. Features with 3+ steps add an `## Execution plan` table in the spec (single owner of step status; `TODO.md` stays one line per feature). Both sections are conditional—omit them when not needed, never leave empty placeholders ([ADR 0008](decisions/0008-conditional-guardrails-and-single-owners.md)).
+
 ## Code Sync, Freshness & Traceability
 
 - **Code-first specs:** Kotlin (`Fingerprints.kt`, `*Patch.kt`) owns all anchors and extension bridge calls. `npm run docs:index` updates `<!-- code-ref:start -->` blocks in specs; `npm run check` (`spec-code-sync`) catches drift. Export JSON on demand with `npm run anchors -- --json`.
@@ -27,7 +29,7 @@ Minimal, 5-bucket knowledge base built for **progressive disclosure** and **two-
 - **Search / stale / notes:** `npm run docs:find -- <query> [--local|--stale|--notes]`
 - **Surgical APK slice:** `npm run apk:slice -- <pkg> <ver> <Class#method|anchor>` (single method + callers/callees + inline anchor/`DEAD_END` annotations)
 - **Anchor export / verify:** `npm run anchors -- --json` · `npm run anchors:check -- <pkg> <ver> [--compare <old>]`
-- **Commit gate (run before committing, not in the inner loop):** `npm run docs:index && npm run check`
+- **Commit gate (run before committing, not in the inner loop):** `npm run docs:index && npm run test:tooling && npm run check`
 
 ## Templates
 

@@ -234,13 +234,27 @@ test('doc-budget is enforced as a hard error with split guidance', (t) => {
   assert.ok(errors.some((e) => e.startsWith('doc-budget: docs/TODO.md is over 120 lines')));
 });
 
-test('superseded ADRs must name an existing successor', (t) => {
-  const root = fixture(t, {
+test('superseded ADRs must pair Supersedes <-> Superseded by bidirectionally', (t) => {
+  const paired = fixture(t, {
+    'docs/decisions/README.md': INDEX,
+    'docs/decisions/0001-a.md': ADR('0001', 'superseded', '- **Superseded by:** [0002](0002-b.md)\n'),
+    'docs/decisions/0002-b.md': ADR('0002', 'accepted', '- **Supersedes:** [0001](0001-a.md)\n'),
+  });
+  assert.deepEqual(check(paired).errors, []);
+
+  const oneSided = fixture(t, {
     'docs/decisions/README.md': INDEX,
     'docs/decisions/0001-a.md': ADR('0001', 'superseded', '- **Superseded by:** [0002](0002-b.md)\n'),
     'docs/decisions/0002-b.md': ADR('0002'),
   });
-  assert.deepEqual(check(root).errors, []);
+  assert.ok(has(check(oneSided).errors, 'doc-meta: docs/decisions/0001-a.md is Superseded by'));
+
+  const reverseOneSided = fixture(t, {
+    'docs/decisions/README.md': INDEX,
+    'docs/decisions/0001-a.md': ADR('0001'),
+    'docs/decisions/0002-b.md': ADR('0002', 'accepted', '- **Supersedes:** [0001](0001-a.md)\n'),
+  });
+  assert.ok(has(check(reverseOneSided).errors, 'doc-meta: docs/decisions/0002-b.md Supersedes'));
 });
 
 test('doc indexes must be regenerated after a change', (t) => {
@@ -389,4 +403,106 @@ test('spec targets: shipped specs must name every pinned version', (t) => {
   assert.deepEqual(inProgress.errors, []);
   assert.ok(has(inProgress.warnings, 'spec-targets:'));
   assert.deepEqual(check(fixture(t, files('shipped', '\nValidated on 1.2.3.\n'))).errors, []);
+});
+
+test('M2: duplicate ADR numbers (filename & title) fail and adr-ref checks only scoped refs, not years', (t) => {
+  const dupFile = fixture(t, {
+    'docs/decisions/README.md': INDEX,
+    'docs/decisions/0001-a.md': ADR('0001'),
+    'docs/decisions/0001-b.md': ADR('0001'),
+  });
+  assert.ok(has(check(dupFile).errors, 'adr-number: duplicate ADR number 0001'));
+
+  const dupTitle = fixture(t, {
+    'docs/decisions/README.md': INDEX,
+    'docs/decisions/0001-a.md': ADR('0001'),
+    'docs/decisions/0002-b.md': ADR('0001'),
+  });
+  assert.ok(has(check(dupTitle).errors, 'adr-number: duplicate ADR title number 0001'));
+
+  const dangling = fixture(t, {
+    'docs/decisions/README.md': INDEX,
+    'docs/decisions/0001-a.md': ADR('0001', 'accepted', '- **Related:** `0099`\n') + '\nSee ADR 0088 and [0077](0001-a.md).\n',
+  });
+  const refErrs = check(dangling).errors.filter((e) => e.startsWith('adr-ref:'));
+  assert.ok(refErrs.some((e) => e.includes('ADR 0099')));
+  assert.ok(refErrs.some((e) => e.includes('ADR 0088')));
+  assert.ok(refErrs.some((e) => e.includes('ADR 0077')));
+
+  // Year 2026, @v2026.49.0, and ISO dates in Related must NOT trip adr-ref
+  const safeYears = fixture(t, {
+    'docs/decisions/README.md': INDEX,
+    'docs/journal/README.md': INDEX,
+    'docs/journal/2026-01-01-log.md': '# Log\n\n- **Date:** `2026-01-01`\n- **Scope:** `demo`\n- **Summary:** Log.\n\n## Notes\n\nChecked in 2026 on 1.2.3.\n',
+    'docs/decisions/0001-a.md':
+      ADR('0001', 'accepted', '- **Related:** [journal](../journal/2026-01-01-log.md)\n') +
+      '\nReviewed in 2026 for @v2026.49.0 (port 3000, build 1337).\n',
+  });
+  assert.deepEqual(check(safeYears).errors, []);
+});
+
+test('M3: ## Dead ends passes when absent or populated, fails when comment-only', (t) => {
+  const commentOnly = fixture(t, {
+    'docs/specs/demo-thing.md':
+      SPEC('shipped', '', '\nValidated on 1.2.3.\n\n## Dead ends\n\n<!-- omit if empty -->\n'),
+  });
+  assert.ok(has(check(commentOnly).errors, 'dead-ends-empty: docs/specs/demo-thing.md'));
+
+  const populated = fixture(t, {
+    'docs/specs/demo-thing.md':
+      SPEC('shipped', '', '\nValidated on 1.2.3.\n\n## Dead ends\n\n- Do not hook View.onDraw: triggers every frame @v1.2.3.\n'),
+  });
+  assert.deepEqual(check(populated), { errors: [], warnings: [] });
+});
+
+test('M4-M5: execution plan validates IDs, deps, verify, status, pipe-in-backticks, split shipped-open, and scope guard', (t) => {
+  const badPlan = `
+## Execution plan
+
+| ID | Task | Files | Depends on | Verify | Status |
+|---|---|---|---|---|---|
+| A01 | First step | \`DemoPatch.kt\` | — | \`npm run check | grep ok\` | done |
+| A01 | Dup ID | \`DemoPatch.kt\` | A99 |  | paused |
+| bad | Malformed ID | \`DemoPatch.kt\` | — | \`./gradlew check\` | todo |
+`;
+  const bad = fixture(t, {
+    'docs/specs/demo-thing.md': SPEC('in-progress', '', `\nValidated on 1.2.3.\n${badPlan}`),
+  });
+  const errs = check(bad).errors;
+  assert.ok(errs.some((e) => e.startsWith('exec-plan-ids:') && e.includes('duplicate')));
+  assert.ok(errs.some((e) => e.startsWith('exec-plan-ids:') && e.includes('malformed')));
+  assert.ok(errs.some((e) => e.startsWith('exec-plan-deps:') && e.includes('A99')));
+  assert.ok(errs.some((e) => e.startsWith('exec-plan-verify:')));
+  assert.ok(errs.some((e) => e.startsWith('exec-plan-status:') && e.includes('paused')));
+
+  // Shipped parent + open row in split specPart fails with exec-plan-shipped-open
+  const splitOpen = fixture(t, {
+    'docs/specs/demo-thing.md': null,
+    'docs/apps/demo/README.md': DOSSIER(
+      `| Hide thing | shipped | [demo-thing](../../specs/demo-thing/README.md) | \`${PATCH_DIR}/**/*.kt\` |\n`,
+    ),
+    'docs/specs/demo-thing/README.md':
+      `# Demo — Thing\n\n- **Status:** \`shipped\`\n- **Updated:** \`2026-01-01\`\n- **App:** \`com.demo\`\n- **Summary:** Hides the thing.\n- **Patch(es):** Hide thing (\`${PATCH_DIR}/demo/DemoPatch.kt\`)\n- **Compatibility:** \`COMPATIBILITY_DEMO\`\n\n## Parts\n\n${PARTS}`,
+    'docs/specs/demo-thing/impl.md':
+      `# Demo — Thing Impl\n\n- **Parent:** [README](README.md)\n- **Updated:** \`2026-01-01\`\n- **Summary:** Implementation.\n\n## Fingerprints & hooks\n\n${CODE_REF}\nValidated on 1.2.3.\n\n## Execution plan\n\n| ID | Task | Files | Depends on | Verify | Status |\n|---|---|---|---|---|---|\n| A01 | Land hook | \`DemoPatch.kt\` | — | \`npm run check | grep ok\` | doing |\n`,
+  });
+  assert.ok(has(check(splitOpen).errors, 'exec-plan-shipped-open: docs/specs/demo-thing/impl.md'));
+
+  // Execution plan in journal fails with exec-plan-place
+  const badPlace = fixture(t, {
+    'docs/journal/README.md': INDEX,
+    'docs/journal/2026-01-01-x.md':
+      '# X\n\n- **Date:** `2026-01-01`\n- **Scope:** `demo`\n- **Summary:** s\n\n## Execution plan\n\n| ID | Task | Files | Depends on | Verify | Status |\n|---|---|---|---|---|---|\n| A01 | x | x | — | `true` | done |\n',
+  });
+  assert.ok(has(check(badPlace).errors, 'exec-plan-place: docs/journal/2026-01-01-x.md'));
+
+  // Full positive fixture with dead ends, execution plan (with pipe inside backticks), and @v tags
+  const goodFull = fixture(t, {
+    'docs/specs/demo-thing.md': SPEC(
+      'shipped',
+      '',
+      '\nValidated on 1.2.3.\n\n## Dead ends\n\n- Do not hook constructor: runs before DI initializes @v1.2.3.\n\n## Execution plan\n\n| ID | Task | Files | Depends on | Verify | Status |\n|---|---|---|---|---|---|\n| A01 | Add fingerprint | `Fingerprints.kt` | — | `npm run anchors | grep Thing` | done |\n| A02 | Wire extension hook | `DemoPatch.kt` | A01 | `scripts/patch-apk.sh --quiet demo.apk` | done |\n| A03 | Optional toggle | `DemoPatch.kt` | A02 | `adb logcat | grep Demo` | dropped |\n',
+    ),
+  });
+  assert.deepEqual(check(goodFull), { errors: [], warnings: [] });
 });
