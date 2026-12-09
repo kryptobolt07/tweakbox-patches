@@ -3,6 +3,10 @@
     "check": "node scripts/check-repo-health.mjs",
     "check:strict": "node scripts/check-repo-health.mjs --strict",
     "docs:index": "node scripts/docs-index.mjs",
+    "docs:find": "node scripts/docs-find.mjs",
+    "anchors": "node scripts/anchors.mjs",
+    "anchors:check": "node scripts/anchors.mjs check",
+    "analysis:note": "node scripts/local-note.mjs",
     "test:tooling": "node --test \"tests/tooling/**/*.test.mjs\""
   },
   "devDependencies": {

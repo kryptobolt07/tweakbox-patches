@@ -36,13 +36,13 @@ Open the patch's living spec in `docs/specs/` or start one from `docs/templates/
 
 ## 2. Find the code (reverse engineering)
 
-Decompile the pinned version into `analysis/<app>/<version>/` and find the method's stable anchors (`docs/guides/reverse-engineering.md`). Record the anchors, not obfuscated names, in the spec's *Fingerprints* table. Check them on a second version when you can.
+Decompile the pinned version into `analysis/<package>/<version>/` and scaffold a local topic note (`npm run analysis:note -- <package> <version> <topic>`). Find the method's stable anchors (`docs/guides/reverse-engineering.md`) and verify uniqueness with `npm run anchors:check -- <package> <version>` (add `--compare <old-ver>` when updating a pin).
 
 ## 3. Build it
 
 - Keep the patch minimal: fingerprint plus one hook, with logic in the extension.
 - Declare or extend the app's `Compatibility` in `shared/Constants.kt` with the exact versions you will test.
-- Add the files to `docs/FEATURE-MAP.md`.
+- Add the files to `docs/FEATURE-MAP.md`, include `<!-- code-ref:start -->` / `<!-- code-ref:end -->` in the spec's Part B, and run `npm run docs:index` to populate its Fingerprints & hooks tables from Kotlin.
 
 ## 4. L0 / L1: loop here first
 

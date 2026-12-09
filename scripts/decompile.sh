@@ -43,7 +43,7 @@ if [[ "$store" != "$root/analysis" && ! -e "$root/analysis/$pkg" ]]; then
   ln -s "$store/$pkg" "$root/analysis/$pkg"
 fi
 out="$store/$pkg/$ver"
-mkdir -p "$out"
+mkdir -p "$out/notes"
 cp -f "$input" "$out/original.${input##*.}"
 [[ "$apk" != "$input" ]] && cp -f "$apk" "$out/base.apk"
 echo "$pkg $ver -> analysis/$pkg/$ver"

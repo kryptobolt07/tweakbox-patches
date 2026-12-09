@@ -2,6 +2,7 @@
 
 - **App:** `com.reddit.frontpage`
 - **Updated:** `2026-12-09`
+- **Verified:** `2026.49.0`
 - **Summary:** Official Reddit Android app. Target 2026.49.0 (APKM). Chat search is the first feature (proof of concept on a branch); 15 more Reddit Tweaks gaps are ranked by impact in the feature catalog.
 - **Compatibility:** `COMPATIBILITY_REDDIT` (on branch `poc/reddit-chat-search` until its first patch lands)
 - **Reference:** Reddit Tweaks browser extension (`../redditchat`), as a behaviour reference only ([ADR 0003](../../decisions/0003-reddit-tweaks-is-a-behaviour-reference.md))

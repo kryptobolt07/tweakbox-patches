@@ -1,7 +1,8 @@
 // @ts-check
 /**
- * Shared model of the docs knowledge base (docs/README.md): document kinds, header metadata,
- * and the generated index tables that `npm run docs:index` writes and `npm run check` verifies.
+ * Shared model of the docs knowledge base (docs/README.md): document kinds, parent-child splits,
+ * header metadata, heading anchors, freshness/evidence tokens, and generated index/parts/code-ref
+ * blocks that `npm run docs:index` writes and `npm run check` verifies.
  *
  * Every indexed document starts with `# Title` followed by `- **Key:** value` header bullets.
  * The bullets end at the first `## ` heading.
@@ -9,6 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { extractCodeRef, renderCodeRefMarkdown, resolveKotlinSources } from './anchors-lib.mjs';
 
 /** Recursively list files under `rel` (repo-relative, forward slashes), skipping build and dot dirs. */
 export function walk(root, rel) {
@@ -26,9 +28,12 @@ export function walk(root, rel) {
   return out;
 }
 
+/** Reference lookup files under docs/apps/<app>/ that are grepped by section rather than split as topic parts. */
+const APP_REFERENCE_FILES = new Set(['README.md', 'feature-catalog.md', 'feature-briefs.md']);
+
 /**
  * Document kinds. `files` picks a kind's documents from a list of repo paths.
- * `budget` is a soft size limit in bytes that keeps each document cheap to load.
+ * `budget` is a hard size limit in bytes (split into child docs with `Parent:` instead of compressing).
  */
 export const KINDS = {
   decision: {
@@ -36,30 +41,54 @@ export const KINDS = {
     required: ['Status', 'Date', 'Scope', 'Summary'],
     enums: { Status: ['proposed', 'accepted', 'superseded', 'deprecated', 'rejected'] },
     budget: 6000,
+    isChild: false,
   },
   journal: {
     files: (/** @type {string[]} */ all) => all.filter((f) => /^docs\/journal\/\d{4}-\d{2}-\d{2}-[a-z0-9-]+\.md$/.test(f)),
     required: ['Date', 'Scope', 'Summary'],
     enums: {},
     budget: 8000,
+    isChild: false,
   },
   spec: {
-    files: (/** @type {string[]} */ all) => all.filter((f) => /^docs\/specs\/[a-z0-9-]+-spec\.md$/.test(f)),
+    files: (/** @type {string[]} */ all) =>
+      all.filter((f) => /^docs\/specs\/[a-z0-9-]+-spec\.md$/.test(f) || /^docs\/specs\/[a-z0-9-]+\/README\.md$/.test(f)),
     required: ['Status', 'Updated', 'App', 'Summary'],
     enums: { Status: ['proposed', 'planned', 'in-progress', 'shipped', 'retired'] },
     budget: 12000,
+    isChild: false,
+  },
+  specPart: {
+    files: (/** @type {string[]} */ all) =>
+      all.filter((f) => /^docs\/specs\/[a-z0-9-]+\/[a-z0-9-]+\.md$/.test(f) && !f.endsWith('/README.md')),
+    required: ['Parent', 'Updated', 'Summary'],
+    enums: {},
+    budget: 12000,
+    isChild: true,
   },
   plan: {
     files: (/** @type {string[]} */ all) => all.filter((f) => /^docs\/plans\/(master|active)\/[a-z0-9-]+\.md$/.test(f)),
     required: ['Status', 'Tier', 'Progress', 'Updated', 'Summary'],
     enums: { Status: ['draft', 'in-progress', 'blocked', 'completed'], Tier: ['master', 'feature'] },
     budget: 12000,
+    isChild: false,
   },
   dossier: {
     files: (/** @type {string[]} */ all) => all.filter((f) => /^docs\/apps\/[a-z0-9-]+\/README\.md$/.test(f)),
     required: ['App', 'Updated', 'Summary'],
     enums: {},
-    budget: 16000,
+    budget: 12000,
+    isChild: false,
+  },
+  dossierPart: {
+    files: (/** @type {string[]} */ all) =>
+      all.filter(
+        (f) => /^docs\/apps\/[a-z0-9-]+\/[a-z0-9-]+\.md$/.test(f) && !APP_REFERENCE_FILES.has(path.posix.basename(f)),
+      ),
+    required: ['Parent', 'Updated', 'Summary'],
+    enums: {},
+    budget: 12000,
+    isChild: true,
   },
 };
 
@@ -102,6 +131,146 @@ export function checkboxes(text) {
 }
 
 /**
+ * Resolve a markdown link or backticked path in a header field (e.g. `Parent`, `Corrects`, `Corrected by`)
+ * relative to `fromRel`. Returns normalized repo-relative paths.
+ * @param {string} fromRel
+ * @param {string | undefined} value
+ * @returns {string[]}
+ */
+export function resolveHeaderLinks(fromRel, value) {
+  if (!value) return [];
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const m of value.matchAll(/\]\(([^)#\s]+)(?:#[^)\s]*)?\)/g)) {
+    if (/^(https?:|mailto:)/.test(m[1])) continue;
+    out.add(path.posix.normalize(path.posix.join(path.posix.dirname(fromRel), m[1])));
+  }
+  for (const m of value.matchAll(/`([^`\s#]+\.md)`/g)) {
+    const raw = m[1];
+    const resolved = raw.startsWith('docs/') ? raw : path.posix.join(path.posix.dirname(fromRel), raw);
+    out.add(path.posix.normalize(resolved));
+  }
+  return [...out];
+}
+
+/** Resolve a document's `Parent` header into a repo-relative path, or null. @param {Doc} doc */
+export function resolveParentPath(doc) {
+  return resolveHeaderLinks(doc.rel, doc.meta.Parent)[0] ?? null;
+}
+
+/** Return direct child docs pointing to `parentRel` via `- **Parent:**`. @param {Doc[]} docs @param {string} parentRel */
+export function childrenOf(docs, parentRel) {
+  return docs.filter((d) => resolveParentPath(d) === parentRel);
+}
+
+/** Extract patch & extension source paths declared in a spec's header bullets. @param {Doc} specDoc */
+export function specSourcePaths(specDoc) {
+  return [specDoc.meta['Patch(es)'], specDoc.meta.Patch, specDoc.meta.Extension].flatMap((v) =>
+    [...(v ?? '').matchAll(/`((?:patches|extensions)\/[^`]+)`/g)].map((m) => m[1].replace(/\/$/, '')),
+  );
+}
+
+/**
+ * GitHub-flavored Markdown heading slugger.
+ * Strips inline formatting (`code`, `[text](url)`, emphasis) and punctuation, keeping unicode letters/digits,
+ * spaces (turned into `-`), hyphens, and underscores.
+ * @param {string} headingText
+ */
+export function slugifyHeading(headingText) {
+  return headingText
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/[*_~]+/g, '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, '')
+    .replace(/\s+/g, '-');
+}
+
+/**
+ * Collect every valid `#heading-slug` in a Markdown document (skipping fenced code blocks).
+ * Duplicate headings receive `-1`, `-2`, ... suffixes matching GitHub rendering.
+ * @param {string} markdown
+ * @returns {Set<string>}
+ */
+export function headingSlugs(markdown) {
+  /** @type {Set<string>} */
+  const slugs = new Set();
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  let inFence = false;
+  for (const line of markdown.split('\n')) {
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    const m = line.match(/^#{1,6}\s+(.+?)\s*#*$/);
+    if (!m) continue;
+    const base = slugifyHeading(m[1]);
+    if (!base) continue;
+    const n = counts.get(base) ?? 0;
+    counts.set(base, n + 1);
+    slugs.add(n === 0 ? base : `${base}-${n}`);
+  }
+  return slugs;
+}
+
+/**
+ * Extract inline `@v<version>` freshness markers (e.g. `@v2026.49.0`) outside fenced code blocks.
+ * @param {string} markdown
+ * @returns {Array<{ version: string, line: number, text: string }>}
+ */
+export function versionTags(markdown) {
+  /** @type {Array<{ version: string, line: number, text: string }>} */
+  const out = [];
+  let inFence = false;
+  const lines = markdown.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    for (const m of line.matchAll(/(?:^|[\s([`])@v([0-9]+(?:\.[0-9]+)+(?:-[A-Za-z0-9.]+)?)\b/g)) {
+      out.push({ version: m[1], line: i + 1, text: line.trim() });
+    }
+  }
+  return out;
+}
+
+/**
+ * Extract sanitized local-note evidence pointers (`[note:<topic>]` or `[note:<topic>#<anchor>]`) outside code fences.
+ * @param {string} markdown
+ * @returns {Array<{ topic: string, anchor: string | null, raw: string, line: number, text: string }>}
+ */
+export function notePointers(markdown) {
+  /** @type {Array<{ topic: string, anchor: string | null, raw: string, line: number, text: string }>} */
+  const out = [];
+  let inFence = false;
+  const lines = markdown.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*```/.test(line)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    for (const m of line.matchAll(/\[note:([a-z0-9._/-]+)(?:#([a-z0-9._-]+))?\]/gi)) {
+      out.push({
+        topic: m[1],
+        anchor: m[2] ?? null,
+        raw: m[0],
+        line: i + 1,
+        text: line.trim(),
+      });
+    }
+  }
+  return out;
+}
+
+/**
  * @typedef {{ kind: keyof typeof KINDS, rel: string, name: string, title: string,
  *   meta: Record<string, string>, text: string }} Doc
  */
@@ -130,6 +299,7 @@ const none = (/** @type {string} */ what) => `_No ${what} yet._`;
 
 /**
  * Generated index sections: README path → markdown that goes between the index markers.
+ * Top-level indexes stay lean (hubs only), showing compact part counts and `(corrected)` badges.
  * @param {Doc[]} docs
  * @returns {Record<string, string>}
  */
@@ -152,7 +322,15 @@ export function renderIndexes(docs) {
   out[journalFile] = entries.length
     ? table(
         ['Date', 'Entry', 'Scope', 'Summary'],
-        entries.map((d) => [cell(plain(d.meta.Date)), link(d.title, journalFile, d.rel), cell(plain(d.meta.Scope)), cell(d.meta.Summary)]),
+        entries.map((d) => {
+          const corrected = plain(d.meta['Corrected by']) ? ' *(corrected)*' : '';
+          return [
+            cell(plain(d.meta.Date)),
+            `${link(d.title, journalFile, d.rel)}${corrected}`,
+            cell(plain(d.meta.Scope)),
+            cell(d.meta.Summary),
+          ];
+        }),
       )
     : none('journal entries');
 
@@ -161,7 +339,16 @@ export function renderIndexes(docs) {
   out[specFile] = specs.length
     ? table(
         ['Spec', 'App', 'Status', 'Summary'],
-        specs.map((d) => [link(d.title, specFile, d.rel), cell(plain(d.meta.App)), cell(firstWord(d.meta.Status)), cell(d.meta.Summary)]),
+        specs.map((d) => {
+          const parts = childrenOf(docs, d.rel);
+          const suffix = parts.length ? ` *(${parts.length} parts)*` : '';
+          return [
+            `${link(d.title, specFile, d.rel)}${suffix}`,
+            cell(plain(d.meta.App)),
+            cell(firstWord(d.meta.Status)),
+            cell(d.meta.Summary),
+          ];
+        }),
       )
     : none('specs');
 
@@ -194,20 +381,88 @@ export function renderIndexes(docs) {
   out[appsFile] = dossiers.length
     ? table(
         ['App', 'Package', 'Summary'],
-        dossiers.map((d) => [link(d.title, appsFile, d.rel), cell(plain(d.meta.App)), cell(d.meta.Summary)]),
+        dossiers.map((d) => {
+          const parts = childrenOf(docs, d.rel);
+          const suffix = parts.length ? ` *(${parts.length} parts)*` : '';
+          return [`${link(d.title, appsFile, d.rel)}${suffix}`, cell(plain(d.meta.App)), cell(d.meta.Summary)];
+        }),
       )
     : none('app dossiers');
 
   return out;
 }
 
+/**
+ * Generated child-parts tables for hub documents (dossiers and split specs) that carry
+ * `<!-- parts:start ... -->` markers.
+ * @param {Doc[]} docs
+ * @returns {Record<string, string>}
+ */
+export function renderPartIndexes(docs) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const hub of docs.filter((d) => d.kind === 'dossier' || d.kind === 'spec')) {
+    const parts = childrenOf(docs, hub.rel).sort((a, b) => a.rel.localeCompare(b.rel));
+    if (!parts.length && !hub.text.includes(PARTS_START)) continue;
+    out[hub.rel] = parts.length
+      ? table(
+          ['Part', 'Updated', 'Summary'],
+          parts.map((p) => [link(p.title || p.name, hub.rel, p.rel), cell(plain(p.meta.Updated)), cell(p.meta.Summary)]),
+        )
+      : none('parts');
+  }
+  return out;
+}
+
+/**
+ * Generated Kotlin code-reference blocks (`<!-- code-ref:start ... -->`) for specs (or a split
+ * spec's child part carrying the markers).
+ * @param {string} root
+ * @param {Doc[]} docs
+ * @returns {Record<string, string>}
+ */
+export function renderSpecCodeRefs(root, docs) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const spec of docs.filter((d) => d.kind === 'spec')) {
+    const members = [spec, ...childrenOf(docs, spec.rel)];
+    const targets = members.filter((m) => m.text.includes(CODE_REF_START));
+    if (!targets.length) continue;
+    const sources = specSourcePaths(spec);
+    const ktFiles = resolveKotlinSources(root, sources);
+    const body = ktFiles.length
+      ? renderCodeRefMarkdown(extractCodeRef(root, ktFiles))
+      : '_No Kotlin patch sources linked yet._';
+    for (const target of targets) {
+      out[target.rel] = body;
+    }
+  }
+  return out;
+}
+
 export const INDEX_START = '<!-- index:start (generated by `npm run docs:index`; do not edit) -->';
 export const INDEX_END = '<!-- index:end -->';
 
-/** Replace the generated section of `text`, or return null when the markers are missing. */
-export function applyIndex(text, body) {
-  const start = text.indexOf(INDEX_START);
-  const end = text.indexOf(INDEX_END);
+export const PARTS_START = '<!-- parts:start (generated by `npm run docs:index`; do not edit) -->';
+export const PARTS_END = '<!-- parts:end -->';
+
+export const CODE_REF_START = '<!-- code-ref:start (generated by `npm run docs:index`; do not edit) -->';
+export const CODE_REF_END = '<!-- code-ref:end -->';
+
+/** Replace the generated block between `startMarker` and `endMarker`, or return null if missing. */
+export function applyBlock(text, startMarker, endMarker, body) {
+  const start = text.indexOf(startMarker);
+  const end = text.indexOf(endMarker);
   if (start < 0 || end < start) return null;
-  return `${text.slice(0, start + INDEX_START.length)}\n${body}\n${text.slice(end)}`;
+  return `${text.slice(0, start + startMarker.length)}\n${body}\n${text.slice(end)}`;
 }
+
+/** Replace the generated index section of `text`, or return null when the markers are missing. */
+export const applyIndex = (/** @type {string} */ text, /** @type {string} */ body) =>
+  applyBlock(text, INDEX_START, INDEX_END, body);
+
+export const applyParts = (/** @type {string} */ text, /** @type {string} */ body) =>
+  applyBlock(text, PARTS_START, PARTS_END, body);
+
+export const applyCodeRef = (/** @type {string} */ text, /** @type {string} */ body) =>
+  applyBlock(text, CODE_REF_START, CODE_REF_END, body);

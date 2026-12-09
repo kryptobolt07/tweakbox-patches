@@ -60,11 +60,11 @@ Answer each row of the spec's *Native integration* table from the app's point of
    - **Out of scope / later.**
 
    Under Part B, write "Not started."
-3. Keep it under 12 KB. If the feature is large, define a first slice in Behaviour (Must), and stage the rest as Should or Could with explicit "later" items.
+3. Stay within the hard 12 KB budget. Never delete a useful section (such as the adaptation table) just to fit—if the spec legitimately exceeds 12 KB, promote it to a split folder (`docs/specs/reddit-<feature>/README.md` + child parts using `docs/templates/doc-part.md` with `- **Parent:** [README](README.md)`). Link shared app/protocol facts in `docs/apps/reddit/` via `#heading` instead of repeating them, and tag version-sensitive claims with `@v<version>` and `[note:<topic>]`.
 4. **Decisions:** when there are real options, such as data source, storage, placement or scope cut, write a `proposed` ADR from `docs/templates/decision.md` with options and a recommendation, and link it from the spec's `Decisions` field. Do not bury options in the spec's prose.
 5. **Catalog:** set the row's State to `spec proposed`. Replace the brief's body with a one-line link to the spec, keeping anything the spec left as an open question. For a new feature, add a ranked row (impact × effort, using the catalog's scale) and a brief. For one that is covered or won't be done, move it to "Not in the backlog" with the reason.
 6. **Plans:** link the spec from its workstream in `docs/plans/master/reddit-tweaks-parity.md`. If the user wants to build it now, create a feature plan from `docs/templates/plan.md` with `Parent` set to the master plan.
-7. **Journal:** if the research produced findings or dead ends (especially app-side ones), add `docs/journal/YYYY-MM-DD-<slug>.md`.
+7. **Journal:** if the research produced findings or dead ends (especially app-side ones), add `docs/journal/YYYY-MM-DD-<slug>.md` (delta & evidence only—link to the dossier instead of duplicating it).
 8. Run `npm run docs:index && npm run check` and fix every error. `vendor-code` errors mean decompiled code or obfuscated names leaked into the docs.
 
 ## Quality bar (check before you finish)

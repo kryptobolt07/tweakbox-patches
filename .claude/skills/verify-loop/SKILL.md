@@ -15,4 +15,4 @@ The canonical, agent-agnostic workflow lives in `docs/`. Read and follow:
 - Part A of a Reddit spec from the extension: `.claude/skills/reddit-feature-spec/SKILL.md`
 - Guardrails & follow-up rules: `AGENTS.md`
 
-Quick loop: `npm run check` → `./gradlew buildAndroid` → `scripts/patch-apk.sh <apk>` (`--validate`) → `scripts/patch-apk.sh --install <apk>` + `adb logcat`. Report every level you could not run as **not verified (reason)**. Finish with a journal entry and `npm run docs:index`.
+Quick loop: `npm run docs:index && npm run check` → `./gradlew buildAndroid` → `npm run anchors:check -- <pkg> <ver>` → `scripts/patch-apk.sh <apk>` (`--validate`) → `scripts/patch-apk.sh --install <apk>` + `adb logcat`. Report every level you could not run as **not verified (reason)**. Finish with a journal entry, `npm run docs:find -- --stale` on pin bumps, and `npm run docs:index`.
