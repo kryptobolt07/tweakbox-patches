@@ -15,7 +15,8 @@ For a known app, start at its dossier (`docs/apps/<app>/README.md`). It links to
 | Kind | Where | Index | Answers | Lifecycle |
 |---|---|---|---|---|
 | **App dossier** | `docs/apps/<app>/README.md` | [apps/README.md](apps/README.md) | What is true about this app now: architecture, data and protocol facts, UI conventions, pitfalls | Living. Edit in place, bump `Updated` |
-| **Feature catalog** | `docs/apps/<app>/feature-catalog.md` | the dossier | Which reference features exist, how well each fits the native app, and their state | Living. One row per feature |
+| **Feature catalog** | `docs/apps/<app>/feature-catalog.md` | the dossier | Which reference features are worth building, ranked by impact, and which are excluded (covered by the app or Morphe, web-only) and why | Living. One row per feature |
+| **Feature briefs** | `docs/apps/<app>/feature-briefs.md` | the catalog | Per ranked feature: what the user gets, the first slice, existing coverage, reference facts, open questions. The input to a spec | Living. One `## <ID> <name>` section per row. Once a spec exists, the brief just links it |
 | **Spec** | `docs/specs/<app>-<feature>-spec.md` | [specs/README.md](specs/README.md) | What one feature does (Part A, product) and how the patch does it and was verified (Part B, implementation) | Living. `proposed` → `planned` → `in-progress` → `shipped` (or `retired`) |
 | **Decision (ADR)** | `docs/decisions/NNNN-<slug>.md` | [decisions/README.md](decisions/README.md) | Why we chose X over Y, and when to revisit it | Write once. To change a decision, add a new ADR that supersedes it |
 | **Journal entry** | `docs/journal/YYYY-MM-DD-<slug>.md` | [journal/README.md](journal/README.md) | What a work session found, tried and ruled out, with evidence | Append-only. Correct it in a new entry |

@@ -13,6 +13,17 @@ Format: `- [ ] **T-NNN** \`[area]\` What to do — *Files:* … — *Why/Origin:
 
 - [ ] **T-007** `[reddit]` Bring branch `poc/reddit-chat-search` onto the docs system before merging it: rewrite its spec in the two-part template (via the `reddit-feature-spec` skill), convert its plan (`Tier: feature`, `Updated`, `Summary`, `Parent: reddit-tweaks-parity`), keep its `T-006` id, add `- **Compatibility:**` to the spec, run `npm run docs:index` — *Files:* `docs/specs/reddit-chat-search-spec.md`, `docs/plans/active/reddit-chat-search.md`, `docs/TODO.md` (branch) — *Why/Origin:* ADR 0001 changed templates after the proof of concept was written — *Done when:* `npm run check` passes on the branch after merging `main` into it.
 
+- [ ] **T-008** `[reddit]` Write Part A specs, in rank order, for the top non-chat features: K1 New-comment tracking, F1 Muting rules, P5 Search your saved and lists, and P4 Reverse image search. Use the `reddit-feature-spec` skill, starting from each feature's brief — *Files:* `docs/specs/reddit-*-spec.md`, `docs/apps/reddit/feature-catalog.md` — *Why/Origin:* Ranked catalog of 2026-12-09 (master plan W03) — *Done when:* each has a `proposed` spec linked from its catalog row and from the master plan.
+- [ ] **T-009** `[reddit]` ADR: settings home for Tweakbox Reddit options. Morphe adds a "Morphe" row to Reddit's Settings (2026.30.0+) and keeps its options in categories. Options: our own row next to it, joining its screen, or a sidebar entry — *Files:* `docs/decisions/NNNN-reddit-settings-home.md` — *Why/Origin:* Master plan W02; Morphe settings findings in journal 2026-12-09 — *Done when:* an ADR is accepted and W02 can start.
+- [ ] **T-010** `[reddit]` Confirm on a device the native-status questions that change scope, then update the catalog:
+  - Is "Highlight new comments" Premium-gated (K1)?
+  - What does the "Comment jump button" setting do (K2)?
+  - Does turning off auto-translate also stop translated titles in feeds and search (F4)?
+  - How many posts does History keep (P3)?
+  - Does the app remember the video volume (V1)?
+
+  *Files:* `docs/apps/reddit/feature-catalog.md`, `docs/apps/reddit/feature-briefs.md` — *Why/Origin:* String-resource evidence only (journal 2026-12-09) — *Done when:* each question is answered in its brief, and rows covered by the app move to "Not in the backlog".
+
 ## Follow-Ups & Hygiene
 
 - [ ] **T-003** `[release]` Decide on release signing: run `./gradlew generateSigningKey`, commit `morphe-signing.pub`, and add `MORPHE_SIGNING_KEY` as a repository secret — *Files:* `morphe-signing.pub` — *Why/Origin:* Template optional step 9 — *Done when:* releases are signed, or the decision not to sign is recorded here.

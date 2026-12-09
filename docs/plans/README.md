@@ -13,7 +13,7 @@ Every commit that completes items flips `- [ ]` → `- [x]` and updates `Progres
 
 | Plan | Status | Progress | Summary |
 |---|---|---|---|
-| [Reddit Tweaks parity for Reddit Android](master/reddit-tweaks-parity.md) | in-progress | 0 / 9 | Bring the Reddit Tweaks features that fit a native app, and that Morphe's Reddit bundle does not already cover, to the official Reddit app as native-feeling patches, starting with chat search. |
+| [Reddit Tweaks parity for Reddit Android](master/reddit-tweaks-parity.md) | in-progress | 0 / 17 | Bring the Reddit Tweaks features that fit a native app, and that neither the app nor Morphe's Reddit bundle covers, to the official Reddit app as native-feeling patches, in order of impact, starting with chat search. |
 
 ### Feature plans
 

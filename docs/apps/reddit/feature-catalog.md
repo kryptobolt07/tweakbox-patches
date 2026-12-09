@@ -1,41 +1,79 @@
 # Reddit Tweaks → Reddit Android: Feature Catalog
 
-The backlog of candidate features: every Reddit Tweaks feature area, how well it fits the native app, whether Morphe's own Reddit bundle already covers it, and where our work stands. The `reddit-feature-spec` skill reads and updates this table. The master plan [reddit-tweaks-parity](../../plans/master/reddit-tweaks-parity.md) orders the work.
+The ranked backlog: every Reddit Tweaks feature that fits the Android app and that neither the app nor Morphe's Reddit bundle already gives. Read the ranked table to pick work. Read one section of [feature-briefs.md](feature-briefs.md) for detail. The `reddit-feature-spec` skill turns a brief into a spec. The master plan [reddit-tweaks-parity](../../plans/master/reddit-tweaks-parity.md) orders the work.
 
-Last reviewed `2026-12-09` against Reddit Tweaks' `docs/FEATURE-MAP.md` and README, and Morphe's Reddit patch list (`MorpheApp/morphe-patches`, `patches/.../reddit/`).
+Last reviewed `2026-12-09`:
 
-**Fit:**
+- Reddit Tweaks: README, `docs/FEATURE-MAP.md` (all 16 rows) and specs.
+- Morphe: `MorpheApp/morphe-patches` at `49488bb` (84 user-facing Reddit patches).
+- The app: Reddit `2026.49.0` string resources.
 
-- **high:** a clear gap in the app, and hookable.
-- **medium:** valuable, but needs design work, has unknowns or partly overlaps.
-- **low:** the app already covers it or the gain is small.
-- **n/a:** web-only.
+Method and evidence are in the [journal](../../journal/2026-12-09-reddit-feature-inventory.md).
 
-**State:** `idea` → `spec proposed` → `planned` → `in-progress` → `shipped`, or `won't do` / `covered by Morphe`.
+## How rows are ranked
 
-| # | Feature (Reddit Tweaks area · their spec) | What it gives the user | Fit | Morphe overlap | State | Spec / notes |
-|---|---|---|---|---|---|---|
-| C1 | **Chat search** · `chat-history-search-spec.md`, `search-syntax.md` | Search every message in every chat, newest first, with filters (`from:`, `has:`, dates), People, Messages and All tabs, and jump to a result | high | none | in-progress (POC) | Branch `poc/reddit-chat-search`; history source in [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) |
-| C2 | Faster chat updates · `chat-startup-spec.md` | Keeps the web chat connection warm across tab switches | n/a | — | won't do | Web tab lifecycle; the app manages its own sync |
-| C3 | Chat scroll and startup · `chat-scroll-spec.md` | Web chat scroll and startup fixes | n/a | — | won't do | Web-only rendering issues |
-| F1 | **Content muting** · `unread-and-mute-spec.md` | Mute keywords, regex, users, communities, domains and flair, with exceptions, expiry and a "N muted · Show" peek | medium | `KeywordFiltersPatch`, `FlairFiltersPatch` | idea | Spec only the gaps: users and domains, expiry, the peek row and comment muting. Check what Morphe's filters cover first |
-| F2 | Sort & filter feeds · `live-subreddit-filters-spec.md`, `custom-feed-filters-spec.md` | Filter by post type, flair, community and NSFW, and by date on profiles | low | `ContentTypeFilterPatch`, `FlairFiltersPatch`, `HomeFeedTabsPatch` | covered by Morphe | Revisit only for date filters on profiles |
-| F3 | Clean shared links | Strips tracking parameters from shared links | low | `SanitizeSharingLinksPatch` | covered by Morphe | — |
-| F4 | Stop auto-translation | Opens posts in their original language | medium | none found | idea | Confirm whether the app auto-translates and has a setting |
-| F5 | Keep your place / smooth feeds · `smooth-feeds-sitewide-spec.md` | Back returns to the same posts | low | `KeepFeedPositionPatch`, `DisableRefreshOnBackPatch` | covered by Morphe | — |
-| F6 | Mobile web header and app prompts · `mobile-home-header-spec.md`, `android-app-prompt-spec.md` | Hides "Open in app" prompts and the mobile web header | n/a | — | won't do | Web-only |
-| F7 | Awaiting-approval filter · `unmoderated-filter-spec.md` | Shows posts held for review | low | none | idea | Niche; moderators only |
-| K1 | **Unread comments** · `unread-and-mute-spec.md` | `+N new` badges per thread, a "previous visits" cutoff and a new-only filter | high | none | idea | Needs local per-thread visit history plus a comment-time hook; strong native fit |
-| K2 | Comment ergonomics · `popup-settings-spec.md` | Colour-coded threadlines, jump buttons, bot collapse and Back to top | medium | `ColorizeCommentIndentLinesPatch`, `CollapseAllCommentsPatch`, `AutoModeratorCommentsPatch` | idea | Gaps: jump to the next or previous top-level comment, and Back to top. Check the app's own comment navigation |
-| V1 | Video and GIF playback control · `video-control-spec.md` | Choose autoplay, tap and sound behaviour per media type; remember volume | medium | `VideoPlaybackSpeedPatch`, `DefaultVideoQualityPatch`, `VideoPipPatch` | idea | The app has an autoplay setting; the gaps are per-type choices and volume memory |
-| V2 | Downloads | Download videos, GIFs, images and galleries | low | `DownloadAllFromGalleryPatch`, `DownloadLocationPatch` | covered by Morphe | Check whether Morphe covers video and GIF downloads |
-| P1 | Profile discovery & archives · `subreddit-archive-spec.md`, `deleted-post-authors-spec.md` | Shows hidden profile activity and deleted comments or posts from public archives | medium | `SearchHiddenProfilesPatch` | idea | Gap: restoring deleted content from a third-party archive. Needs an ADR on the external service and privacy |
-| P2 | Own removal detection · `own-removal-detection-spec.md` | Detects when your own posts or comments were silently removed | medium | none | idea | Needs paced signed-out checks; background-work and battery costs to design |
-| P3 | Viewed history & recent posts · `viewed-history-spec.md` | A long local history of viewed posts | medium | none | idea | Confirm what the app's own history keeps |
-| P4 | Visual & reverse image search · `visual-search-spec.md` | Reverse image search from any image | medium | none | idea | Native fit: a "Search image" action in the media viewer's menu that opens the chosen engine |
-| A1 | Account switcher · `account-switcher-spec.md` | Multiple accounts without signing out | n/a | — | won't do | The app has native multi-account |
-| A2 | Redaction · `redaction-spec.md` | Bulk overwrite or delete your own posts and comments | low | none | idea | Destructive account actions; defer |
-| A3 | Raffles · `raffle-spec.md` | Draw winners from a post's commenters | low | none | idea | Niche |
-| S1 | Popup & settings · `popup-settings-spec.md` | Per-feature switches and storage controls | n/a | `SettingsPatch` | — | Becomes shared infrastructure: where Tweakbox settings live (master plan W02) |
+- **Impact (1–5)** = reach × pain, counting only the gap left after what the app and Morphe already do.
+  - 5: most users, daily.
+  - 4: large group, high pain, no workaround.
+  - 3: regular users, real annoyance.
+  - 2: a niche, or a small gain.
+  - 1: rarely wanted.
+- Rows sort by impact. Ties sort by effort.
+- **Effort:** S is a menu or hook with no new storage. M is one hook plus a local store or a small screen. L is several hooks, a new screen, background work or an external service.
+- **Fit:**
+  - high: a clear gap, and hookable.
+  - medium: needs design work or an ADR, or has unknowns.
+  - low: the gain is small.
+- **State:** `idea` → `spec proposed` → `planned` → `in-progress` → `shipped`.
 
-When a row gets a spec, link it in the last column and set State to `spec proposed`. Mark a row `covered by Morphe` only after checking that Morphe's patch actually gives the behaviour, and note any gap.
+## Ranked backlog
+
+| Rank | ID | Feature | Impact | Effort | Fit | What's left after the app and Morphe | State |
+|---|---|---|---|---|---|---|---|
+| 1 | C1 | [Chat search](feature-briefs.md#c1-chat-search): find any message in any chat, with filters, and jump to it | 5 | L (sliced) | high | All of it. The app has no message search, only username search | in-progress (POC) |
+| 2 | K1 | [New-comment tracking](feature-briefs.md#k1-new-comment-tracking): highlight comments since your last visit, `+N new` on feed cards | 4 | M | high | The app's version is a Premium perk and has no feed counts. Morphe has nothing | idea |
+| 3 | F1 | [Muting rules](feature-briefs.md#f1-muting-rules): mute users, domains and comment text, with exceptions, expiry and quick-mute | 4 | M | high | Morphe filters only post titles and bodies (regex) and flair. Expiry, users, domains, comments and the peek row are missing | idea |
+| 4 | P5 | [Search your saved and lists](feature-briefs.md#p5-search-your-saved-and-lists): search inside Saved, Upvoted, Hidden and History | 4 | M | high | Reddit has never had saved search. Morphe has nothing | idea |
+| 5 | P1 | [Restore deleted content](feature-briefs.md#p1-restore-deleted-content): show deleted comments, post bodies and authors from a public archive | 4 | M–L | medium | All of it. Needs a third-party service and privacy ADR | idea |
+| 6 | P2 | [Removal detection](feature-briefs.md#p2-removal-detection): find out when your own posts or comments were silently removed | 4 | L | medium | The app shows only some moderator notices. Needs signed-out checks and background work | idea |
+| 7 | P4 | [Reverse image search](feature-briefs.md#p4-reverse-image-search): search an image on Google Lens, Bing, Yandex or TinEye | 3 | S | high | All of it. Quick win: a menu item that opens a URL | idea |
+| 8 | V1 | [Video and sound control](feature-briefs.md#v1-video-and-sound-control): volume memory, sound on open, hold for 2×, loop policy, tap action | 3 | M | medium | The app has autoplay modes. Morphe has speed, quality and PiP. The gestures and sound rules are missing | idea |
+| 9 | P3 | [Extended viewed history](feature-briefs.md#p3-extended-viewed-history): keep more than Reddit's ~10 recent posts, including NSFW | 3 | M–L | medium | The app's History tab is capped and leaves out NSFW posts | idea |
+| 10 | A2 | [Bulk redaction](feature-briefs.md#a2-bulk-redaction): overwrite or delete your own posts and comments in bulk | 3 | L | medium | The app deletes one item at a time. Destructive, so it needs heavy safeguards | idea |
+| 11 | P6 | [Advanced search syntax](feature-briefs.md#p6-advanced-search-syntax): `r/`, `u/`, `site:`, `flair:`, phrases, `OR` and `NOT` in Reddit search | 3 | L (slice S–M) | medium | The app sends queries as typed | idea |
+| 12 | K2 | [Comment navigation gaps](feature-briefs.md#k2-comment-navigation-gaps): back to top, previous and sibling jumps, highlight your own comments | 2 | S | high | The app has a next-comment jump button. Morphe has collapse, AutoMod and threadline colours | idea |
+| 13 | F4 | [Stop auto-translation](feature-briefs.md#f4-stop-auto-translation): always show posts in their original language | 2 | S–M | medium | The app has a translation toggle. Confirm whether it fully stops auto-translation | idea |
+| 14 | F2 | [Feed filter gaps](feature-briefs.md#f2-feed-filter-gaps): several post types at once, filters in communities and custom feeds | 2 | M | medium | Morphe's content-type filter takes one type, on Home and Popular only | idea |
+| 15 | A3 | [Raffles](feature-briefs.md#a3-raffles): draw random winners from a post's commenters | 1 | M | low | All of it, but niche | idea |
+
+## Shared infrastructure (not features)
+
+| ID | What | Needed by | Notes |
+|---|---|---|---|
+| S1 | Settings home for Tweakbox options | everything | Morphe adds a "Morphe" row to Reddit's Settings (Reddit `2026.30.0`+) and keeps its options in categories. We need our own row or a way to join Morphe's (master plan W02, `T-009`) |
+| S2 | Local per-account store, with stored data you can see and delete | C1, K1, F1, P2, P3 | One design for all features. Reddit Tweaks keeps all data on the device and separates it by account |
+| S3 | Export and import of settings and mute rules | F1 | Later. Reddit Tweaks also imports RES filters |
+| S4 | Signed-out request path | P2 | Compares the public view with your own view. Budget and backoff rules are in the P2 brief |
+
+## Not in the backlog
+
+Excluded on purpose, so nobody re-investigates them. Re-check the Morphe rows at each phase start: Morphe may grow and the app may change.
+
+| ID | Feature | Why excluded |
+|---|---|---|
+| F3 | Clean shared links | Morphe `Sanitize sharing links` (also lets you change the share domain) |
+| F5 | Keep your place on Back | Morphe `Keep feed position` and `Disable refresh on back` |
+| F8 | Single post-type filter, flair filter, title and body keyword filter | Morphe `Content type filter` (one type, Home and Popular), `Flair filters` and `Keyword filters` (regex). Gaps are F1 and F2 |
+| K3 | Threadline colours, collapse all, AutoMod and bot collapse, remember collapsed, copy comment text | Morphe `Colorize comment indent lines`, `Collapse all comments`, `AutoModerator comments`, `Remember collapsed comments` and `Copy text` |
+| V2 | Downloads (gallery, location, video and GIF) | The app downloads images, GIFs and media. Morphe `Download all from gallery` and `Download location` |
+| V4 | Playback speed, default quality, PiP and background play | Morphe `Video playback speed`, `Default video quality` and `Video PiP` |
+| V5 | Autoplay modes for video and GIF | The app has autoplay settings (Always, Wi-Fi only, Never) |
+| P7 | Hidden profile activity | Morphe `Search hidden profiles` |
+| A1 | Account switcher, anonymous browsing | The app has native multiple accounts and anonymous mode |
+| F9 | Mute or hide a community, block a user, blur NSFW | The app does these natively. F1 adds only what is lighter or missing |
+| C2 | Faster chat updates, chat startup and scroll fixes, room header pop-out | Web tab lifecycle and rendering; the app manages its own sync |
+| F6 | Mobile web header, "Open in app" prompts, smooth scrolling, scrollbar, feed card text selection, Recent Posts column, page tools | Web-only |
+| V3 | Visual similarity search, embed player controls, searching a paused video frame | Depends on a third-party index (infini.wtf), browser iframes or an upload host. Low fit, L effort |
+| F7 | Awaiting-approval filter | Moderators already have the mod queue. The non-moderator mode depends on a third-party archive |
+| P8 | Profiles that blocked you; archives of banned and private communities | Goes around other users' privacy choices, or shows content that was never public. Won't do |
+| K4 | Unlock the app's Premium "Highlight new comments" | Unlocking a paid perk. K1 builds its own local version instead |

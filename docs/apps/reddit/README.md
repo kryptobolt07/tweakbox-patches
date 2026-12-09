@@ -2,7 +2,7 @@
 
 - **App:** `com.reddit.frontpage`
 - **Updated:** `2026-12-09`
-- **Summary:** Official Reddit Android app. Target 2026.49.0 (APKM). Chat search is the first feature (proof of concept on a branch); the rest of the Reddit Tweaks catalog is assessed for native fit.
+- **Summary:** Official Reddit Android app. Target 2026.49.0 (APKM). Chat search is the first feature (proof of concept on a branch); 15 more Reddit Tweaks gaps are ranked by impact in the feature catalog.
 - **Compatibility:** `COMPATIBILITY_REDDIT` (on branch `poc/reddit-chat-search` until its first patch lands)
 - **Reference:** Reddit Tweaks browser extension (`../redditchat`), as a behaviour reference only ([ADR 0003](../../decisions/0003-reddit-tweaks-is-a-behaviour-reference.md))
 
@@ -10,7 +10,7 @@ The current, sanitized truth about the Reddit app. Evidence is in the journal. N
 
 ## Start here
 
-- **What to build next:** [feature-catalog.md](feature-catalog.md) (Reddit Tweaks features, their native fit and their overlap with Morphe's own Reddit patches) and the master plan [reddit-tweaks-parity](../../plans/master/reddit-tweaks-parity.md).
+- **What to build next:** [feature-catalog.md](feature-catalog.md) (the ranked backlog, plus what the app and Morphe already cover), one section of [feature-briefs.md](feature-briefs.md) for detail, and the master plan [reddit-tweaks-parity](../../plans/master/reddit-tweaks-parity.md).
 - **Specs, decisions and journal:** filter the indexes in `docs/specs/`, `docs/decisions/` and `docs/journal/` by `reddit`.
 - **New feature from the extension:** use the `reddit-feature-spec` skill (`.claude/skills/reddit-feature-spec/SKILL.md`).
 
@@ -25,7 +25,7 @@ The current, sanitized truth about the Reddit app. Evidence is in the journal. N
 
 - UI is Jetpack Compose throughout the chat screens. Navigation uses screen classes with route arguments.
 - R8 obfuscates most code, but Kotlin coroutine metadata keeps many original class names, which map roles quickly. Prefer anchors on unique strings and resource names.
-- **Morphe overlap:** Morphe's Reddit bundle (about 90 patches) already provides settings, a shared extension, feed hooks and many feed, comment and media tweaks. Check `feature-catalog.md` before speccing anything, and design our patches to coexist with it (standing check S7).
+- **Morphe overlap:** Morphe's Reddit bundle (84 user-facing patches at `49488bb`) already provides settings, a shared extension, feed hooks and many feed, comment and media tweaks. Its coverage is summarised in the [inventory journal](../../journal/2026-12-09-reddit-feature-inventory.md). Check the catalog's "Not in the backlog" table before speccing anything, and design our patches to coexist with it (standing check S7).
 
 ### Chat
 
@@ -48,7 +48,7 @@ Protocol facts from Reddit Tweaks (web, behaviour reference). They still need co
 
 - Reuse the app's own components: the New Chat username search (`matrix_new_chat_search_*` resources) shows the search field and empty-state style. Never reuse its username-specific copy.
 - Features follow the app's light and dark themes and its Compose typography. They must not look bolted on ([ADR 0003](../../decisions/0003-reddit-tweaks-is-a-behaviour-reference.md)).
-- Settings: Morphe's Reddit bundle adds its own settings screen. Whether Tweakbox settings can join it or need their own entry is open (master plan W02).
+- Settings: Morphe adds a "Morphe" row to Reddit's Settings (a copied Compose row on 2026.30.0+), and it opens Morphe's categorised options. Whether Tweakbox settings join it or get their own row next to it is open (master plan W02, `T-009`).
 
 ## Pitfalls
 
@@ -60,5 +60,6 @@ Protocol facts from Reddit Tweaks (web, behaviour reference). They still need co
 ## Open questions
 
 - Compose insertion point for a conversation-header action, and whether the `event_id` route can jump to a loaded message (plan on branch `poc/reddit-chat-search`, `T-007`).
-- Settings integration alongside Morphe's Reddit settings (master plan W02).
+- Settings integration alongside Morphe's Reddit settings (master plan W02, `T-009`).
+- Native-status questions that change feature scope, such as the Premium new-comment highlight, the comment jump button, auto-translate and the History cap (`T-010`).
 - Whether the SDK cache holds most of a typical user's history ([ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md)).
