@@ -429,30 +429,47 @@ test('M2: duplicate ADR numbers (filename & title) fail and adr-ref checks only 
   assert.ok(refErrs.some((e) => e.includes('ADR 0088')));
   assert.ok(refErrs.some((e) => e.includes('ADR 0077')));
 
-  // Year 2026, @v2026.49.0, and ISO dates in Related must NOT trip adr-ref
+  // Year 2026 in Related/body, @v2026.49.0, external [2026](https://...), and ISO dates must NOT trip adr-ref
   const safeYears = fixture(t, {
     'docs/decisions/README.md': INDEX,
     'docs/journal/README.md': INDEX,
     'docs/journal/2026-01-01-log.md': '# Log\n\n- **Date:** `2026-01-01`\n- **Scope:** `demo`\n- **Summary:** Log.\n\n## Notes\n\nChecked in 2026 on 1.2.3.\n',
     'docs/decisions/0001-a.md':
-      ADR('0001', 'accepted', '- **Related:** [journal](../journal/2026-01-01-log.md)\n') +
-      '\nReviewed in 2026 for @v2026.49.0 (port 3000, build 1337).\n',
+      ADR('0001', 'accepted', '- **Related:** 2026 roadmap, [journal](../journal/2026-01-01-log.md), [2026](https://example.com)\n') +
+      '\nReviewed in 2026 for @v2026.49.0 ([2026](https://example.com), port 3000, build 1337).\n',
   });
   assert.deepEqual(check(safeYears).errors, []);
 });
 
-test('M3: ## Dead ends passes when absent or populated, fails when comment-only', (t) => {
+test('M3: ## Dead ends passes when absent or @v-tagged, errors when comment-only, warns when untagged', (t) => {
   const commentOnly = fixture(t, {
     'docs/specs/demo-thing.md':
       SPEC('shipped', '', '\nValidated on 1.2.3.\n\n## Dead ends\n\n<!-- omit if empty -->\n'),
   });
   assert.ok(has(check(commentOnly).errors, 'dead-ends-empty: docs/specs/demo-thing.md'));
 
+  const untagged = fixture(t, {
+    'docs/specs/demo-thing.md':
+      SPEC('shipped', '', '\nValidated on 1.2.3.\n\n## Dead ends\n\n- Do not hook View.onDraw: triggers every frame.\n'),
+  });
+  const untaggedRes = check(untagged);
+  assert.deepEqual(untaggedRes.errors, []);
+  assert.ok(has(untaggedRes.warnings, 'dead-ends-untagged: docs/specs/demo-thing.md'));
+
   const populated = fixture(t, {
     'docs/specs/demo-thing.md':
       SPEC('shipped', '', '\nValidated on 1.2.3.\n\n## Dead ends\n\n- Do not hook View.onDraw: triggers every frame @v1.2.3.\n'),
   });
   assert.deepEqual(check(populated), { errors: [], warnings: [] });
+
+  // Copying docs/templates/spec.md verbatim (with valid metadata dates/links) must not trigger dead-ends-empty
+  const tpl = fs
+    .readFileSync(path.join(DEFAULT_ROOT, 'docs/templates/spec.md'), 'utf8')
+    .replace('`brief` | `proposed` | `in-progress` | `shipped` | `retired`', '`brief`')
+    .replace('`YYYY-MM-DD`', '`2026-01-01`')
+    .replace('[ADR NNNN](../decisions/NNNN-slug.md) | none', 'none');
+  const fromTemplate = fixture(t, { 'docs/specs/demo-from-template.md': tpl });
+  assert.deepEqual(check(fromTemplate).errors, []);
 });
 
 test('M4-M5: execution plan validates IDs, deps, verify, status, pipe-in-backticks, split shipped-open, and scope guard', (t) => {

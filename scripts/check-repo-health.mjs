@@ -31,6 +31,7 @@
  *  - obfuscated-name       type descriptors that look obfuscated, e.g. "Lb3/k;" (opt out: `// not-obfuscated: <reason>`)
  *  - spec-freshness        a spec's patch or extension sources were committed after its `Updated` date
  *  - fact-freshness        `@v<ver>` tags or `Verified:` headers lag behind the app's pinned Compatibility targets
+ *  - dead-ends-untagged    `## Dead ends` entry lacks an `@v<version>` tag so `fact-freshness` can flag it on pin bumps
  *
  * CLI: node scripts/check-repo-health.mjs [--strict] [--root <dir>]
  */
@@ -353,18 +354,25 @@ function checkKnowledgeBase(root, errors, warnings) {
     }
   }
 
-  /** Extract 4-digit ADR numbers from an ADR-bearing metadata field (ignoring dates and version strings). */
-  const adrRefsInMetaField = (/** @type {string | undefined} */ value) => {
+  /**
+   * Extract 4-digit ADR numbers from an ADR-bearing metadata field (ignoring dates, versions, and years).
+   * In `Related` (`adrOnly = false`), only explicit ADR citations (`[NNNN](relative)`, `ADR NNNN`,
+   * `decisions/NNNN-...`, or 0-padded `0NNN`) match so years like `2026` never false-positive.
+   */
+  const adrRefsInMetaField = (/** @type {string | undefined} */ value, adrOnly = true) => {
     if (!value) return [];
     const scrubbed = value
       .replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ')
       .replace(/@?v?\d+\.\d+(?:\.\d+)*/g, ' ');
     /** @type {Set<string>} */
     const out = new Set();
-    for (const m of scrubbed.matchAll(/\[(\d{4})\]\([^)]*\)/g)) out.add(m[1]);
+    for (const m of scrubbed.matchAll(/\[(\d{4})\]\((?!https?:|mailto:)[^)]*\)/g)) out.add(m[1]);
     for (const m of scrubbed.matchAll(/\bADR\s+(\d{4})\b/gi)) out.add(m[1]);
     for (const m of scrubbed.matchAll(/decisions\/(\d{4})-[a-z0-9-]+\.md/g)) out.add(m[1]);
-    for (const m of scrubbed.matchAll(/(?<![A-Za-z0-9_./-])(\d{4})(?![A-Za-z0-9_.-])/g)) out.add(m[1]);
+    const bareRe = adrOnly
+      ? /(?<![A-Za-z0-9_./-])(\d{4})(?![A-Za-z0-9_.-])/g
+      : /(?<![A-Za-z0-9_./-])(0\d{3})(?![A-Za-z0-9_.-])/g;
+    for (const m of scrubbed.matchAll(bareRe)) out.add(m[1]);
     return [...out];
   };
 
@@ -391,21 +399,21 @@ function checkKnowledgeBase(root, errors, warnings) {
     if (d.kind === 'decision') {
       const selfNum = d.name.slice(0, 4);
       if (!d.title.startsWith(`${selfNum}. `)) errors.push(`doc-meta: ${d.rel} title must start with "${selfNum}. "`);
-      const supersededByNums = adrRefsInMetaField(d.meta['Superseded by']);
-      const supersedesNums = adrRefsInMetaField(d.meta.Supersedes);
+      const supersededByNums = adrRefsInMetaField(d.meta['Superseded by'], true);
+      const supersedesNums = adrRefsInMetaField(d.meta.Supersedes, true);
       if (firstWord(d.meta.Status) === 'superseded') {
         const valid = supersededByNums.some((n) => adrNumbers.has(n));
         if (!valid) errors.push(`doc-meta: ${d.rel} is superseded but "Superseded by" names no existing ADR`);
       }
       for (const n of supersededByNums) {
         const target = adrByNumber.get(n);
-        if (target && !adrRefsInMetaField(target.meta.Supersedes).includes(selfNum)) {
+        if (target && !adrRefsInMetaField(target.meta.Supersedes, true).includes(selfNum)) {
           errors.push(`doc-meta: ${d.rel} is Superseded by ${target.rel}, but ${target.rel} lacks "- **Supersedes:**" pointing back to ${selfNum}`);
         }
       }
       for (const n of supersedesNums) {
         const target = adrByNumber.get(n);
-        if (target && !adrRefsInMetaField(target.meta['Superseded by']).includes(selfNum)) {
+        if (target && !adrRefsInMetaField(target.meta['Superseded by'], true).includes(selfNum)) {
           errors.push(`doc-meta: ${d.rel} Supersedes ${target.rel}, but ${target.rel} lacks "- **Superseded by:**" pointing back to ${selfNum}`);
         }
       }
@@ -426,12 +434,12 @@ function checkKnowledgeBase(root, errors, warnings) {
     const cited = new Set();
     const doc = byRel.get(rel);
     if (doc) {
-      for (const field of ['Related', 'Supersedes', 'Superseded by']) {
-        for (const n of adrRefsInMetaField(doc.meta[field])) cited.add(n);
-      }
+      for (const n of adrRefsInMetaField(doc.meta.Related, false)) cited.add(n);
+      for (const n of adrRefsInMetaField(doc.meta.Supersedes, true)) cited.add(n);
+      for (const n of adrRefsInMetaField(doc.meta['Superseded by'], true)) cited.add(n);
     }
     const stripped = read(root, rel).replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
-    for (const m of stripped.matchAll(/\[(\d{4})\]\([^)]+\)/g)) cited.add(m[1]);
+    for (const m of stripped.matchAll(/\[(\d{4})\]\((?!https?:|mailto:)[^)]+\)/g)) cited.add(m[1]);
     for (const m of stripped.matchAll(/\bADR\s+(\d{4})\b/g)) cited.add(m[1]);
     for (const n of cited) {
       if (!adrNumbers.has(n)) {
@@ -664,11 +672,22 @@ function checkKnowledgeBase(root, errors, warnings) {
     }
   }
 
-  // M3: Dead ends non-empty when present on spec / specPart
+  // M3: Dead ends non-empty when present on spec / specPart, and warn when entries lack @v<version> tags
   for (const d of docs.filter((x) => x.kind === 'spec' || x.kind === 'specPart')) {
     const raw = sectionBody(d.text, 'Dead ends');
-    if (raw !== null && !stripHtmlComments(raw).trim()) {
+    if (raw === null) continue;
+    const cleaned = stripHtmlComments(raw);
+    if (!cleaned.trim()) {
       errors.push(`dead-ends-empty: ${d.rel} has an empty "## Dead ends" section (add entries or omit the heading)`);
+      continue;
+    }
+    for (const line of cleaned.split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      if (versionTags(trimmed).length === 0) {
+        const preview = trimmed.length > 70 ? `${trimmed.slice(0, 67)}...` : trimmed;
+        warnings.push(`dead-ends-untagged: ${d.rel} "## Dead ends" entry has no @v<version> tag: "${preview}"`);
+      }
     }
   }
 
