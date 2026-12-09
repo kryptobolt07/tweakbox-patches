@@ -16,6 +16,8 @@ internal const val MEMBERSHIP = "Lorg/matrix/android/sdk/api/session/room/model/
 internal const val ROOM_TYPE = "Lcom/reddit/matrix/domain/model/RoomType;"
 internal const val MESSAGE_TYPE = "Lcom/reddit/matrix/domain/model/MessageType;"
 internal const val FUNCTION_1 = "Lkotlin/jvm/functions/Function1;"
+internal const val CHAT_VIEW_MODEL = "Lcom/reddit/matrix/feature/chat/ChatViewModel;"
+internal const val COMPOSITION_VIEW_MODEL = "Lcom/reddit/screen/presentation/CompositionViewModel;"
 
 // Compose group keys for the pinned build. The first object field read follows the skip branch.
 internal object ChatHeaderActionsFingerprint : Fingerprint(
@@ -40,6 +42,12 @@ internal object ChatViewStateFingerprint : Fingerprint(
         string(", room="), nextObjectField(),
         string(", content="), nextObjectField(),
     ),
+)
+
+// The chat event the app sends for its own event_id deep links: scroll to the message and flash it.
+internal object ScrollToMessageFingerprint : Fingerprint(
+    returnType = "Ljava/lang/String;",
+    strings = listOf("ScrollToMessage(eventId="),
 )
 
 internal object RoomStateFingerprint : Fingerprint(

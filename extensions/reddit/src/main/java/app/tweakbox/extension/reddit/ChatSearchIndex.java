@@ -79,12 +79,25 @@ final class ChatSearchIndex {
 
         String excerpt() {
             String body = message.body;
-            // Case conversion can expand characters. Use an unshifted excerpt in that case.
-            int start = message.foldedBody.length() == body.length() ? Math.max(0, position - 36) : 0;
+            int start = excerptStart();
             int end = Math.min(body.length(), start + 180);
-            if (start > 0 && Character.isLowSurrogate(body.charAt(start))) start--;
             if (end < body.length() && Character.isLowSurrogate(body.charAt(end))) end++;
             return (start == 0 ? "" : "\u2026") + body.substring(start, end) + (end == body.length() ? "" : "\u2026");
+        }
+
+        /** Where the match begins inside {@link #excerpt()}, or -1 when it cannot be placed exactly. */
+        int excerptMatchStart() {
+            if (message.foldedBody.length() != message.body.length()) return -1;
+            int start = excerptStart();
+            return position - start + (start == 0 ? 0 : 1);
+        }
+
+        private int excerptStart() {
+            String body = message.body;
+            // Case conversion can expand characters. Use an unshifted excerpt in that case.
+            int start = message.foldedBody.length() == body.length() ? Math.max(0, position - 36) : 0;
+            if (start > 0 && Character.isLowSurrogate(body.charAt(start))) start--;
+            return start;
         }
     }
 }

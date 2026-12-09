@@ -1,9 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tweakbox_reddit_chat_search_title">Search messages</string>
-    <string name="tweakbox_reddit_chat_search_scope">Loaded messages</string>
-    <string name="tweakbox_reddit_chat_search_prompt">Enter a word or phrase.</string>
-    <string name="tweakbox_reddit_chat_search_empty">No matching messages.</string>
-    <string name="tweakbox_reddit_chat_search_failed">Could not search this conversation.</string>
-    <string name="tweakbox_reddit_chat_search_metadata">%1$s · %2$s</string>
+    <string name="tweakbox_reddit_chat_search_hint">Search this chat</string>
+    <string name="tweakbox_reddit_chat_search_scope">Searches loaded messages</string>
+    <string name="tweakbox_reddit_chat_search_empty">No matching messages</string>
+    <string name="tweakbox_reddit_chat_search_none">No results</string>
+    <string name="tweakbox_reddit_chat_search_failed">Couldn\'t search this chat</string>
+    <string name="tweakbox_reddit_chat_search_position">%1$d of %2$d</string>
+    <string name="tweakbox_reddit_chat_search_action_close">Close search</string>
+    <string name="tweakbox_reddit_chat_search_action_clear">Clear search</string>
+    <string name="tweakbox_reddit_chat_search_action_results">Show results</string>
+    <string name="tweakbox_reddit_chat_search_action_older">Older match</string>
+    <string name="tweakbox_reddit_chat_search_action_newer">Newer match</string>
+    <plurals name="tweakbox_reddit_chat_search_count">
+        <item quantity="one">%d result in loaded messages</item>
+        <item quantity="other">%d results in loaded messages</item>
+    </plurals>
 </resources>

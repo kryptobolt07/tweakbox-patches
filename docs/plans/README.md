@@ -17,5 +17,7 @@ Every commit that completes items flips `- [ ]` → `- [x]` and updates `Progres
 
 ### Feature plans
 
-_No feature plans yet._
+| Plan | Status | Progress | Parent | Summary |
+|---|---|---|---|---|
+| [Reddit Chat Search (stage A)](active/reddit-chat-search.md) | in-progress | 3 / 8 | reddit-tweaks-parity | Opt-in search in an open Reddit conversation: the header expands into a search field, with a results card, a match bar, in-bubble highlights and jump to the message. |
 <!-- index:end -->

@@ -1,6 +1,9 @@
 package app.tweakbox.patches.reddit.chat
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.InstructionLocation.MatchAfterWithin
+import app.morphe.patcher.methodCall
+import app.morphe.patcher.opcode
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
@@ -9,7 +12,9 @@ import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.registersUsed
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
+import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 
@@ -23,7 +28,7 @@ private object SearchResources
 @Suppress("unused")
 val chatSearchPatch = patch(
     name = "Search chat messages",
-    description = "Searches loaded text messages in the open Reddit conversation.",
+    description = "Adds a search action to Reddit conversations that finds loaded messages and jumps to them.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
@@ -34,6 +39,9 @@ val chatSearchPatch = patch(
             readXml(source).use { strings ->
                 resourceXml("res/values/strings.xml").use { destination ->
                     strings.elements("string").forEach { destination.root.appendCopy(it) }
+                }
+                resourceXml("res/values/plurals.xml").use { destination ->
+                    strings.elements("plurals").forEach { destination.root.appendCopy(it) }
                 }
             }
         }
@@ -97,6 +105,42 @@ val chatSearchPatch = patch(
                 :unsupported
                 const/4 v0, 0x0
                 return-object v0
+            """
+        }
+
+        // Jump: the view state builder records its view model; results dispatch the app's own scroll event.
+        val viewStateType = ChatViewStateFingerprint.classDef.type
+        val builder = Fingerprint(
+            definingClass = CHAT_VIEW_MODEL,
+            filters = listOf(
+                methodCall(definingClass = viewStateType, name = "<init>"),
+                opcode(Opcode.RETURN_OBJECT, location = MatchAfterWithin(6)),
+            ),
+        ).match()
+        val stateReturn = builder.instructionMatches[1]
+        val builtState = (stateReturn.instruction as OneRegisterInstruction).registerA
+        val (scratchState, scratchModel) = listOf(0, 1, 2).filter { it != builtState }.let { it[0] to it[1] }
+        builder.method.addInstructions(
+            stateReturn.index,
+            """
+                move-object/from16 v$scratchState, v$builtState
+                move-object/from16 v$scratchModel, p0
+                invoke-static {v$scratchState, v$scratchModel}, $SEARCH->bindViewModel(Ljava/lang/Object;Ljava/lang/Object;)V
+            """,
+        )
+        val scrollEvent = ScrollToMessageFingerprint.classDef.type
+        replaceBridge(SEARCH, "newScrollToMessage", locals = 1) {
+            """
+                new-instance v0, $scrollEvent
+                invoke-direct {v0, p0}, $scrollEvent-><init>(Ljava/lang/String;)V
+                return-object v0
+            """
+        }
+        replaceBridge(SEARCH, "dispatch", locals = 0) {
+            """
+                check-cast p0, $COMPOSITION_VIEW_MODEL
+                invoke-virtual {p0, p1}, $COMPOSITION_VIEW_MODEL->onEvent(Ljava/lang/Object;)V
+                return-void
             """
         }
 
