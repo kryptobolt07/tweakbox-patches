@@ -11,7 +11,8 @@ The canonical, agent-agnostic workflow lives in `docs/`. Read and follow:
 - Patch, fingerprint, hook & extension rules: `docs/guides/patch-conventions.md`
 - Finding stable anchors in a decompiled APK: `docs/guides/reverse-engineering.md`
 - Toolchain, credentials & commands: `docs/guides/development.md`
-- Spec template: `docs/templates/spec.md`; plan template: `docs/templates/plan.md`
+- Docs knowledge base (dossiers, specs, ADRs, journal, tiered plans): `docs/README.md`; templates in `docs/templates/`
+- Part A of a Reddit spec from the extension: `.claude/skills/reddit-feature-spec/SKILL.md`
 - Guardrails & follow-up rules: `AGENTS.md`
 
-Quick loop: `npm run check` → `./gradlew buildAndroid` → `scripts/patch-apk.sh <apk>` (`--validate`) → `scripts/patch-apk.sh --install <apk>` + `adb logcat`. Report every level you could not run as **not verified (reason)**.
+Quick loop: `npm run check` → `./gradlew buildAndroid` → `scripts/patch-apk.sh <apk>` (`--validate`) → `scripts/patch-apk.sh --install <apk>` + `adb logcat`. Report every level you could not run as **not verified (reason)**. Finish with a journal entry and `npm run docs:index`.

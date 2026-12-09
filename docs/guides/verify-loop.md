@@ -21,13 +21,13 @@ CI runs L0 (`checks.yml`) and L1 (`release.yml`) on every push. L2 and L3 need t
 
 ## 0. Start
 
-- `git status`; work on `dev` (small, safe non-patch changes may go straight to `main`, see `docs/guides/release-process.md`); preserve unrelated changes; stage explicit paths.
+- `git status`; work on `dev` (or a `poc/<slug>` branch for exploratory work) (small, safe non-patch changes may go straight to `main`, see `docs/guides/release-process.md`); preserve unrelated changes; stage explicit paths.
 - Scratch, decompiles and captures go to `analysis/<app>/` and `artifacts/` (both git-ignored).
 - If the user asks for less than the full loop, run what is cheap (L0–L1, L2 if the APK is present) and state clearly what was not verified.
 
 ## 1. Spec first
 
-Open the patch's living spec in `docs/specs/` or start one from `docs/templates/spec.md`. Before writing code, define:
+Open the patch's living spec in `docs/specs/` or start one from `docs/templates/spec.md`. Part A (product) must exist first. For a Reddit Tweaks feature, write it with the `reddit-feature-spec` skill. Read the app dossier (`docs/apps/<app>/README.md`) and the relevant ADRs and journal entries before decompiling anything again. Before writing code, set the spec to `planned` and define in Part B:
 
 1. **Target:** app, package, APK type on APKMirror or Uptodown, exact versions to pin, and any experimental targets.
 2. **Expectations (`X1`…):** what must be observably true after patching, each with its level (L1–L3) and evidence (a validate run, a logcat line, a UI state).
@@ -74,7 +74,8 @@ scripts/patch-apk.sh analysis/<app>/<version>/original.apk
 
 ## 7. Record, follow up & commit
 
-- Update the spec in place: versions verified, expectation results, *Verification record* (date, levels run, what is not verified).
+- Update the spec in place: versions verified (name every pinned version), expectation results, *Verification record* (date, levels run, what is not verified), and `Status` (`in-progress`, then `shipped`).
+- Write a journal entry for the session (`docs/templates/journal.md`): findings, dead ends and evidence, sanitized. Move durable app facts into the dossier and record any choice between options as an ADR. Run `npm run docs:index`.
 - Run the follow-up check from `AGENTS.md` (feature map, plan checkboxes, `Compatibility`, README). Fix small items now and log larger ones in `docs/TODO.md`.
 - Commit on `dev` (pre-release first) with explicit paths: `feat:` for a new patch or option, `fix:` for a repair. Never commit APKs, decompiles or `artifacts/`.
 

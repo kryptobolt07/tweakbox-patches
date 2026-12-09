@@ -2,6 +2,7 @@
   "scripts": {
     "check": "node scripts/check-repo-health.mjs",
     "check:strict": "node scripts/check-repo-health.mjs --strict",
+    "docs:index": "node scripts/docs-index.mjs",
     "test:tooling": "node --test \"tests/tooling/**/*.test.mjs\""
   },
   "devDependencies": {
