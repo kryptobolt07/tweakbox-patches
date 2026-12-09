@@ -13,11 +13,11 @@ Every commit that completes items flips `- [ ]` → `- [x]` and updates `Progres
 
 | Plan | Status | Progress | Summary |
 |---|---|---|---|
-| [Reddit Tweaks parity for Reddit Android](master/reddit-tweaks-parity.md) | in-progress | 0 / 17 | Bring the Reddit Tweaks features that fit a native app, and that neither the app nor Morphe's Reddit bundle covers, to the official Reddit app as native-feeling patches, in order of impact, starting with chat search. |
+| [Reddit Tweaks parity for Reddit Android](master/reddit-tweaks-parity.md) | in-progress | 0 / 18 | Bring the Reddit Tweaks features that fit a native app, and that neither the app nor Morphe's Reddit bundle covers, to the official Reddit app as native-feeling patches, in order of impact, starting with chat search. |
 
 ### Feature plans
 
 | Plan | Status | Progress | Parent | Summary |
 |---|---|---|---|---|
-| [Reddit Chat Search (stage A)](active/reddit-chat-search.md) | in-progress | 3 / 8 | reddit-tweaks-parity | Opt-in search in an open Reddit conversation: the header expands into a search field, with a results card, a match bar, in-bubble highlights and jump to the message. |
+| [Reddit Chat Search (stage A)](active/reddit-chat-search.md) | in-progress | 3 / 9 | reddit-tweaks-parity | Opt-in in-conversation search: a screen grown from the header with avatar rows, day headings, a Members tab, jump to the message and a match bar. |
 <!-- index:end -->

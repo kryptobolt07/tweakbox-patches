@@ -2,7 +2,7 @@
 
 - **App:** `com.reddit.frontpage`
 - **Updated:** `2026-12-09`
-- **Summary:** Official Reddit Android app. Target 2026.49.0 (APKM). Chat search is the first feature (proof of concept on a branch); 15 more Reddit Tweaks gaps are ranked by impact in the feature catalog.
+- **Summary:** Official Reddit Android app. Target 2026.49.0 (APKM). Chat search and chat details are the first features (specs written, proof of concept on a branch); 16 features are ranked by impact in the feature catalog.
 - **Compatibility:** `COMPATIBILITY_REDDIT` (on branch `poc/reddit-chat-search` until its first patch lands)
 - **Reference:** Reddit Tweaks browser extension (`../redditchat`), as a behaviour reference only ([ADR 0003](../../decisions/0003-reddit-tweaks-is-a-behaviour-reference.md))
 
@@ -35,7 +35,12 @@ The current, sanitized truth about the Reddit app. Evidence is in the journal. N
 - **No server message search:** the SDK's search task ships, but nothing calls it and no route exists. Reddit Tweaks confirms the homeserver lacks `/search`. `user_directory` search is for people.
 - **Auth:** the room service is session-scoped. Its HTTP client adds the session's Authorization header, so reuse it rather than handling tokens.
 - **Conversation screen:** takes `room_id`, `thread_id` and `event_id` route arguments. A timeline listener maps SDK events into the presentation model, which already applies edits, redactions and visibility. Candidate anchors are the log strings `onTimelineUpdated: size : ` and `Timeline updated. Messages size: `.
-- Open choice of history source: [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md).
+- **Jump to a message:** the app's own chat event `ScrollToMessage(eventId=…)`, sent to the chat view model's public `onEvent` (it extends `com.reddit.screen.presentation.CompositionViewModel`). It is the same path that `event_id` deep links use. It scrolls to the message and flashes it for about 1.5 s. If the message isn't loaded, it reloads the timeline around it.
+- **Header tap:** the top bar sends one singleton `OpenSettings` event. The view model opens `com.reddit.matrix.feature.roomsettings.RoomSettingsScreen` (argument `room_id`), titled "Direct Chat Settings" or "Group Chat Settings". It offers mute, pin or unpin, hide or leave, persistent messaging, and invite, but no member list.
+- **Members:** `com.reddit.matrix.feature.groupmembers.GroupMembersScreen` lists the joined members from the SDK room (display name and avatar). Hosts come from power levels and are labelled "Host" (`matrix_admin`). The chat UI shows no presence.
+- **Message types:** text, image, sticker, GIF and unknown. There are no file messages. Links are pre-detected per message, with ranges. Pins come from the `m.room.pinned_events` state, and a pinned-message tap uses the same jump.
+- **Avatars:** Compose in the chat. For Views, the unobfuscated `com.reddit.ui.AvatarView` loads profile icons and snoovatars through the app's Glide.
+- Open choices: the history source ([ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md)) and the UI technology for new screens ([ADR 0006](../../decisions/0006-reddit-screens-as-themed-views.md)).
 
 ## Data & protocol
 

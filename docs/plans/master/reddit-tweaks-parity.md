@@ -2,7 +2,7 @@
 
 - **Status:** `in-progress`
 - **Tier:** `master`
-- **Progress:** `0 / 17` workstreams complete
+- **Progress:** `0 / 18` workstreams complete
 - **Updated:** `2026-12-09`
 - **Summary:** Bring the Reddit Tweaks features that fit a native app, and that neither the app nor Morphe's Reddit bundle covers, to the official Reddit app as native-feeling patches, in order of impact, starting with chat search.
 - **Scope:** `reddit`
@@ -53,8 +53,10 @@ Workstreams follow the catalog's impact ranking, with three adjustments:
 
 ### Phase 2 — Chat search (rank 1, C1)
 
-- [ ] **W04** Chat search v1: in-conversation search over loaded messages, with jump to the message (ADR 0005 stage A) — branch `poc/reddit-chat-search`, `T-007`
+- [ ] **W04** Chat search v1: an in-conversation search screen over loaded messages, with avatars, a Members tab and jump to the message (ADR 0005 stage A, [spec](../../specs/reddit-chat-search-spec.md)). Branch `poc/reddit-chat-search`, `T-007`
   - *Depends on:* W01 · *Exit:* spec `shipped` on `2026.49.0`, verified at L3 on the emulator and an arm64 phone
+- [ ] **W18** Chat details (C3): tapping the header opens identity, quick actions, and Members, Media, Links and Pins tabs ([spec](../../specs/reddit-chat-details-spec.md))
+  - *Depends on:* W04 (UI kit, jump), ADR 0006 accepted · *Exit:* spec `shipped` on `2026.49.0`, L3 on the emulator and an arm64 phone
 - [ ] **W05** Chat search across rooms over the SDK cache: People, Messages and All tabs; `from:`, `has:` and date filters; coverage labels (stage B)
   - *Depends on:* W04, ADR 0005 accepted · *Exit:* results across rooms, offline, with filters
 - [ ] **W06** Opt-in backfill of the full history (stage C), with a per-account index and the extension's query syntax

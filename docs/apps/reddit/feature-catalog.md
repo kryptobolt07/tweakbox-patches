@@ -30,21 +30,22 @@ Method and evidence are in the [journal](../../journal/2026-12-09-reddit-feature
 
 | Rank | ID | Feature | Impact | Effort | Fit | What's left after the app and Morphe | State |
 |---|---|---|---|---|---|---|---|
-| 1 | C1 | [Chat search](feature-briefs.md#c1-chat-search): find any message in any chat, with filters, and jump to it | 5 | L (sliced) | high | All of it. The app has no message search, only username search | in-progress (POC) |
+| 1 | C1 | [Chat search](feature-briefs.md#c1-chat-search): find any message in any chat, with filters, and jump to it | 5 | L (sliced) | high | All of it. The app has no message search, only username search | in-progress (spec rewritten 2026-12-09) |
 | 2 | K1 | [New-comment tracking](feature-briefs.md#k1-new-comment-tracking): highlight comments since your last visit, `+N new` on feed cards | 4 | M | high | The app's version is a Premium perk and has no feed counts. Morphe has nothing | idea |
 | 3 | F1 | [Muting rules](feature-briefs.md#f1-muting-rules): mute users, domains and comment text, with exceptions, expiry and quick-mute | 4 | M | high | Morphe filters only post titles and bodies (regex) and flair. Expiry, users, domains, comments and the peek row are missing | idea |
 | 4 | P5 | [Search your saved and lists](feature-briefs.md#p5-search-your-saved-and-lists): search inside Saved, Upvoted, Hidden and History | 4 | M | high | Reddit has never had saved search. Morphe has nothing | idea |
 | 5 | P1 | [Restore deleted content](feature-briefs.md#p1-restore-deleted-content): show deleted comments, post bodies and authors from a public archive | 4 | M–L | medium | All of it. Needs a third-party service and privacy ADR | idea |
 | 6 | P2 | [Removal detection](feature-briefs.md#p2-removal-detection): find out when your own posts or comments were silently removed | 4 | L | medium | The app shows only some moderator notices. Needs signed-out checks and background work | idea |
 | 7 | P4 | [Reverse image search](feature-briefs.md#p4-reverse-image-search): search an image on Google Lens, Bing, Yandex or TinEye | 3 | S | high | All of it. Quick win: a menu item that opens a URL | idea |
-| 8 | V1 | [Video and sound control](feature-briefs.md#v1-video-and-sound-control): volume memory, sound on open, hold for 2×, loop policy, tap action | 3 | M | medium | The app has autoplay modes. Morphe has speed, quality and PiP. The gestures and sound rules are missing | idea |
-| 9 | P3 | [Extended viewed history](feature-briefs.md#p3-extended-viewed-history): keep more than Reddit's ~10 recent posts, including NSFW | 3 | M–L | medium | The app's History tab is capped and leaves out NSFW posts | idea |
-| 10 | A2 | [Bulk redaction](feature-briefs.md#a2-bulk-redaction): overwrite or delete your own posts and comments in bulk | 3 | L | medium | The app deletes one item at a time. Destructive, so it needs heavy safeguards | idea |
-| 11 | P6 | [Advanced search syntax](feature-briefs.md#p6-advanced-search-syntax): `r/`, `u/`, `site:`, `flair:`, phrases, `OR` and `NOT` in Reddit search | 3 | L (slice S–M) | medium | The app sends queries as typed | idea |
-| 12 | K2 | [Comment navigation gaps](feature-briefs.md#k2-comment-navigation-gaps): back to top, previous and sibling jumps, highlight your own comments | 2 | S | high | The app has a next-comment jump button. Morphe has collapse, AutoMod and threadline colours | idea |
-| 13 | F4 | [Stop auto-translation](feature-briefs.md#f4-stop-auto-translation): always show posts in their original language | 2 | S–M | medium | The app has a translation toggle. Confirm whether it fully stops auto-translation | idea |
-| 14 | F2 | [Feed filter gaps](feature-briefs.md#f2-feed-filter-gaps): several post types at once, filters in communities and custom feeds | 2 | M | medium | Morphe's content-type filter takes one type, on Home and Popular only | idea |
-| 15 | A3 | [Raffles](feature-briefs.md#a3-raffles): draw random winners from a post's commenters | 1 | M | low | All of it, but niche | idea |
+| 8 | C3 | [Chat details](feature-briefs.md#c3-chat-details): tap a chat's name for its members, media, links, pins and quick actions | 3 | M | high | The app opens a plain settings page. Reddit Tweaks has no equivalent; inspired by Discord | spec proposed |
+| 9 | V1 | [Video and sound control](feature-briefs.md#v1-video-and-sound-control): volume memory, sound on open, hold for 2×, loop policy, tap action | 3 | M | medium | The app has autoplay modes. Morphe has speed, quality and PiP. The gestures and sound rules are missing | idea |
+| 10 | P3 | [Extended viewed history](feature-briefs.md#p3-extended-viewed-history): keep more than Reddit's ~10 recent posts, including NSFW | 3 | M–L | medium | The app's History tab is capped and leaves out NSFW posts | idea |
+| 11 | A2 | [Bulk redaction](feature-briefs.md#a2-bulk-redaction): overwrite or delete your own posts and comments in bulk | 3 | L | medium | The app deletes one item at a time. Destructive, so it needs heavy safeguards | idea |
+| 12 | P6 | [Advanced search syntax](feature-briefs.md#p6-advanced-search-syntax): `r/`, `u/`, `site:`, `flair:`, phrases, `OR` and `NOT` in Reddit search | 3 | L (slice S–M) | medium | The app sends queries as typed | idea |
+| 13 | K2 | [Comment navigation gaps](feature-briefs.md#k2-comment-navigation-gaps): back to top, previous and sibling jumps, highlight your own comments | 2 | S | high | The app has a next-comment jump button. Morphe has collapse, AutoMod and threadline colours | idea |
+| 14 | F4 | [Stop auto-translation](feature-briefs.md#f4-stop-auto-translation): always show posts in their original language | 2 | S–M | medium | The app has a translation toggle. Confirm whether it fully stops auto-translation | idea |
+| 15 | F2 | [Feed filter gaps](feature-briefs.md#f2-feed-filter-gaps): several post types at once, filters in communities and custom feeds | 2 | M | medium | Morphe's content-type filter takes one type, on Home and Popular only | idea |
+| 16 | A3 | [Raffles](feature-briefs.md#a3-raffles): draw random winners from a post's commenters | 1 | M | low | All of it, but niche | idea |
 
 ## Shared infrastructure (not features)
 

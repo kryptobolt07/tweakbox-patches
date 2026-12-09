@@ -2,9 +2,9 @@
 
 - **Status:** `in-progress`
 - **Tier:** `feature`
-- **Progress:** `3 / 8` items complete
+- **Progress:** `3 / 9` items complete
 - **Updated:** `2026-12-09`
-- **Summary:** Opt-in search in an open Reddit conversation: the header expands into a search field, with a results card, a match bar, in-bubble highlights and jump to the message.
+- **Summary:** Opt-in in-conversation search: a screen grown from the header with avatar rows, day headings, a Members tab, jump to the message and a match bar.
 - **Parent:** [master plan](../master/reddit-tweaks-parity.md) (W04)
 - **Related specs:** [spec](../../specs/reddit-chat-search-spec.md)
 
@@ -35,12 +35,14 @@ Ship stage A of [ADR 0005](../../decisions/0005-reddit-chat-search-history-sourc
 ## Working patch
 
 - [ ] **A04** Read the visible timeline: text, sender, time and event ID, with edit, redaction, room and account boundaries (L2 validate).
-- [ ] **A05** Header search mode: the field grows from the icon with a circular reveal, plus the dropdown results card and the match bar, replacing the POC dialog.
-- [ ] **A06** Jump to a result and step between matches with the app's own scroll-to-message path and highlight flash.
-- [ ] **A07** In-bubble highlight of matches while search is open, cached and inert when closed.
-- [ ] **A08** Verify on the x86_64 emulator and an arm64-v8a phone (L3), including the not-applied case; record evidence in the spec and journal.
+- [ ] **A05** Search screen: the header grows into the search bar, then the scope line, recent searches, avatar rows under day headings with highlighted excerpts, and the status and coverage lines. It replaces the header-morph prototype's dropdown.
+- [ ] **A06** Jump to a result with the app's scroll-to-message event, plus the match bar (step, reopen results, close).
+- [ ] **A07** Members tab for group chats, from the room's member list, opening the app's profile.
+- [ ] **A08** In-bubble highlight of matches while search is active, cached and inert when closed.
+- [ ] **A09** Verify on the x86_64 emulator and an arm64-v8a phone (L3), including the not-applied case; record evidence in the spec and journal.
 
 ## Open decisions
 
-- Which object in the header composable gives access to the chat's scroll-to-message action (research for A06).
-- Where message body text can be highlighted without breaking links or recomposition caching (research for A07).
+- [ADR 0006](../../decisions/0006-reddit-screens-as-themed-views.md): build the screens as themed Views (proposed).
+- How the Members tab reaches the room's member list outside the app's members screen (research for A07).
+- Where message text can be highlighted without breaking links or recomposition (research for A08; leads in the journal).

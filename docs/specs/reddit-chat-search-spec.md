@@ -3,7 +3,7 @@
 - **Status:** `in-progress`
 - **Updated:** `2026-12-09`
 - **App:** `com.reddit.frontpage`
-- **Summary:** The chat header expands into a search field. Matches in loaded messages are listed newest first and highlighted in bubbles, and tapping or stepping jumps to each one. Offline and opt-in.
+- **Summary:** A search screen grows out of the chat header. It lists matches in loaded messages with avatars under day headings, has a Members tab in groups, and jumps to the message on tap. Offline and opt-in.
 - **Reference:** Reddit Tweaks Chat Search (`docs/specs/chat-history-search-spec.md`, `docs/specs/search-syntax.md` in the extension repo)
 - **Patch(es):** `Search chat messages` (`patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt`)
 - **Extension:** `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/ChatSearch.java`
@@ -11,7 +11,7 @@
 - **Decisions:** [ADR 0005](../decisions/0005-reddit-chat-search-history-source.md) (history source, stage A here)
 - **Plan:** [plan](../plans/active/reddit-chat-search.md)
 
-Living spec: edit in place, bump `Updated:`, and keep it under ~12 KB. This spec covers stage A of ADR 0005 (master plan W04). Stages B and C (W05, W06) extend it once the ADR is accepted.
+Stage A of ADR 0005 (W04); stages B and C (W05, W06) extend it.
 
 ---
 
@@ -19,81 +19,99 @@ Living spec: edit in place, bump `Updated:`, and keep it under ~12 KB. This spec
 
 ## Summary
 
-Reddit's Android app has no way to find an old message in a chat: the only search in chat looks up usernames for a new chat. This feature adds a search action to an open direct or group conversation. It finds text in the messages the conversation has loaded, shows each match with its sender, time and a highlighted excerpt, and takes the user to the message when they tap it.
+Reddit's Android app has no way to find an old message in a chat: the only search in chat looks up usernames for a new chat. This feature adds a search screen to every direct and group conversation. The header grows into a search field. Matches appear as rows with the sender's avatar, name, time and a highlighted excerpt, grouped by day. Tapping a row takes the user to the message in the conversation.
 
 ## Philosophy
 
-- **Feels like Reddit's own feature.** It uses the app's icons, search field, sheet, typography and colours, in light and dark themes.
-- **Never lose the user's place.** Closing search returns to the same conversation with the draft and scroll position intact. Jumping to a result is the only thing that scrolls.
-- **Honest about coverage.** The panel says it searches loaded messages. It never implies it searched the whole history.
-- **Local and private.** Search runs on the device over what the app already shows. It adds no network requests and stores nothing.
-- **Off until chosen.** The patch is opt-in at patch time and does nothing when it is not applied.
+- **Native:** the app's icons, colours, type and avatars, with motion tied to the header.
+- **Keep the user's place:** the draft survives, only a chosen result scrolls, and results reopen without retyping.
+- **Honest coverage:** it always says what was searched.
+- **Local and private:** no requests and no stored message text.
+- **Opt-in:** it does nothing unless applied.
 
 ## Behaviour
 
-**Must (first slice):**
+**Must (stage A, loaded messages of the open conversation):**
 
-- A search icon appears in the conversation header of a joined direct, titled-direct or group chat. It does not appear for invites, channels or other room types.
-- **Opening:** tapping it turns the header into search mode. The header background is revealed in a circle from the icon. A rounded search field grows out of the icon to fill the header, and the avatar and name slide out and fade. A back arrow takes the place of the app's own. The field takes focus and the keyboard opens. At the bottom, a match bar slides up over the message composer. The motion takes about 300 ms with an emphasized ease and follows the system animation scale.
-- **Matching:** a trimmed, non-empty query matches plain-text message bodies by case-insensitive substring. Results update about 120 ms after the last keystroke.
-- **Results list:** while the user types, a results card drops down under the header. Each row shows the sender, the date and time, and an excerpt of up to about 180 characters around the first match, with the matched text highlighted. Rows are newest first, and an event appears at most once. The list scrolls on its own when it is longer than about half the screen.
-- **Match bar:** it shows "N results" while the list is open and "2 of 12" once the user has jumped. Up steps to the next older match and down to the next newer one. A list button reopens the results card. The keyboard's search key jumps to the newest match.
-- **Jump:** tapping a row, or stepping with the arrows, closes the card and the keyboard, scrolls the conversation to that message, and gives the message the app's own highlight flash.
-- **In-bubble highlight:** while search mode is open, every occurrence of the query in the visible text bubbles gets a highlight background, and the current match is drawn stronger. Links, mentions and long-press keep working. With search closed, rendering is untouched apart from one flag check.
-- **States:** blank input shows no card. No match shows "No matching messages" in the card and "No results" in the bar. A failure shows "Couldn't search this chat" and logs nothing about the chat text or query.
-- **Scope:** only the messages the conversation currently shows are searched. Edits show their latest text, and redacted, removed and non-text messages are skipped. The bar labels its count as loaded messages ("12 in loaded messages").
-- **Live updates:** when new messages load, the results and counts refresh. Switching room or account leaves search mode and drops the query and results, including pending ones.
-- **Closing:** back (arrow, gesture or key) first closes the results card if it is open, then leaves search mode with the reverse animation. The draft is kept, and the scroll position stays wherever the last jump left it.
+- **Entry:** a search icon in the header of joined direct, titled-direct and group chats, and the Search action in [chat details](reddit-chat-details-spec.md). Other room types get none.
+- **Opening:** the header becomes the search bar:
+  - Its background is revealed in a circle from the icon.
+  - A rounded field grows from the icon, and a back arrow appears.
+  - The results area rises over the conversation and the keyboard opens.
+  - It takes about 300 ms with an emphasized ease and follows the animation scale.
+- **Before typing:** a scope line ("Search loaded messages in this chat") and this session's recent searches for the room, with Clear.
+- **Matching:** a trimmed query matches text bodies by case-insensitive substring, about 120 ms after the last keystroke.
+- **Status line:** "12 matches · loaded messages".
+- **Rows:**
+  - The sender's avatar (40 dp, as the chat shows it), then the name and the time.
+  - Up to three lines of excerpt around the first match, with every occurrence highlighted.
+  - Time format: time only today; weekday and time within six days; "Oct 5" this year; "Oct 5, 2025" in other years.
+  - Rows are newest first under day headings ("Today", "Yesterday", weekday, date), and each message appears once.
+- **Groups:** "Messages" and "Members" tabs with counts. Members matches display names and usernames. Each member row shows the avatar, the name, `u/username` and a Host badge, and tapping it opens the app's profile. Direct chats have no tabs.
+- **Jump:** tapping a row reverses the motion, scrolls the conversation to the message and gives it the app's highlight flash. Matched words stay highlighted in visible bubbles while search is active.
+- **Match bar:** after a jump, a slim bar over the composer shows "2 of 12" with older and newer arrows. A results button reopens the screen with the same query and position, and a close button ends search. Ending search restores the composer and draft.
+- **Scope:** only loaded, visible messages are searched. Edits show their latest text. Redacted, removed and non-text messages are skipped. The list ends with "Searched 240 loaded messages".
+- **States:**
+  - No match: "No messages match", with "Try another word. Only loaded messages are searched."
+  - Failure: "Couldn't search this chat". The log never includes text or queries.
+  - No loading state is needed.
+- **Live updates:** new messages refresh the results in place. A room or account switch closes search and drops its query, results and recents.
+- **Back:** first closes the keyboard, then the screen. From the match bar, back ends search.
 
-**Could (later stages, see Out of scope):** search across rooms, filters, query syntax and older history.
+**Should:**
+
+- Media rows with a thumbnail and a type label when a caption matches.
+- A long press on a row shows the app's message actions.
+
+**Later** (stages B and C, [ADR 0005](../decisions/0005-reddit-chat-search-history-source.md)):
+
+- Search across all chats with People, Messages and All tabs.
+- Filter pills: `from:` with a sender picker, `has:` and a date sheet (On, Before, After, Between, quick ranges).
+- Relevance sort, persisted recents, and "Search older messages".
 
 ## Native integration
 
 | Concern | Decision |
 |---|---|
-| Entry point(s) | An icon button in the conversation's Compose header row next to the existing actions, using the app's `icon_search_24` and its navigation icon colour |
-| Native components reused | The app's icons (`icon_arrow_back_24`, `icon_close_24`, `icon_chevron_up`, `icon_chevron_down`), its field and line colours (`rdt_field_color`, `rdt_line_color`), the `RedditBase` text appearances and the app's highlight colour (`rdt_ds_color_highlight`, to confirm on device). The header background is sampled from the rendered header, so the reveal matches light, dark and AMOLED themes exactly |
-| Navigation & state | Search mode is an overlay on the chat's window, not a new screen. Back unwinds the card, then search mode. Jumps use the app's own scroll-to-message path (**to confirm**, plan A05). The draft and timeline are not touched |
-| Theming & accessibility | Colours come from theme attributes or the sampled header. Icon targets are 48 dp, each with a content description. The count is a polite live region for TalkBack. Text follows the system font scale. Motion follows the system animation scale, so it is off when animations are off |
-| Settings | Patch-time only (`default = false`). There is no runtime toggle until the settings home exists (master plan W02, T-009) |
+| Entry point(s) | The header icon (the app's `icon_search_24`) and Search in chat details |
+| Native components reused | The app's icons, `rdt_*` colours, `RedditBase` text styles, its primary colour for highlights, and `AvatarView` for avatars. The header colour is sampled so the reveal matches every theme |
+| Navigation & state | An overlay above the conversation, which keeps its state. The jump uses the app's scroll-to-message event (its `event_id` deep-link path). The query and list position survive between the screen and the match bar |
+| Theming & accessibility | Light, dark and AMOLED. Targets are 48 dp or larger, with descriptions. Day headings are TalkBack headings and the status line is a live region. Font scale and animation scale apply |
+| Settings | Patch-time (`default = false`). No runtime toggle until W02 (`T-009`) |
+| Built with | Themed Android Views ([ADR 0006](../decisions/0006-reddit-screens-as-themed-views.md)) |
 
-Coexistence: Morphe's Reddit patches have no chat search (catalog, "Not in the backlog"), so the two do not overlap.
+Morphe has no chat search, so the two do not overlap.
 
 ## Data, protocol & privacy
 
-- **Source:** the open conversation's presentation snapshot, the same list the chat screen renders, read when the header recomposes. It already applies Reddit's edit, redaction and visibility rules and carries each message's event ID, sender, timestamp and room ID. See the dossier's chat section for the stack.
-- **Storage:** none. The index lives in memory on one worker thread while search mode is open and is dropped when it closes.
-- **Performance:** the index is rebuilt only when the snapshot changes, and refinements of the last query search the previous results. The bubble highlight reads a single volatile query, does nothing when it is null, and caches the highlighted text per message body and query.
-- **Network:** none. Search works offline on a loaded timeline.
-- **Accounts:** the snapshot belongs to the active session. A change of session or room closes the panel.
+- **Source:** the conversation's presentation snapshot. It already applies edits, redactions and visibility rules, and it carries the event ID, sender, time and room. Members come from the room's member list (see the dossier's chat section).
+- **Storage:** memory only. The index goes when search closes, and recents go on a room or account change or at process end.
+- **Work and network:** one background thread, and the index is rebuilt only on a new snapshot. There are no requests; avatars come from the app's image cache.
+- **Accounts:** a session or room change closes search.
 
 ## Adaptation from the reference
 
 | Reference behaviour | Here | Why |
 |---|---|---|
-| Global search across every room with People, Messages and All tabs | Later (stage B) | Needs a cross-room source; ADR 0005 stages it after the in-room hook is proven |
-| Backfills history into a per-account index with coverage spans | Later (stage C) | Background network and storage need their own ADR |
-| Highlighted matches; click jumps to the message | Kept | Core of the feature |
-| `from:`, `has:`, `after:`/`before:` filters, phrase, `OR`, `NOT` | Later (W05, W06) | Little value over one loaded room |
-| Floating panel over the page | Adapted: the header becomes the field, with a dropdown card and a match bar | The usual in-chat search pattern on Android (Telegram, WhatsApp, Google Messages) |
-| Newest first, de-duplicated by event ID | Kept | Same expectation in a mobile chat |
+| In-room results replace the room view; avatar rows, day headings, highlighted excerpts, newest first | Kept, as a screen grown from the header | Core of the feature; the usual Android pattern |
+| Jump with a fading highlight | Kept, with the app's own flash | Native motion |
+| Status and coverage line | Kept ("loaded messages") | Honest about stage A |
+| Global People, Messages and All; filters and operators; backfill | Later (W05, W06) | Need a cross-room source and storage |
+| Members tab | New | The extension's People tab lists chats, which has no meaning inside one room |
 
 ## Acceptance
 
-Referenced as `X1`… in Part B.
-
-1. The patch is off by default and only targets the pinned version.
-2. In a joined direct or group chat, the header shows the search icon. Tapping it animates the header into a search field in light, dark and AMOLED themes. Back reverses it and keeps the draft.
-3. Mixed-case queries find loaded, visible text. Blank, no-match, edited and redacted messages, a room switch and an account switch behave as described.
-4. Tapping a result or stepping with the arrows scrolls to that message and flashes it. Matched words are highlighted in the visible bubbles only while search is open.
-5. Search works offline and adds no requests or stored data.
-6. With the patch not applied, the app is unchanged.
+1. Off by default, and it targets the pinned version only.
+2. The icon opens the screen with the header motion in all themes. Back keeps the draft.
+3. Rows, day headings and highlights are correct. Edited and redacted messages, no-match, and room or account switches behave as described.
+4. Tapping a row jumps to the message and flashes it. The match bar steps through matches and reopens the results.
+5. The Members tab works in groups.
+6. Search works offline with no stored data.
+7. Not applied means the app is unchanged.
 
 ## Out of scope / later
 
-- Cross-room search, filters and coverage labels: master plan W05 (needs ADR 0005 accepted).
-- Older-history backfill and the extension's query syntax: W06 and `T-006`.
-- A runtime on/off switch: W02 (`T-009`).
+The Later items above (W05, W06, `T-006`) and a runtime toggle (W02, `T-009`).
 
 ---
 
@@ -105,62 +123,68 @@ Referenced as `X1`… in Part B.
 |---|---|---|---|---|---|
 | Reddit | `com.reddit.frontpage` | APKM | none yet | `2026.49.0` (version code `2649050`, min SDK 32) | `2026.49.0` |
 
-The universal bundle is the x86_64 emulator input and the arm64-v8a bundle is the phone and release target. Their base DEX files and signing certificate match, so they share fingerprint research. Keep their patched outputs apart.
+Universal APKM for the x86_64 emulator, arm64-v8a APKM for phones. They have identical DEX.
 
 ## Fingerprints
 
-| Fingerprint | Method role | Anchors (strings, literals, resource ids, full types) | Unique on | Notes |
-|---|---|---|---|---|
-| `ChatHeaderActionsFingerprint` | Composable for the conversation header actions | literals `0x2968529c`, `-0x5cd57260` (Compose group keys), a one-`int` call right after the first, then an object field read | `2026.49.0` (to validate) | Group keys change between builds; re-check on every update |
-| `ComposeAndroidViewFingerprint` | Compose `AndroidView` | parameters `(Function1, L, Function1, L, I, I)`, literal `-0x6a521d79` | `2026.49.0` (to validate) | Used to host the icon button |
-| `ChatViewStateFingerprint` | Chat screen state `toString` | `"ChatViewState(session="`, `", room="`, `", content="` | `2026.49.0` (to validate) | Gives session, room and content fields |
-| `RoomStateFingerprint` | Room summary state `toString` | `"RoomSummaryViewState(roomId="`, `", membership="`, `", roomType="`; Matrix `Membership`, Reddit `RoomType` | `2026.49.0` (to validate) | Filters to joined DM, titled DM and group |
-| `ContentStateFingerprint` | Content state `toString` | `"ContentViewState(messages="`, `List` field | `2026.49.0` (to validate) | The rendered message list |
-| `VisibleMessageFingerprint` | Visible message `toString` | `"Message(moderationStatus="`, `", timelineEvent="`, `", isRedactedContent="`; Matrix `TimelineEvent` | `2026.49.0` (to validate) | Redaction flag |
-| `MessageBodyFingerprint` | Visible message constructor | `getBody()` call then a `String` field write | `2026.49.0` (to validate) | Displayed body (latest edit) |
-| `MessageTypeFingerprint` | Visible message type getter | returns Reddit `MessageType`, reads `MessageType.TEXT` | `2026.49.0` (to validate) | Text messages only |
-| `TimelineEventFingerprint` | Matrix `TimelineEvent.toString` | `"TimelineEvent(root="`, `", eventId="`, `", senderInfo="` | `2026.49.0` (to validate) | Event ID and sender |
-| `EventMetadataFingerprint` | Matrix `Event.toString` | `", originServerTs="`, `", roomId="` | `2026.49.0` (to validate) | Timestamp and room check |
-| `SenderInfoFingerprint` | Matrix `SenderInfo.toString` | `"SenderInfo(userId="` then a `String` field | `2026.49.0` (to validate) | Display name |
-| Jump to message | **to confirm** | **to confirm** | | Research in progress (plan A05) |
+All matched exactly once on `2026.49.0` under `--validate` (2026-12-09). Anchors only:
+
+- **Header:** `ChatHeaderActionsFingerprint`, with Compose group keys `0x2968529c` and `-0x5cd57260`. These keys are build-specific.
+- **AndroidView:** `ComposeAndroidViewFingerprint`, with `(Function1, L, Function1, L, I, I)` and literal `-0x6a521d79`.
+- **State:** the `toString` strings `"ChatViewState(session="`, `"RoomSummaryViewState(roomId="` (with Matrix `Membership` and Reddit `RoomType`) and `"ContentViewState(messages="`.
+- **Message:** `"Message(moderationStatus="` (timeline event, redaction flag), the `getBody()` write, and the `MessageType.TEXT` getter.
+- **Matrix:** `"TimelineEvent(root="`, `", originServerTs="` and `"SenderInfo(userId="`.
+- **Jump:**
+  - `"ScrollToMessage(eventId="` for the app's own event.
+  - The `ChatViewModel` method that constructs the chat state and returns it.
+- **Planned:**
+  - The message text accessor, Compose key `0x77d9905f` then the last `return-object`, for the in-bubble highlight.
+  - `com.reddit.ui.AvatarView` for avatars.
 
 ## Hooks
 
-| Fingerprint | Where | What the hook does | Extension call |
-|---|---|---|---|
-| `ChatHeaderActionsFingerprint` | before the first state field read after the skip check | renders the search icon for the current chat state | `ChatSearch.render(Object, Object)V` |
-| Bridges (`ChatSearch.readSnapshot`, `ChatSearch.renderAndroidView`, `ChatSearchIndex.readMessage`) | extension method bodies replaced at patch time | read the matched fields and call Compose `AndroidView` without naming app classes in Java | — |
+| Where | What it does | Extension call |
+|---|---|---|
+| Header actions composable, before the first state read | Renders the search icon | `ChatSearch.render(Object, Object)` |
+| View state builder, before its return | Records which view model owns the session and room | `ChatSearch.bindViewModel(Object, Object)` |
+| Extension bridges, bodies replaced at patch time | Read the snapshot, host `AndroidView`, build the scroll event and send it with `CompositionViewModel.onEvent` | `readSnapshot`, `renderAndroidView`, `readMessage`, `newScrollToMessage`, `dispatch` |
 
 ## Expectations
 
-| ID | Must be true | Level | Evidence | Result |
-|---|---|---|---|---|
-| X1 | Off by default; advertises only the experimental `2026.49.0` target | L1/L2 | Bundle metadata; Morphe Desktop selection | pass (scaffold, 2026-12-09) |
-| X2 | Icon and header search mode in DM and group chats, light, dark and AMOLED; Back keeps the draft | L3 | Screen recording on the emulator | not verified (functional patch not yet on device) |
-| X3 | Query rules, edits, redactions, room and account switches | L3 | Controlled chats on device | not verified (needs a signed-in test account) |
-| X4 | Tap or step scrolls to the message and flashes it; in-bubble highlight only while open | L3 | Screen recording | not verified (not built) |
-| X5 | Offline, no requests, no storage | L3 + review | Airplane-mode test; code review | not verified |
-| X6 | Not applied means unchanged | L2/L3 | DEX hashes of default run; launch | pass (scaffold: all 11 DEX hashes preserved) |
+| ID | Must be true | Level | Result |
+|---|---|---|---|
+| X1 | Off by default; experimental `2026.49.0` only | L1/L2 | pass (2026-12-09) |
+| X2 | Icon opens the screen with the header motion; all themes; draft kept | L3 | not verified (screen not built; header-morph prototype ran) |
+| X3 | Matching, rows, day headings, edits, redactions, switches | L3 | not verified (not built) |
+| X4 | Jump and flash; match bar steps and reopens results | L3 | partial: prototype jump dispatched, no logcat errors |
+| X5 | Members tab in groups | L3 | not verified (not built) |
+| X6 | Offline, no requests or storage | L3 + review | not verified |
+| X7 | Not applied means unchanged | L2 | pass (scaffold: 11 DEX hashes kept) |
 
 ## Standing checks
 
-| ID | Check | Evidence | Result |
-|---|---|---|---|
-| S1 | `--validate` passes on the experimental target; no multi-match fingerprints | `artifacts/patched/.../result.json` | pending (functional patch) |
-| S2 | No obfuscated names in patch or extension code; anchors recorded above | `npm run check`, review | pass (review) |
-| S3 | Not applied means no UI, threads, I/O or hook work | L2 default run | pass (scaffold) |
-| S4 | No fail-silent matching | `npm run check`; every fingerprint uses `match()` | pass (review) |
-| S5 | Extension runs on API 26+ | `./gradlew buildAndroid` (`checkAndroidApi`) | pass (2026-12-09) |
-| S6 | Hooks catch and log failures without chat text or queries | review; `adb logcat` during L3 | review pass; L3 pending |
-| S7 | Works with this source's other Reddit patches | first Reddit patch | n/a (no other Reddit patch yet) |
-| S8 | English `values/` strings with positional placeholders; metadata follows conventions | `npm run check` | pass |
+| ID | Check | Result |
+|---|---|---|
+| S1 | `--validate`, no multi-match | pass for the prototype (universal APKM) |
+| S2 | No obfuscated names in code; anchors above | pass (review) |
+| S3 | Not applied means no UI or work | pass (scaffold) |
+| S4 | No fail-silent matching (`match()` only) | pass (review) |
+| S5 | API 26+ (`checkAndroidApi`) | pass |
+| S6 | Hooks catch and log without text or queries | review pass; L3 pending |
+| S7 | Works with other Reddit patches here | n/a (first Reddit patch) |
+| S8 | English `values/` strings and conventions | pass |
 
 ## Verification record
 
-- **Latest run (`2026-12-09`):** L0 and L1 pass on the merged branch. The scaffold passed L2 on the universal APKM and an L3 signed-out launch on `tweakbox-api35` (Android 15, x86_64); see [journal](../journal/2026-12-09-reddit-preparation-and-chat-stack.md). Experimental `2026.49.0` only; no pinned stable version yet.
-- **Not verified:** the functional patch at L2 and L3 (pending), the arm64-v8a phone run.
+- **Latest run (`2026-12-09`):**
+  - The header-morph prototype passed L0, L1 and L2 (universal APKM, `--validate`).
+  - On `tweakbox-api35` (Android 15, x86_64), signed in, it opened search mode in a DM and dispatched a jump with no warnings in logcat. See the [journal](../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
+  - Experimental `2026.49.0` only.
+- **Not verified:**
+  - The search screen design above, because it is not built.
+  - The arm64-v8a phone.
 
 ## Known limits
 
-- Searches only messages loaded into the open conversation, which can be fewer than the app has cached.
-- Compose group keys in `ChatHeaderActionsFingerprint` and `ComposeAndroidViewFingerprint` are build-specific; each app update needs a re-check.
+- Searches only loaded messages, which can be fewer than the app's cache.
+- Compose group keys need a re-check on every app update.

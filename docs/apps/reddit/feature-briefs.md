@@ -8,7 +8,7 @@ Read only the section you need (`grep -n "^## " docs/apps/reddit/feature-briefs.
 
 **What:** search every message in every chat, newest first. Results show the matches highlighted, and tapping one opens the chat at that message. The app has no message search at all: its only search strings belong to New Chat's username search.
 
-- **First slice:** search inside the open conversation over loaded messages, with jump to the message (ADR 0005 stage A, branch `poc/reddit-chat-search`).
+- **First slice:** [spec](../../specs/reddit-chat-search-spec.md). A search screen grown from the conversation header, over loaded messages, with avatar rows, day headings, a Members tab in groups, and jump to the message (ADR 0005 stage A, branch `poc/reddit-chat-search`).
 - **Then:**
   - Search across rooms over the SDK cache, with People, Messages and All tabs.
   - Filters: `from:` with a sender picker, `has:link|image|gif|video|audio|file`, and `after:` / `before:` with a Material date picker and quick ranges.
@@ -111,6 +111,10 @@ Read only the section you need (`grep -n "^## " docs/apps/reddit/feature-briefs.
 - **Image URLs:** HTTPS only, with the query stripped, preferring the `i.redd.it` original.
 - **App and Morphe:** neither has it.
 - **Open:** *confirm* the media-menu hook (the post overflow menu or the full-screen viewer menu).
+
+## C3 Chat details
+
+Spec: [reddit-chat-details-spec.md](../../specs/reddit-chat-details-spec.md) (proposed). Open: in-place mute (to confirm), and how the profile screen is opened.
 
 ## V1 Video and sound control
 
