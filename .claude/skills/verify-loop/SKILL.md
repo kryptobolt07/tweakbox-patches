@@ -5,14 +5,12 @@ description: Spec-first build and verify loop for Tweakbox Morphe patches. Use w
 
 # Verify Loop (Shim)
 
-The canonical, agent-agnostic workflow lives in `docs/`. Read and follow:
-
-- Workflow & verification levels (L0–L3): `docs/guides/verify-loop.md`
-- Patch, fingerprint, hook & extension rules: `docs/guides/patch-conventions.md`
-- Finding stable anchors in a decompiled APK: `docs/guides/reverse-engineering.md`
-- Toolchain, credentials & commands: `docs/guides/development.md`
-- Docs knowledge base (dossiers, specs, ADRs, journal, tiered plans): `docs/README.md`; templates in `docs/templates/`
-- Part A of a Reddit spec from the extension: `.claude/skills/reddit-feature-spec/SKILL.md`
-- Guardrails & follow-up rules: `AGENTS.md`
-
-Quick loop: `npm run docs:index && npm run check` → `./gradlew buildAndroid` → `npm run anchors:check -- <pkg> <ver>` → `scripts/patch-apk.sh <apk>` (`--validate`) → `scripts/patch-apk.sh --install <apk>` + `adb logcat`. Report every level you could not run as **not verified (reason)**. Finish with a journal entry, `npm run docs:find -- --stale` on pin bumps, and `npm run docs:index`.
+1. **Startup:** `npm run brief <feature>` (pins, decompile status, TODO, spec, anchors, notes).
+2. **Domain rules (load only what you touch):** `patches/AGENTS.md` (fingerprints/Smali), `extensions/AGENTS.md` (`.mpe`/ProGuard), `docs/guides/verify-loop.md` (L0–L3).
+3. **Fast inner loop (edit → build → validate):**
+   - Inspect a single target method with `npm run apk:slice -- <pkg> <ver> <target>` (includes inline anchor and `DEAD_END` annotations).
+   - Iterate strictly with `./gradlew buildAndroid` → `scripts/patch-apk.sh <apk>` (`--validate`, add `--install` + `adb logcat` for L3). Return only build errors, matched/missed fingerprints, and crash traces.
+   - Do **not** run `npm run check` between inner-loop edits.
+4. **Commit gate (once L1–L3 pass):**
+   - Update only two files: the feature spec (`docs/specs/<app>-<feature>.md`) and `docs/TODO.md` (plus `docs/apps/<app>/README.md` only if adding a new patch/app file).
+   - Run `npm run docs:index && npm run check`. Report any unrun level as **not verified (reason)**.

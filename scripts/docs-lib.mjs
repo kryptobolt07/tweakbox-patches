@@ -28,9 +28,6 @@ export function walk(root, rel) {
   return out;
 }
 
-/** Reference lookup files under docs/apps/<app>/ that are grepped by section rather than split as topic parts. */
-const APP_REFERENCE_FILES = new Set(['README.md', 'feature-catalog.md', 'feature-briefs.md']);
-
 /**
  * Document kinds. `files` picks a kind's documents from a list of repo paths.
  * `budget` is a hard size limit in bytes (split into child docs with `Parent:` instead of compressing).
@@ -52,9 +49,13 @@ export const KINDS = {
   },
   spec: {
     files: (/** @type {string[]} */ all) =>
-      all.filter((f) => /^docs\/specs\/[a-z0-9-]+-spec\.md$/.test(f) || /^docs\/specs\/[a-z0-9-]+\/README\.md$/.test(f)),
+      all.filter(
+        (f) =>
+          (/^docs\/specs\/[a-z0-9-]+\.md$/.test(f) && f !== 'docs/specs/README.md') ||
+          /^docs\/specs\/[a-z0-9-]+\/README\.md$/.test(f),
+      ),
     required: ['Status', 'Updated', 'App', 'Summary'],
-    enums: { Status: ['proposed', 'planned', 'in-progress', 'shipped', 'retired'] },
+    enums: { Status: ['brief', 'proposed', 'in-progress', 'shipped', 'retired'] },
     budget: 12000,
     isChild: false,
   },
@@ -66,13 +67,6 @@ export const KINDS = {
     budget: 12000,
     isChild: true,
   },
-  plan: {
-    files: (/** @type {string[]} */ all) => all.filter((f) => /^docs\/plans\/(master|active)\/[a-z0-9-]+\.md$/.test(f)),
-    required: ['Status', 'Tier', 'Progress', 'Updated', 'Summary'],
-    enums: { Status: ['draft', 'in-progress', 'blocked', 'completed'], Tier: ['master', 'feature'] },
-    budget: 12000,
-    isChild: false,
-  },
   dossier: {
     files: (/** @type {string[]} */ all) => all.filter((f) => /^docs\/apps\/[a-z0-9-]+\/README\.md$/.test(f)),
     required: ['App', 'Updated', 'Summary'],
@@ -82,9 +76,7 @@ export const KINDS = {
   },
   dossierPart: {
     files: (/** @type {string[]} */ all) =>
-      all.filter(
-        (f) => /^docs\/apps\/[a-z0-9-]+\/[a-z0-9-]+\.md$/.test(f) && !APP_REFERENCE_FILES.has(path.posix.basename(f)),
-      ),
+      all.filter((f) => /^docs\/apps\/[a-z0-9-]+\/[a-z0-9-]+\.md$/.test(f) && !f.endsWith('/README.md')),
     required: ['Parent', 'Updated', 'Summary'],
     enums: {},
     budget: 12000,
@@ -92,8 +84,8 @@ export const KINDS = {
   },
 };
 
-/** Directories whose committed text must stay free of vendor code (journal, dossiers, ADRs, specs, plans). */
-export const KNOWLEDGE_DIRS = ['docs/journal', 'docs/apps', 'docs/decisions', 'docs/specs', 'docs/plans'];
+/** Directories whose committed text must stay free of vendor code (journal, dossiers, ADRs, specs). */
+export const KNOWLEDGE_DIRS = ['docs/journal', 'docs/apps', 'docs/decisions', 'docs/specs'];
 
 /** Strip backticks and surrounding space from a header value. */
 export const plain = (/** @type {string | undefined} */ v) => (v ?? '').replace(/`/g, '').trim();
@@ -116,18 +108,6 @@ export function parseMeta(text) {
     if (m && !(m[1] in meta)) meta[m[1]] = m[2].trim();
   }
   return { title, meta };
-}
-
-/** `Progress: X / Y` from a header or body line, or null. */
-export function progressOf(text) {
-  const m = text.match(/Progress:\**\s*`?(\d+)\s*\/\s*(\d+)/);
-  return m ? { done: Number(m[1]), total: Number(m[2]) } : null;
-}
-
-/** Checked and total checkbox counts. */
-export function checkboxes(text) {
-  const done = (text.match(/^\s*- \[x\]/gim) ?? []).length;
-  return { done, total: done + (text.match(/^\s*- \[ \]/gm) ?? []).length };
 }
 
 /**
@@ -351,30 +331,6 @@ export function renderIndexes(docs) {
         }),
       )
     : none('specs');
-
-  const planFile = 'docs/plans/README.md';
-  const plans = of('plan');
-  const planRows = (/** @type {string} */ tier) =>
-    plans
-      .filter((d) => firstWord(d.meta.Tier) === tier)
-      .map((d) => {
-        const p = progressOf(d.text);
-        const row = [link(d.title, planFile, d.rel), cell(firstWord(d.meta.Status)), p ? `${p.done} / ${p.total}` : '—'];
-        if (tier === 'feature') row.push(cell(plain(d.meta.Parent).replace(/^.*\/|\.md.*$/g, '')));
-        row.push(cell(d.meta.Summary));
-        return row;
-      });
-  const masters = planRows('master');
-  const features = planRows('feature');
-  out[planFile] = [
-    '### Master plans',
-    '',
-    masters.length ? table(['Plan', 'Status', 'Progress', 'Summary'], masters) : none('master plans'),
-    '',
-    '### Feature plans',
-    '',
-    features.length ? table(['Plan', 'Status', 'Progress', 'Parent', 'Summary'], features) : none('feature plans'),
-  ].join('\n');
 
   const appsFile = 'docs/apps/README.md';
   const dossiers = of('dossier');

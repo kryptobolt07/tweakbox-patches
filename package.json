@@ -1,5 +1,7 @@
 {
   "scripts": {
+    "brief": "node scripts/brief.mjs",
+    "apk:slice": "node scripts/apk-slice.mjs",
     "check": "node scripts/check-repo-health.mjs",
     "check:strict": "node scripts/check-repo-health.mjs --strict",
     "docs:index": "node scripts/docs-index.mjs",

@@ -1,6 +1,7 @@
 # 0001. Keep decisions, journal and tiered plans as separate, indexed document kinds
 
-- **Status:** `accepted`
+- **Status:** `superseded`
+- **Superseded by:** [0007](0007-five-doc-buckets-nested-agents-and-fast-inner-loop.md)
 - **Date:** `2026-12-09`
 - **Scope:** `repo`
 - **Summary:** Decisions go to ADRs, session history to a dated journal, app truth to dossiers, and work to master or feature plans; README indexes are generated and `npm run check` verifies them.

@@ -4,7 +4,7 @@
 - **Scope:** `reddit`
 - **Summary:** Inventoried every Reddit Tweaks feature against Morphe's 84 Reddit patches and the app's own resources, then ranked the 15 remaining gaps by impact: chat search, new comments, muting, saved search, restore, removals.
 - **App version:** `2026.49.0` (`2649050`)
-- **Related:** [feature catalog](../apps/reddit/feature-catalog.md), [feature briefs](../apps/reddit/feature-briefs.md), [master plan](../plans/master/reddit-tweaks-parity.md), `T-008`, `T-009`, `T-010`
+- **Related:** [Reddit dossier](../apps/reddit/README.md), [Reddit backlog](../apps/reddit/backlog.md), [TODO](../TODO.md), `T-008`, `T-009`, `T-010`
 
 ## Goal
 

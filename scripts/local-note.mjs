@@ -66,7 +66,9 @@ Parsed by \`npm run anchors:check -- ${pkg} ${version}\` (\`Kind\` = \`string\`,
 
 ## Dead ends
 
-- ...
+Prefix confirmed dead ends with \`DEAD_END:\` so \`npm run brief\` and \`npm run apk:slice\` warn future sessions inline:
+
+- DEAD_END: ...
 `;
 
   fs.mkdirSync(path.dirname(abs), { recursive: true });

@@ -4,26 +4,24 @@
  * Fast, zero-dependency repository health checks for Tweakbox Patches (`npm run check`).
  *
  * Errors (exit 1):
- *  1. feature-map          every repo path (or glob) in docs/FEATURE-MAP.md exists
- *  2. feature-map-coverage every patch .kt and extension .java source is listed in docs/FEATURE-MAP.md
- *  3. plan-progress        docs/plans/active/*.md `Progress: X / Y` matches its checkboxes and the plan is indexed
- *  4. todo-ids             T-NNN ids in docs/TODO.md are unique
- *  5. forbidden-files      no APKs, bundles, .mpp files, signing keys or decompiled analysis/ files are tracked
- *  6. ignore-sync          .aiignore and .claudeignore are identical
- *  7. compat-pins          every Compatibility(...) pins at least one exact AppTarget version
- *  8. fail-silent          no matchOrNull()/methodOrNull-style lookups in patches (opt out: `// fail-silent: <reason>`)
- *  9. patch-description    patch descriptions end with a period
- * 10. doc-meta             ADRs, journal entries, specs, plans, dossiers and child parts carry valid header bullets
- * 11. doc-budget           every document stays within its size budget (split via `Parent:` instead of compressing)
- * 12. doc-index            generated README index tables and hub `parts` tables are current (`npm run docs:index`)
- * 13. doc-hierarchy        child parts point to valid hubs, hubs list their children, no orphan split folders
- * 14. doc-links            relative markdown links AND `#heading-slug` anchors in docs/ and AGENTS.md resolve
- * 15. vendor-code          no decompiled code, smali or obfuscated descriptors in committed knowledge docs
- * 16. journal-corrections  `Corrects:` and `Corrected by:` journal headers are valid and bidirectional
- * 17. spec-coverage        every app with patch sources has a spec in docs/FEATURE-MAP.md; active specs are mapped
- * 18. spec-targets         a shipped spec (hub + parts) names every version its Compatibility pins
- * 19. spec-code-sync       active specs with Kotlin fingerprints carry up-to-date `<!-- code-ref:start -->` blocks
- * 20. plan-tiers           feature plan parents exist; master plan items match their child plans' state
+ *  1. dossier-map          every backticked patch/extension path or glob in docs/apps/<app>/ exists
+ *  2. dossier-map-coverage every app patch .kt and extension source is listed in an app dossier
+ *  3. todo-ids             T-NNN ids in docs/TODO.md are unique
+ *  4. forbidden-files      no APKs, bundles, .mpp files, signing keys or decompiled analysis/ files are tracked
+ *  5. ignore-sync          .aiignore and .claudeignore are identical
+ *  6. compat-pins          every Compatibility(...) pins at least one exact AppTarget version
+ *  7. fail-silent          no matchOrNull()/methodOrNull-style lookups in patches (opt out: `// fail-silent: <reason>`)
+ *  8. patch-description    patch descriptions end with a period
+ *  9. doc-meta             ADRs, journal entries, specs, dossiers and child parts carry valid header bullets
+ * 10. doc-budget           every document stays within its size budget (split via `Parent:` instead of compressing)
+ * 11. doc-index            generated README index tables and hub `parts` tables are current (`npm run docs:index`)
+ * 12. doc-hierarchy        child parts point to valid hubs, hubs list their children, no orphan split folders
+ * 13. doc-links            relative markdown links AND `#heading-slug` anchors in docs/ and AGENTS.md files resolve
+ * 14. vendor-code          no decompiled code, smali or obfuscated descriptors in committed knowledge docs
+ * 15. journal-corrections  `Corrects:` and `Corrected by:` journal headers are valid and bidirectional
+ * 16. spec-coverage        every non-template app dossier with patches links a spec; active specs are listed in a dossier
+ * 17. spec-targets         a shipped spec (hub + parts) names every version its Compatibility pins
+ * 18. spec-code-sync       active specs with Kotlin fingerprints carry up-to-date `<!-- code-ref:start -->` blocks
  *
  * Warnings (exit 0 unless --strict):
  *  - custom-block          `custom = {` fingerprint blocks (allowed only when unavoidable)
@@ -43,7 +41,6 @@ import {
   applyCodeRef,
   applyIndex,
   applyParts,
-  checkboxes,
   childrenOf,
   CODE_REF_START,
   collectDocs,
@@ -53,7 +50,6 @@ import {
   KNOWLEDGE_DIRS,
   PARTS_START,
   plain,
-  progressOf,
   renderIndexes,
   renderPartIndexes,
   resolveHeaderLinks,
@@ -69,6 +65,7 @@ export const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.
 
 const PATCH_SRC = 'patches/src/main/kotlin';
 const EXTENSIONS = 'extensions';
+const SHARED_PATCH_PATHS = [/^patches\/src\/main\/kotlin\/app\/tweakbox\/patches\/shared\//, /^patches\/src\/main\/kotlin\/util\//];
 const FORBIDDEN_TRACKED = [
   /\.(apk|apkm|xapk|apks|mpp)$/i,
   /(^|\/)morphe-signing\.key$/,
@@ -81,7 +78,7 @@ const read = (root, rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 /** @param {string} root @param {string} rel */
 const exists = (root, rel) => fs.existsSync(path.join(root, rel));
 
-/** Convert a FEATURE-MAP glob (`*` within a segment, `**` across segments) to a RegExp. */
+/** Convert a dossier path glob (`*` within a segment, `**` across segments) to a RegExp. */
 export function globToRegExp(glob) {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
@@ -106,9 +103,11 @@ export function backtickedPaths(markdown) {
   return [...paths];
 }
 
-/** @param {string} root @returns {string[]} */
-function sourceFiles(root) {
-  const patches = walk(root, PATCH_SRC).filter((f) => f.endsWith('.kt'));
+/** App-specific patch and extension source files that must be listed in an app dossier. @param {string} root @returns {string[]} */
+function appSourceFiles(root) {
+  const patches = walk(root, PATCH_SRC).filter(
+    (f) => f.endsWith('.kt') && !SHARED_PATCH_PATHS.some((re) => re.test(f)),
+  );
   const ext = walk(root, EXTENSIONS).filter((f) => /\/src\/main\/java\/.*\.(java|kt)$/.test(f));
   return [...patches, ...ext];
 }
@@ -150,43 +149,31 @@ export function runChecks(root = DEFAULT_ROOT, opts = {}) {
   /** @type {string[]} */ const errors = [];
   /** @type {string[]} */ const warnings = [];
 
-  // 1-2. Feature map
-  if (!exists(root, 'docs/FEATURE-MAP.md')) errors.push('feature-map: docs/FEATURE-MAP.md is missing');
-  else {
-    const map = read(root, 'docs/FEATURE-MAP.md');
-    const listed = backtickedPaths(map);
-    const globs = listed.filter((p) => p.includes('*')).map(globToRegExp);
-    const all = [
-      ...walk(root, PATCH_SRC),
-      ...walk(root, EXTENSIONS),
-      ...walk(root, 'docs'),
-      ...walk(root, 'scripts'),
-      ...walk(root, 'tests'),
-    ];
+  // 1-2. App dossier source mapping (replaces docs/FEATURE-MAP.md)
+  const dossierFiles = walk(root, 'docs/apps').filter((f) => /^docs\/apps\/[a-z0-9-]+\/[a-z0-9-]+\.md$/i.test(f));
+  const allCodeFiles = [...walk(root, PATCH_SRC), ...walk(root, EXTENSIONS)];
+  /** @type {string[]} */
+  const mappedPaths = [];
+  /** @type {RegExp[]} */
+  const mappedGlobs = [];
+
+  for (const df of dossierFiles) {
+    const listed = backtickedPaths(read(root, df)).filter((p) => /^(patches|extensions)\//.test(p));
     for (const p of listed) {
+      mappedPaths.push(p);
       if (p.includes('*')) {
-        if (!all.some((f) => globToRegExp(p).test(f))) errors.push(`feature-map: glob \`${p}\` matches no file`);
-      } else if (!exists(root, p)) errors.push(`feature-map: \`${p}\` does not exist`);
-    }
-    for (const f of sourceFiles(root)) {
-      if (!listed.includes(f) && !globs.some((g) => g.test(f))) {
-        errors.push(`feature-map-coverage: ${f} is not listed in docs/FEATURE-MAP.md`);
+        const re = globToRegExp(p);
+        mappedGlobs.push(re);
+        if (!allCodeFiles.some((f) => re.test(f))) errors.push(`dossier-map: ${df} glob \`${p}\` matches no file`);
+      } else if (!exists(root, p)) {
+        errors.push(`dossier-map: ${df} lists \`${p}\`, which does not exist`);
       }
     }
   }
-
-  // 3. Plan progress
-  const indexText = exists(root, 'docs/plans/README.md') ? read(root, 'docs/plans/README.md') : '';
-  const planFiles = [...walk(root, 'docs/plans/master'), ...walk(root, 'docs/plans/active')].filter((p) => p.endsWith('.md'));
-  for (const f of planFiles) {
-    const text = read(root, f);
-    const { done, total } = checkboxes(text);
-    const p = progressOf(text);
-    if (!p) errors.push(`plan-progress: ${f} has no "Progress: X / Y" line`);
-    else if (p.done !== done || p.total !== total) {
-      errors.push(`plan-progress: ${f} says ${p.done} / ${p.total} but has ${done} / ${total} checked`);
+  for (const f of appSourceFiles(root)) {
+    if (!mappedPaths.includes(f) && !mappedGlobs.some((g) => g.test(f))) {
+      errors.push(`dossier-map-coverage: ${f} is not listed in any app dossier under docs/apps/<app>/`);
     }
-    if (!indexText.includes(path.basename(f))) errors.push(`plan-progress: ${f} is not listed in docs/plans/README.md`);
   }
 
   // 4. TODO ids
@@ -371,7 +358,7 @@ function checkKnowledgeBase(root, errors, warnings) {
     }
   }
   if (exists(root, 'docs/TODO.md') && read(root, 'docs/TODO.md').split('\n').length > 120) {
-    errors.push('doc-budget: docs/TODO.md is over 120 lines; prune done items or promote clusters to a plan');
+    errors.push('doc-budget: docs/TODO.md is over 120 lines; prune done items or move details into a spec under docs/specs/');
   }
 
   // 12. Generated top-level README indexes and hub parts tables
@@ -433,7 +420,13 @@ function checkKnowledgeBase(root, errors, warnings) {
     }
     return s;
   };
-  const linked = [...walk(root, 'docs').filter((f) => f.endsWith('.md') && !f.startsWith('docs/templates/')), 'AGENTS.md'];
+  const linked = [
+    ...walk(root, 'docs').filter((f) => f.endsWith('.md') && !f.startsWith('docs/templates/')),
+    'AGENTS.md',
+    'patches/AGENTS.md',
+    'extensions/AGENTS.md',
+    'scripts/AGENTS.md',
+  ];
   for (const f of linked.filter((p) => exists(root, p))) {
     const text = read(root, f).replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '');
     for (const [, target] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
@@ -482,15 +475,31 @@ function checkKnowledgeBase(root, errors, warnings) {
     }
   }
 
-  // 17-19. Spec coverage, targets, code-ref sync, and freshness (aggregated across split-spec parts)
-  const map = exists(root, 'docs/FEATURE-MAP.md') ? read(root, 'docs/FEATURE-MAP.md') : '';
-  for (const row of map.split('\n').filter((l) => l.startsWith('| **'))) {
-    const cells = row.split('|').map((c) => c.trim());
-    const [, app, , sources, , specs] = cells;
-    if (/`patches\//.test(sources ?? '') && !/`docs\/specs\//.test(specs ?? '') && !/template/i.test(app ?? '')) {
-      errors.push(`spec-coverage: ${app} has patch sources but no spec in docs/FEATURE-MAP.md`);
+  // 16-18. Spec coverage (via app dossiers), targets, code-ref sync, and freshness
+  const dossiers = docs.filter((x) => x.kind === 'dossier');
+  const dossierBundles = dossiers.map((hub) => {
+    const members = [hub, ...childrenOf(docs, hub.rel)];
+    const combined = members.map((m) => m.text).join('\n');
+    const paths = backtickedPaths(combined);
+    const linkedSpecs = new Set([
+      ...members.flatMap((m) =>
+        [...m.text.matchAll(/\]\(([^)#\s]+)(?:#[^)\s]*)?\)/g)]
+          .map((x) => path.posix.normalize(path.posix.join(path.posix.dirname(m.rel), x[1])))
+          .filter((p) => p.startsWith('docs/specs/')),
+      ),
+      ...paths.filter((p) => p.startsWith('docs/specs/')),
+    ]);
+    return { hub, combined, paths, linkedSpecs };
+  });
+
+  for (const { hub, paths, linkedSpecs } of dossierBundles) {
+    const hasPatches = paths.some((p) => p.startsWith('patches/'));
+    if (hasPatches && linkedSpecs.size === 0 && !/template/i.test(hub.title)) {
+      errors.push(`spec-coverage: ${hub.rel} maps patch sources but links no spec in docs/specs/`);
     }
   }
+
+  const allMappedSpecs = new Set(dossierBundles.flatMap((b) => [...b.linkedSpecs]));
   const { byConstant: pins, byPackage: pinsByPackage } = compatibilityPins(root);
   for (const d of docs.filter((x) => x.kind === 'spec')) {
     const status = firstWord(d.meta.Status);
@@ -510,9 +519,12 @@ function checkKnowledgeBase(root, errors, warnings) {
 
     if (status !== 'in-progress' && status !== 'shipped') continue;
 
-    const specFolder = d.rel.endsWith('/README.md') ? `${path.posix.dirname(d.rel)}/` : null;
-    if (!map.includes(d.rel) && !(specFolder && map.includes(specFolder))) {
-      errors.push(`spec-coverage: ${d.rel} is ${status} but not listed in docs/FEATURE-MAP.md`);
+    const specFolder = d.rel.endsWith('/README.md') ? path.posix.dirname(d.rel) : null;
+    const isMappedInDossier =
+      allMappedSpecs.has(d.rel) ||
+      (specFolder !== null && (allMappedSpecs.has(specFolder) || allMappedSpecs.has(`${specFolder}/`)));
+    if (!isMappedInDossier) {
+      errors.push(`spec-coverage: ${d.rel} is ${status} but not linked in an app dossier under docs/apps/<app>/`);
     }
     if (!sourcePaths.length) errors.push(`spec-coverage: ${d.rel} is ${status} but its Patch(es) field names no source path`);
     for (const p of sourcePaths) if (!exists(root, p)) errors.push(`spec-coverage: ${d.rel} names \`${p}\`, which does not exist`);
@@ -523,7 +535,7 @@ function checkKnowledgeBase(root, errors, warnings) {
       );
     }
 
-    // 18. Pinned versions named in the spec (hub or any child part)
+    // 17. Pinned versions named in the spec (hub or any child part)
     const combinedText = members.map((m) => m.text).join('\n');
     const constant = plain(d.meta.Compatibility).match(/\b[A-Z][A-Z0-9_]+\b/)?.[0];
     if (!constant) errors.push(`spec-targets: ${d.rel} is ${status} but has no "- **Compatibility:**" constant`);
@@ -567,28 +579,6 @@ function checkKnowledgeBase(root, errors, warnings) {
       if (pinned.includes(tag.version) || seenStale.has(tag.version)) continue;
       seenStale.add(tag.version);
       warnings.push(`fact-freshness: ${d.rel}:${tag.line} @v${tag.version} is not in current pinned targets (${pinned.join(', ')})`);
-    }
-  }
-
-  // 20. Plan tiers
-  for (const d of docs.filter((x) => x.kind === 'plan')) {
-    const tier = firstWord(d.meta.Tier);
-    const inMaster = d.rel.startsWith('docs/plans/master/');
-    if (tier && (tier === 'master') !== inMaster) errors.push(`plan-tiers: ${d.rel} has Tier ${tier} but lives in ${path.dirname(d.rel)}`);
-    const parent = d.meta.Parent?.match(/\]\(([^)]+)\)|`([^`]+)`/);
-    const parentPath = parent && (parent[1] ? path.posix.join(path.posix.dirname(d.rel), parent[1]) : parent[2]);
-    if (parentPath && !exists(root, path.posix.normalize(parentPath))) errors.push(`plan-tiers: ${d.rel} Parent ${parentPath} does not exist`);
-    if (tier !== 'master') continue;
-    for (const line of d.text.split('\n')) {
-      const m = line.match(/^\s*- \[( |x)\].*?\]\((\.\.\/(active|archive)\/[^)#]+)\)/i);
-      if (!m) continue;
-      const target = path.posix.normalize(path.posix.join(path.posix.dirname(d.rel), m[2]));
-      const checked = m[1].toLowerCase() === 'x';
-      if (m[3] === 'archive' && !checked) errors.push(`plan-tiers: ${d.rel} links archived ${target} but its item is unchecked`);
-      if (m[3] === 'active' && checked) errors.push(`plan-tiers: ${d.rel} checks off ${target}, which is still active`);
-      if (m[3] === 'active' && !exists(root, target) && exists(root, target.replace('/active/', '/archive/'))) {
-        errors.push(`plan-tiers: ${d.rel} links ${target}, which moved to the archive; update the link and check the item`);
-      }
     }
   }
 }

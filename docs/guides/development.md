@@ -30,7 +30,9 @@ Decompiles (1–3 GB per app version), Gradle caches, SDK images and the IDE add
 
 ```bash
 npm ci                               # release tooling (also needed for local semantic-release dry runs)
-npm run check                        # repo health and patch convention checks (<1 s)
+npm run brief -- [feature]           # <30-line startup brief (pins, decompile state, TODO, spec, notes)
+npm run apk:slice -- <pkg> <ver> <target>  # single method + callers/callees + inline anchor/DEAD_END notes
+npm run docs:index && npm run check  # commit/PR gate: sync indexes/code-refs + repo health (<1 s)
 npm run test:tooling                 # tests for the repo's own scripts
 ./gradlew buildAndroid               # patches/build/libs/patches-<version>.mpp (+ checkAndroidApi)
 ./gradlew check                      # compile, Android API check, extension unit tests
@@ -39,18 +41,18 @@ scripts/patch-apk.sh <app.apk>       # build + patch with --validate, output in 
 scripts/patch-apk.sh --install <apk> # same, then install on the adb device
 ```
 
-`scripts/patch-apk.sh --help` lists every option. Extra Morphe Desktop flags go after `--`, for example `-- -d "Some patch" --striplibs arm64-v8a`.
+`scripts/patch-apk.sh --help` lists every option (use `--quiet` for a concise inner-loop summary). Extra Morphe Desktop flags go after `--`, for example `-- -d "Some patch" --striplibs arm64-v8a`.
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `patches/src/main/kotlin/app/tweakbox/patches/` | Patches and fingerprints, one folder per app and feature |
+| `patches/src/main/kotlin/app/tweakbox/patches/` | Patches and fingerprints, one folder per app and feature (`patches/AGENTS.md`) |
 | `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt` | `Compatibility` declarations (app targets, pinned versions) |
 | `patches/build.gradle.kts` | Bundle metadata (`about`), Android API check |
-| `extensions/<module>/` | Java code merged into the patched app (`.mpe`) |
-| `docs/` | Feature map, specs, guides, plans, TODO backlog |
-| `scripts/` | `check-repo-health.mjs`, `decompile.sh`, `patch-apk.sh` |
+| `extensions/<module>/` | Java code merged into the patched app (`.mpe`, `extensions/AGENTS.md`) |
+| `docs/` | 5 buckets: `specs/`, `apps/`, `TODO.md`, `decisions/`, `journal/` + `guides/` |
+| `scripts/` | Zero-dep Node & shell CLIs (`brief`, `apk:slice`, `anchors`, `check`, `decompile.sh`, `patch-apk.sh`) |
 | `tests/tooling/` | `node:test` suites for `scripts/` |
 | `analysis/`, `artifacts/`, `tools/` | Local only, git-ignored: decompiles, patch results, downloaded jars |
 
@@ -58,7 +60,7 @@ scripts/patch-apk.sh --install <apk> # same, then install on the adb device
 
 1. Add a `Compatibility` for the app in `shared/Constants.kt`, with the exact version you will test.
 2. Create `patches/.../patches/<app>/` and, if the app needs Java code, an extension module `extensions/<app>/`. Copy `extensions/extension/build.gradle.kts`, set `name = "extensions/<app>.mpe"` and `namespace = "app.tweakbox.extension.<app>"`, then register it with `extendWith("extensions/<app>.mpe")`.
-3. Add a row to `docs/FEATURE-MAP.md` and a spec in `docs/specs/`.
+3. Create the app dossier `docs/apps/<app>/README.md` (with its feature & patch status table) and a spec in `docs/specs/<app>-<feature>.md`.
 4. Follow `docs/guides/verify-loop.md`.
 
 ## Extension unit tests

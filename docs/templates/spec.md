@@ -1,18 +1,17 @@
-# <App> — <Feature> Spec
+# <App> — <Feature>
 
-- **Status:** `proposed` | `planned` | `in-progress` | `shipped` | `retired`
+- **Status:** `brief` | `proposed` | `in-progress` | `shipped` | `retired`
 - **Updated:** `YYYY-MM-DD`
 - **Verified:** `<app version>` | n/a
 - **App:** `com.example.app`
-- **Summary:** One sentence (at most 220 characters) saying what the user gets. It is copied into `docs/specs/README.md`.
-- **Reference:** Reddit Tweaks `<feature area>` (`docs/specs/<their-spec>.md` in the extension repo) | none
+- **Summary:** One sentence (at most 220 characters) saying what the user gets. Copied into `docs/specs/README.md`.
+- **Reference:** Reddit Tweaks `<feature area>` | none
 - **Patch(es):** `<Patch name>` (`patches/src/main/kotlin/app/tweakbox/patches/<app>/<feature>/<Name>Patch.kt`) | not started
 - **Extension:** `extensions/<app>/src/main/java/app/tweakbox/extension/<app>/<Class>.java` | none
 - **Compatibility:** `COMPATIBILITY_<APP>` | not pinned yet
 - **Decisions:** [ADR NNNN](../decisions/NNNN-slug.md) | none
-- **Plan:** [plan](../plans/active/<slug>.md) | none
 
-Living spec: edit in place, bump `Updated:`, and stay within the 12 KB hard budget. If the spec outgrows 12 KB, promote it to a split folder (`docs/specs/<app>-<feature>/README.md` + child parts using `docs/templates/doc-part.md` with `- **Parent:** [README](README.md)`) instead of compressing detail. Put history in `docs/journal/` and choices in `docs/decisions/`. Tag version-sensitive claims with `@v<version>` and local research trails with `[note:<topic>]`. `in-progress` and `shipped` specs must be listed in `docs/FEATURE-MAP.md` and name existing patch paths.
+Starts as a 5-line `brief` and grows in place into the full living spec (stay under 12 KB; split into `docs/specs/<app>-<feature>/README.md` + `Parent:` child parts via `docs/templates/doc-part.md` instead of compressing detail). Tag version-sensitive claims with `@v<version>` and local research trails with `[note:<topic>]`. `in-progress` and `shipped` specs must be linked from `docs/apps/<app>/README.md` and name existing patch paths.
 
 ---
 

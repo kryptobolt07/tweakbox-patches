@@ -1,31 +1,31 @@
-# Rolling TODO & Follow-Up Backlog
+# Active Backlog & Next Steps (`TODO.md`)
 
-Keep this file short (under ~100 lines). Follow the "Fix Now or Log It" rule in `AGENTS.md`: fix small, directly caused items in the same commit; log larger or out-of-scope follow-ups here; give multi-step work (3+ coordinated tasks) a plan in `docs/plans/active/`.
-
-Format: `- [ ] **T-NNN** \`[area]\` What to do — *Files:* … — *Why/Origin:* … — *Done when:* …`. Ids are never reused (`npm run check` rejects duplicates). Flip to `- [x]` in the commit that finishes an item; prune done items once more than ~15 pile up.
+The single active backlog and "what's next" list (hard cap 120 lines). Ids (`T-NNN`) are never reused (`npm run check` rejects duplicates). Flip `- [ ]` → `- [x]` in the commit that finishes an item; prune completed items once ~15 accumulate.
 
 ---
 
-## Now / High Priority
+## Active — Reddit Foundation & First Patches
 
-- [ ] **T-001** `[patches]` Replace the template's example patch with the first real Tweakbox patch, then delete `ExamplePatch.kt`, `InternalPatch.kt`, the example `Fingerprints.kt`, the example extension class and the `COMPATIBILITY_EXAMPLE*` constants — *Files:* `patches/src/main/kotlin/app/tweakbox/patches/example/`, `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`, `extensions/extension/`, `docs/FEATURE-MAP.md` — *Why/Origin:* Template scaffolding — *Done when:* the first app has a spec, a pinned `Compatibility` and passes the verify loop through L2, and no example code remains.
-- [x] **T-002** `[repo]` Allow GitHub Actions to create and approve pull requests — retired 2026-12-09: solo workflow without PRs; `open_pull_request.yml` (its only user) was removed and the release back-merge pushes directly — *Files:* `.github/workflows/open_pull_request.yml` — *Why/Origin:* Template setup step 3 — *Done when:* not needed.
-
-- [ ] **T-007** `[reddit]` Bring branch `poc/reddit-chat-search` onto the docs system before merging it: rewrite its spec in the two-part template (via the `reddit-feature-spec` skill), convert its plan (`Tier: feature`, `Updated`, `Summary`, `Parent: reddit-tweaks-parity`), keep its `T-006` id, add `- **Compatibility:**` to the spec, run `npm run docs:index` — *Files:* `docs/specs/reddit-chat-search-spec.md`, `docs/plans/active/reddit-chat-search.md`, `docs/TODO.md` (branch) — *Why/Origin:* ADR 0001 changed templates after the proof of concept was written — *Done when:* `npm run check` passes on the branch after merging `main` into it.
-
-- [ ] **T-008** `[reddit]` Write Part A specs, in rank order, for the top non-chat features: K1 New-comment tracking, F1 Muting rules, P5 Search your saved and lists, and P4 Reverse image search. Use the `reddit-feature-spec` skill, starting from each feature's brief — *Files:* `docs/specs/reddit-*-spec.md`, `docs/apps/reddit/feature-catalog.md` — *Why/Origin:* Ranked catalog of 2026-12-09 (master plan W03) — *Done when:* each has a `proposed` spec linked from its catalog row and from the master plan.
-- [ ] **T-009** `[reddit]` ADR: settings home for Tweakbox Reddit options. Morphe adds a "Morphe" row to Reddit's Settings (2026.30.0+) and keeps its options in categories. Options: our own row next to it, joining its screen, or a sidebar entry — *Files:* `docs/decisions/NNNN-reddit-settings-home.md` — *Why/Origin:* Master plan W02; Morphe settings findings in journal 2026-12-09 — *Done when:* an ADR is accepted and W02 can start.
-- [ ] **T-010** `[reddit]` Confirm on a device the native-status questions that change scope, then update the catalog:
+- [ ] **T-001** `[patches]` Replace template example patch with the first real Tweakbox patch, then delete `patches/src/main/kotlin/app/tweakbox/patches/example/`, `extensions/extension/`, `docs/apps/example/`, and `COMPATIBILITY_EXAMPLE*` — *Done when:* first real patch passes L0–L2 and no example code remains.
+- [ ] **T-007** `[reddit]` Ship Chat Search v1 (C1, stage A: in-conversation search + message jump) — bring `poc/reddit-chat-search` onto `docs/specs/reddit-chat-search.md`, pin `COMPATIBILITY_REDDIT` on `2026.49.0`, confirm conversation-header Compose hook & `event_id` jump, validate L2 + L3 on emulator & arm64 phone — *Spec:* [reddit-chat-search](specs/reddit-chat-search.md), [ADR 0005](decisions/0005-reddit-chat-search-history-source.md).
+- [ ] **T-009** `[reddit]` ADR for Tweakbox Reddit settings home (S1): own row next to Morphe's Settings row (`2026.30.0+`), join Morphe's screen, or sidebar entry — *Output:* `docs/decisions/NNNN-reddit-settings-home.md` + shared settings helper in `extensions/reddit`.
+- [ ] **T-011** `[reddit]` Ship Reverse Image Search (P4, quick win: S effort) — prove media-menu hook with 4-engine chooser (Lens, Bing, Yandex, TinEye) — *Spec:* [reddit-reverse-image-search](specs/reddit-reverse-image-search.md) (*Depends on:* `T-009`).
+- [ ] **T-008** `[reddit]` Grow top non-chat briefs into `proposed` Part A specs (via `reddit-feature-spec`), in rank order: K1 [new-comment-tracking](specs/reddit-new-comment-tracking.md), F1 [muting-rules](specs/reddit-muting-rules.md), P5 [saved-search](specs/reddit-saved-search.md), then P1/P2 with their privacy/background ADRs.
+- [ ] **T-010** `[reddit]` Confirm native-status questions on a device and update specs/backlog:
   - Is "Highlight new comments" Premium-gated (K1)?
-  - What does the "Comment jump button" setting do (K2)?
-  - Does turning off auto-translate also stop translated titles in feeds and search (F4)?
-  - How many posts does History keep (P3)?
-  - Does the app remember the video volume (V1)?
+  - What does the native "Comment jump button" do (K2)?
+  - Does disabling auto-translate stop translated feed/search titles (F4)?
+  - How many posts does History keep (P3)? Does the app remember video volume (V1)?
 
-  *Files:* `docs/apps/reddit/feature-catalog.md`, `docs/apps/reddit/feature-briefs.md` — *Why/Origin:* String-resource evidence only (journal 2026-12-09) — *Done when:* each question is answered in its brief, and rows covered by the app move to "Not in the backlog".
+## Next Up (After First 2–3 Patches)
 
-## Follow-Ups & Hygiene
+- [ ] **T-012** `[reddit]` Chat Search stages B & C (C1): cross-room SDK cache search (`from:`, `has:`, dates) after ADR 0005, then opt-in full-history backfill into S2 per-account store — *Spec:* [reddit-chat-search](specs/reddit-chat-search.md).
+- [ ] **T-013** `[reddit]` Shared per-account local store (S2) + ship K1 New-comment tracking, F1 Muting rules, and P5 Saved search — *Specs:* `docs/specs/reddit-*.md`.
+- [ ] **T-014** `[reddit]` ADR-gated features: P1 Restore deleted content (external archive + privacy ADR) and P2 Removal detection (signed-out path S4 + background budget ADR).
 
-- [ ] **T-003** `[release]` Decide on release signing: run `./gradlew generateSigningKey`, commit `morphe-signing.pub`, and add `MORPHE_SIGNING_KEY` as a repository secret — *Files:* `morphe-signing.pub` — *Why/Origin:* Template optional step 9 — *Done when:* releases are signed, or the decision not to sign is recorded here.
-- [ ] **T-004** `[repo]` Add a `patches-bundle.png` icon for Morphe Manager, and decide on AI issue triage (add the `OPENROUTER_API_KEY` secret or disable the workflow) — *Files:* `patches-bundle.png`, `.github/workflows/issue_triage.yml` — *Why/Origin:* Template optional steps 7 and 10 — *Done when:* the icon is committed and triage is either configured or disabled.
-- [x] **T-005** `[dev-env]` Install the Android SDK and add GitHub Packages credentials on the main dev machine so L1 runs locally (done 2026-12-09: toolchain on `/opt/dev`, `./gradlew buildAndroid` passes locally) — *Files:* `$GRADLE_USER_HOME/gradle.properties`, `local.properties` (both outside git) — *Why/Origin:* First local `./gradlew` run had no SDK or `read:packages` token — *Done when:* `./gradlew buildAndroid` succeeds locally.
+## Repo Hygiene & Release Setup
+
+- [ ] **T-003** `[release]` Decide on release signing: `./gradlew generateSigningKey`, commit `morphe-signing.pub`, store `MORPHE_SIGNING_KEY` secret (or close as unsigned).
+- [ ] **T-004** `[repo]` Add `patches-bundle.png` icon for Morphe Manager; add `OPENROUTER_API_KEY` secret or disable `.github/workflows/issue_triage.yml`.
+- [x] **T-002** `[repo]` PR workflow permissions — retired `2026-12-09` (solo repo, direct pushes).
+- [x] **T-005** `[dev-env]` Local Android SDK & GitHub Packages creds (`2026-12-09`, `./gradlew buildAndroid` passes locally).

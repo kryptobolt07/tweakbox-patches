@@ -1,4 +1,4 @@
-// Tests for Kotlin anchor extraction, decompile anchor checking, docs:find, and local note scaffolding.
+// Tests for Kotlin anchor extraction, decompile anchor checking, docs:find, local notes, brief, and apk:slice.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,6 +6,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { extractFingerprintsFromKotlin, extractHooksFromKotlin, renderCodeRefMarkdown } from '../../scripts/anchors-lib.mjs';
 import { checkAnchorsInVersion, collectRepoAnchors, extractLocalNoteAnchors } from '../../scripts/anchors.mjs';
+import { formatSlice, sliceApkMethod } from '../../scripts/apk-slice.mjs';
+import { buildBrief, formatBrief } from '../../scripts/brief.mjs';
 import { DEFAULT_ROOT } from '../../scripts/check-repo-health.mjs';
 import { searchKnowledgeBase } from '../../scripts/docs-find.mjs';
 import { createLocalNote } from '../../scripts/local-note.mjs';
@@ -101,7 +103,7 @@ test('anchors check counts unique, multiple, and missing anchors across apktool 
   assert.equal(byName.get('Gone string')?.status, 'missing');
 });
 
-test('local-note scaffolding creates structured notes and refuses accidental overwrite', (t) => {
+test('local-note scaffolding creates structured notes with Dead ends and refuses accidental overwrite', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tweakbox-note-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
 
@@ -110,6 +112,7 @@ test('local-note scaffolding creates structured notes and refuses accidental ove
   const text = fs.readFileSync(path.join(root, rel), 'utf8');
   assert.match(text, /\[note:chat-stack\]/);
   assert.match(text, /## Anchors/);
+  assert.match(text, /DEAD_END:/);
 
   assert.throws(() => createLocalNote(root, 'com.demo', '2026.49.0', 'chat-stack'), /already exists/);
   assert.doesNotThrow(() => createLocalNote(root, 'com.demo', '2026.49.0', 'chat-stack', { force: true }));
@@ -148,4 +151,130 @@ test('docs:find searches committed docs, Kotlin anchors, stale @v tags, [note:] 
   const localHits = searchKnowledgeBase(root, { query: 'room_cursor_v3', local: true });
   assert.equal(localHits.hits.length, 1);
   assert.equal(localHits.hits[0].source, 'local-note');
+});
+
+test('brief produces a <30-line startup brief in repo mode and feature mode with DEAD_END warnings', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tweakbox-brief-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const write = (rel, body) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  write(
+    'patches/src/main/kotlin/app/demo/patches/shared/Constants.kt',
+    'val COMPATIBILITY_DEMO = Compatibility(name = "Demo", packageName = "com.demo", targets = listOf(AppTarget(version = "2.5.0")))\n',
+  );
+  write(
+    'patches/src/main/kotlin/app/demo/patches/demo/Fingerprints.kt',
+    '/** Chat search bar hook. */\nobject ChatSearchFingerprint : Fingerprint(filters = listOf(string("chat_search_hint")))\n',
+  );
+  write(
+    'docs/apps/demo/README.md',
+    '# Demo\n\n- **App:** `com.demo`\n- **Updated:** `2026-01-01`\n- **Verified:** `2.5.0`\n- **Summary:** Demo app.\n',
+  );
+  write(
+    'docs/specs/demo-chat-search.md',
+    '# Demo — Chat Search\n\n- **Status:** `brief`\n- **Updated:** `2026-01-01`\n- **App:** `com.demo`\n- **Summary:** Search chat rooms.\n',
+  );
+  write('docs/TODO.md', '- [ ] **T-007** Implement chat search header button\n');
+  fs.mkdirSync(path.join(root, 'analysis/com.demo/2.5.0/jadx'), { recursive: true });
+  write(
+    'analysis/com.demo/2.5.0/notes/chat-search.md',
+    '# chat-search\n\n## Dead ends\n\n- DEAD_END: LegacySearchTask — uncalled stub on server\n',
+  );
+
+  const repoBrief = buildBrief(root, null);
+  assert.equal(repoBrief.mode, 'repo');
+  const repoText = formatBrief(repoBrief);
+  assert.ok(repoText.split('\n').length < 30);
+  assert.match(repoText, /com\.demo.*pin 2\.5\.0.*decompiled/);
+
+  const featBrief = buildBrief(root, 'chat-search');
+  assert.equal(featBrief.mode, 'feature');
+  assert.equal(featBrief.spec?.rel, 'docs/specs/demo-chat-search.md');
+  assert.equal(featBrief.decompile.exists, true);
+  assert.equal(featBrief.todos[0]?.id, 'T-007');
+  assert.equal(featBrief.fingerprints[0]?.name, 'ChatSearchFingerprint');
+  assert.equal(featBrief.deadEnds.length, 1);
+
+  const featText = formatBrief(featBrief);
+  assert.ok(featText.split('\n').length < 30);
+  assert.match(featText, /DEAD_END:.*LegacySearchTask/);
+  assert.match(featText, /ChatSearchFingerprint/);
+});
+
+test('apk:slice extracts a single method + callers/callees and prepends inline ANCHOR, NOTE, and DEAD_END annotations', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tweakbox-slice-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const write = (rel, body) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  write(
+    'patches/src/main/kotlin/app/demo/patches/chat/Fingerprints.kt',
+    '/** Listens to timeline updates. */\nobject TimelineFingerprint : Fingerprint(filters = listOf(string("onTimelineUpdated: size : ")))\n',
+  );
+  write(
+    'analysis/com.demo/2.5.0/notes/chat.md',
+    '# chat\n\n## Anchors\n\n| Role | Anchor | Kind | Count | Notes |\n|---|---|---|---|---|\n| Timeline callback | `onTimelineUpdated: size : ` | `string` | 1 | `TimelineRepo#onUpdate` |\n\n## Dead ends\n\n- DEAD_END: TimelineRepo#onUpdate — do not mutate list in place\n',
+  );
+  write(
+    'analysis/com.demo/2.5.0/jadx/sources/com/demo/TimelineRepo.java',
+    `package com.demo;
+public class TimelineRepo {
+    public void onUpdate(java.util.List items) {
+        log("onTimelineUpdated: size : " + items.size());
+        renderList(items);
+    }
+    private void renderList(java.util.List items) {
+    }
+}
+`,
+  );
+  write(
+    'analysis/com.demo/2.5.0/jadx/sources/com/demo/ChatScreen.java',
+    `package com.demo;
+public class ChatScreen {
+    public void bind(TimelineRepo repo, java.util.List items) {
+        repo.onUpdate(items);
+    }
+}
+`,
+  );
+  write(
+    'analysis/com.demo/2.5.0/apktool/smali/com/demo/TimelineRepo.smali',
+    `.class public Lcom/demo/TimelineRepo;
+.method public onUpdate(Ljava/util/List;)V
+    const-string v0, "onTimelineUpdated: size : "
+    invoke-direct {p0, p1}, Lcom/demo/TimelineRepo;->renderList(Ljava/util/List;)V
+    return-void
+.end method
+`,
+  );
+
+  // Java slice by anchor string
+  const javaRes = sliceApkMethod(root, 'com.demo', '2.5.0', 'onTimelineUpdated: size : ');
+  assert.equal(javaRes.found, true);
+  assert.equal(javaRes.mode, 'java');
+  assert.equal(javaRes.method, 'onUpdate');
+  assert.ok(javaRes.callees.includes('renderList()'));
+  assert.equal(javaRes.callers.length, 1);
+  assert.equal(javaRes.callers[0].caller, 'bind');
+  assert.ok(javaRes.annotations.some((a) => a.kind === 'ANCHOR' && a.text.includes('TimelineFingerprint')));
+  assert.ok(javaRes.annotations.some((a) => a.kind === 'DEAD_END' && a.text.includes('do not mutate list')));
+  assert.ok(javaRes.annotations.some((a) => a.kind === 'NOTE' && a.text.includes('Timeline callback')));
+  const formatted = formatSlice(javaRes);
+  assert.match(formatted, /--- ANNOTATIONS ---/);
+  assert.match(formatted, /\[DEAD_END\]/);
+  assert.match(formatted, /--- CALLERS \(1\) ---/);
+
+  // Smali slice by Class#method
+  const smaliRes = sliceApkMethod(root, 'com.demo', '2.5.0', 'TimelineRepo#onUpdate', { smali: true });
+  assert.equal(smaliRes.found, true);
+  assert.equal(smaliRes.mode, 'smali');
+  assert.equal(smaliRes.method, 'onUpdate');
+  assert.ok(smaliRes.callees.some((c) => c.includes('renderList')));
+  assert.ok(smaliRes.annotations.some((a) => a.kind === 'ANCHOR' && a.text.includes('TimelineFingerprint')));
 });

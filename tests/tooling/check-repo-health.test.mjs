@@ -66,12 +66,14 @@ const INDEX = `${INDEX_START}\n${INDEX_END}\n`;
 const PARTS = `${PARTS_START}\n${PARTS_END}\n`;
 const CODE_REF = `${CODE_REF_START}\n${CODE_REF_END}\n`;
 
-const PLAN = (progress, body, extra = '') =>
-  `# P\n\n- **Status:** \`in-progress\`\n- **Tier:** \`feature\`\n- **Progress:** \`${progress}\`\n- **Updated:** \`2026-01-01\`\n- **Summary:** A plan.\n${extra}\n## Tasks\n\n${body}`;
 const ADR = (n, status = 'accepted', extra = '') =>
   `# ${n}. Use a thing\n\n- **Status:** \`${status}\`\n- **Date:** \`2026-01-01\`\n- **Scope:** \`repo\`\n- **Summary:** We use a thing.\n${extra}\n## Context\n\nBecause.\n`;
+
+const DOSSIER = (body = '', extra = '', title = '# Demo') =>
+  `${title}\n\n- **App:** \`com.demo\`\n- **Updated:** \`2026-01-01\`\n- **Summary:** Demo app.\n${extra}\n## Feature & patch status\n\n${body}`;
+
 const SPEC = (status, extra = '', body = '') =>
-  `# Demo — Thing Spec\n\n- **Status:** \`${status}\`\n- **Updated:** \`2026-01-01\`\n- **App:** \`com.demo\`\n- **Summary:** Hides the thing.\n- **Patch(es):** Hide thing (\`${PATCH_DIR}/demo/DemoPatch.kt\`)\n- **Compatibility:** \`COMPATIBILITY_DEMO\`\n${extra}\n## Summary\n\nIt hides the thing.\n\n## Fingerprints & hooks\n\n${CODE_REF}${body}`;
+  `# Demo — Thing\n\n- **Status:** \`${status}\`\n- **Updated:** \`2026-01-01\`\n- **App:** \`com.demo\`\n- **Summary:** Hides the thing.\n- **Patch(es):** Hide thing (\`${PATCH_DIR}/demo/DemoPatch.kt\`)\n- **Compatibility:** \`COMPATIBILITY_DEMO\`\n${extra}\n## Summary\n\nIt hides the thing.\n\n## Fingerprints & hooks\n\n${CODE_REF}${body}`;
 
 /** Regenerate every index, parts table, and spec code-ref block, as `npm run docs:index` does. */
 function reindex(root) {
@@ -103,10 +105,13 @@ function fixture(t, files = {}, { index = true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tweakbox-health-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const base = {
-    'docs/FEATURE-MAP.md': `| Demo | \`${PATCH_DIR}/**/*.kt\` |\n`,
+    'docs/apps/README.md': `# Apps\n\n${INDEX}`,
+    'docs/apps/demo/README.md': DOSSIER(
+      `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n`,
+    ),
+    'docs/specs/README.md': `# Specs\n\n${INDEX}`,
+    'docs/specs/demo-thing.md': SPEC('shipped', '', '\nValidated on 1.2.3.\n'),
     'docs/TODO.md': '- [ ] **T-001** one\n- [ ] **T-002** two\n',
-    'docs/plans/README.md': `# Plans\n\n${INDEX}`,
-    'docs/plans/active/p.md': PLAN('1 / 2', '- [x] **A01** a\n- [ ] **A02** b\n'),
     '.aiignore': 'analysis/\n',
     '.claudeignore': 'analysis/\n',
     [`${PATCH_DIR}/shared/Constants.kt`]: GOOD_CONSTANTS,
@@ -141,21 +146,15 @@ test('globToRegExp handles * within a segment and ** across segments', () => {
   assert.ok(!globToRegExp('a/*.kt').test('a/b/D.kt'));
 });
 
-test('feature map: missing paths and unlisted sources fail', (t) => {
-  const root = fixture(t, { 'docs/FEATURE-MAP.md': '`patches/src/main/kotlin/app/demo/patches/gone/Gone.kt`\n' });
-  const { errors } = check(root);
-  assert.ok(has(errors, 'feature-map: `patches/src/main/kotlin/app/demo/patches/gone/Gone.kt` does not exist'));
-  assert.ok(errors.filter((e) => e.startsWith('feature-map-coverage:')).length === 3);
-});
-
-test('plan progress must match checkboxes and be indexed', (t) => {
+test('dossier map: missing paths and unlisted app sources fail', (t) => {
   const root = fixture(t, {
-    'docs/plans/active/p.md': PLAN('2 / 2', '- [x] **A01** a\n- [ ] **A02** b\n'),
-    'docs/plans/README.md': 'empty\n',
+    'docs/apps/demo/README.md': DOSSIER(
+      '| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | `patches/src/main/kotlin/app/demo/patches/gone/Gone.kt` |\n',
+    ),
   });
   const { errors } = check(root);
-  assert.ok(has(errors, 'plan-progress: docs/plans/active/p.md says 2 / 2 but has 1 / 2'));
-  assert.ok(has(errors, 'plan-progress: docs/plans/active/p.md is not listed'));
+  assert.ok(has(errors, 'dossier-map: docs/apps/demo/README.md lists `patches/src/main/kotlin/app/demo/patches/gone/Gone.kt`'));
+  assert.equal(errors.filter((e) => e.startsWith('dossier-map-coverage:')).length, 3);
 });
 
 test('duplicate TODO ids fail', (t) => {
@@ -194,14 +193,14 @@ test('patch descriptions must end with a period', (t) => {
 });
 
 test('custom blocks and obfuscated-looking descriptors are warnings, not errors', (t) => {
-  const src = `${GOOD_PATCH}\nobject F : Fingerprint(definingClass = "Lb3/k;", custom = { m, c -> true })\n// not-obfuscated: real package\nval ok = "Lio/ab;"\nval fine = "Lcom/demo/Thing;"\n`;
+  const src = `${GOOD_PATCH}\nobject F : Fingerprint(custom = { m, c -> true })\nval bad = "Lb3/k;"\n// not-obfuscated: real package\nval ok = "Lio/ab;"\nval fine = "Lcom/demo/Thing;"\n`;
   const { errors, warnings } = check(fixture(t, { [`${PATCH_DIR}/demo/DemoPatch.kt`]: src }));
   assert.deepEqual(errors, []);
   assert.equal(warnings.filter((w) => w.startsWith('custom-block:')).length, 1);
   assert.equal(warnings.filter((w) => w.startsWith('obfuscated-name:')).length, 1);
 });
 
-test('doc metadata: required bullets, enums, dates and summaries', (t) => {
+test('doc metadata: required bullets, enums (including brief spec), dates and summaries', (t) => {
   const root = fixture(t, {
     'docs/decisions/README.md': INDEX,
     'docs/decisions/0001-a.md': ADR('0001', 'maybe'),
@@ -210,6 +209,7 @@ test('doc metadata: required bullets, enums, dates and summaries', (t) => {
     'docs/journal/README.md': INDEX,
     'docs/journal/2026-01-02-x.md': '# X\n\n- **Date:** `2026-01-03`\n- **Scope:** `repo`\n- **Summary:** s\n',
     'docs/journal/2026-01-04-y.md': '# Y\n\n- **Date:** `2999-01-01`\n- **Scope:** `repo`\n- **Summary:** s\n',
+    'docs/specs/demo-idea.md': '# Demo — Idea\n\n- **Status:** `brief`\n- **Updated:** `2026-01-01`\n- **App:** `com.demo`\n- **Summary:** Starter brief.\n\n## Brief\n\nIdea.\n',
   });
   const { errors } = check(root);
   assert.ok(has(errors, 'doc-meta: docs/decisions/0001-a.md Status "maybe"'));
@@ -217,13 +217,15 @@ test('doc metadata: required bullets, enums, dates and summaries', (t) => {
   assert.ok(has(errors, 'doc-meta: docs/decisions/0003-c.md is missing "- **Summary:**"'));
   assert.ok(has(errors, 'doc-meta: docs/journal/2026-01-02-x.md Date does not match'));
   assert.ok(has(errors, 'doc-meta: docs/journal/2026-01-04-y.md Date 2999-01-01 is in the future'));
+  assert.ok(!errors.some((e) => e.includes('demo-idea.md')));
 });
 
 test('doc-budget is enforced as a hard error with split guidance', (t) => {
-  const bigDossier = `# Demo\n\n- **App:** \`com.demo\`\n- **Updated:** \`2026-01-01\`\n- **Summary:** s\n\n## Notes\n\n${'a'.repeat(12500)}\n`;
+  const bigDossier = DOSSIER(
+    `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Notes\n\n${'a'.repeat(12500)}\n`,
+  );
   const bigTodo = Array.from({ length: 125 }, (_, i) => `- [ ] **T-${String(i + 1).padStart(3, '0')}** item`).join('\n');
   const root = fixture(t, {
-    'docs/apps/README.md': INDEX,
     'docs/apps/demo/README.md': bigDossier,
     'docs/TODO.md': bigTodo,
   });
@@ -249,26 +251,28 @@ test('doc indexes must be regenerated after a change', (t) => {
   assert.match(fs.readFileSync(path.join(root, 'docs/decisions/README.md'), 'utf8'), /\[0001\. Use a thing\]\(0001-a\.md\)/);
 });
 
-test('relative links and #heading-slug anchors in docs must resolve', (t) => {
+test('relative links and #heading-slug anchors in docs and nested AGENTS.md must resolve', (t) => {
   const root = fixture(t, {
     'docs/guides/target.md': '# Target\n\n## Real Section\n\nBody.\n',
     'docs/guides/g.md':
       '[ok](../TODO.md) [ok-hash](target.md#real-section) [bad](missing.md) [bad-hash](target.md#ghost) [web](https://x.y) `[code](nope.md#x)`\n',
+    'patches/AGENTS.md': '# Patches\n\nSee [broken](../docs/nope.md).\n',
   });
   const { errors } = check(root);
   const linkErrs = errors.filter((e) => e.startsWith('doc-links:'));
-  assert.equal(linkErrs.length, 2);
+  assert.equal(linkErrs.length, 3);
   assert.ok(linkErrs.some((e) => e.includes('links to missing.md')));
   assert.ok(linkErrs.some((e) => e.includes('heading #ghost does not exist')));
+  assert.ok(linkErrs.some((e) => e.includes('patches/AGENTS.md')));
 });
 
 test('knowledge docs must not contain vendor code (including smali refs and Java class decls); guides may show smali', (t) => {
   const root = fixture(t, {
     'docs/journal/README.md': INDEX,
     'docs/journal/2026-01-01-x.md': '# X\n\n- **Date:** `2026-01-01`\n- **Scope:** `repo`\n- **Summary:** s\n\n## Findings\n\n```smali\ninvoke-virtual {p0}, La/b;->c()V\n```\n',
-    'docs/apps/README.md': INDEX,
-    'docs/apps/demo/README.md':
-      '# Demo\n\n- **App:** `com.demo`\n- **Updated:** `2026-01-01`\n- **Summary:** s\n\n## Architecture\n\nSee `Lab/cd;` under defpackage and `Lcom/demo/X;->y()V` in apktool/smali_classes2/a.smali.\n\npublic final class Leaked {}\n',
+    'docs/apps/demo/README.md': DOSSIER(
+      `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Architecture\n\nSee \`Lab/cd;\` under defpackage and \`Lcom/demo/X;->y()V\` in apktool/smali_classes2/a.smali.\n\npublic final class Leaked {}\n`,
+    ),
     'docs/guides/hooks.md': '```smali\ninvoke-static {}, Lapp/X;->y()V\n```\n',
   });
   const vendor = check(root).errors.filter((e) => e.startsWith('vendor-code:'));
@@ -302,11 +306,11 @@ test('bidirectional journal corrections are enforced and badged in index', (t) =
 
 test('parent-child splits work for dossiers and specs, and orphan parts fail', (t) => {
   const splitRepo = fixture(t, {
-    'docs/FEATURE-MAP.md': `| **Demo** | Hide thing | \`${PATCH_DIR}/**/*.kt\` | — | \`docs/specs/demo-thing/README.md\` | x |\n`,
-    'docs/apps/README.md': INDEX,
-    'docs/apps/demo/README.md': `# Demo\n\n- **App:** \`com.demo\`\n- **Updated:** \`2026-01-01\`\n- **Summary:** Demo app.\n\n## Parts\n\n${PARTS}`,
+    'docs/specs/demo-thing.md': null,
+    'docs/apps/demo/README.md': DOSSIER(
+      `| Hide thing | shipped | [demo-thing](../../specs/demo-thing/README.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Parts\n\n${PARTS}`,
+    ),
     'docs/apps/demo/chat.md': '# Demo — Chat\n\n- **Parent:** [README](README.md)\n- **Updated:** `2026-01-01`\n- **Summary:** Chat stack details.\n\n## Stack\n\nRoom DB @v1.2.3.\n',
-    'docs/specs/README.md': INDEX,
     'docs/specs/demo-thing/README.md':
       `# Demo — Thing Spec\n\n- **Status:** \`shipped\`\n- **Updated:** \`2026-01-01\`\n- **App:** \`com.demo\`\n- **Summary:** Hides the thing.\n- **Patch(es):** Hide thing (\`${PATCH_DIR}/demo/DemoPatch.kt\`)\n- **Compatibility:** \`COMPATIBILITY_DEMO\`\n\n## Parts\n\n${PARTS}`,
     'docs/specs/demo-thing/implementation.md':
@@ -317,43 +321,34 @@ test('parent-child splits work for dossiers and specs, and orphan parts fail', (
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/specs/demo-thing/implementation.md'), 'utf8'), /ThingFingerprint/);
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/specs/demo-thing/implementation.md'), 'utf8'), /ThingPatch\.shouldHide\(\)Z/);
 
-  // Orphan split spec folder without README.md hub fails
   const orphan = fixture(t, {
-    'docs/specs/README.md': INDEX,
     'docs/specs/demo-orphan/part.md': '# Orphan\n\n- **Parent:** [README](README.md)\n- **Updated:** `2026-01-01`\n- **Summary:** s\n',
   });
   assert.ok(has(check(orphan).errors, 'doc-hierarchy: docs/specs/demo-orphan/part.md'));
 });
 
 test('spec-code-sync fails when Kotlin fingerprints drift from or are missing from spec code-ref', (t) => {
-  const baseFiles = {
-    'docs/FEATURE-MAP.md': `| **Demo** | Hide thing | \`${PATCH_DIR}/**/*.kt\` | — | \`docs/specs/demo-thing-spec.md\` | x |\n`,
-    'docs/specs/README.md': INDEX,
-    'docs/specs/demo-thing-spec.md': SPEC('shipped', '', '\nValidated on 1.2.3.\n'),
-  };
-  const root = fixture(t, baseFiles);
+  const root = fixture(t);
   assert.deepEqual(check(root), { errors: [], warnings: [] });
 
-  // Mutate Fingerprints.kt without re-running docs:index -> spec-code-sync fails!
   fs.writeFileSync(
     path.join(root, `${PATCH_DIR}/demo/Fingerprints.kt`),
     GOOD_FINGERPRINTS.replace('show_thing_flag', 'renamed_flag'),
   );
-  assert.ok(has(check(root).errors, 'spec-code-sync: docs/specs/demo-thing-spec.md code-ref block is out of date'));
+  assert.ok(has(check(root).errors, 'spec-code-sync: docs/specs/demo-thing.md code-ref block is out of date'));
 
-  // Missing code-ref markers on an active spec with Kotlin fingerprints fails!
   const noMarkers = fixture(t, {
-    ...baseFiles,
-    'docs/specs/demo-thing-spec.md': SPEC('in-progress').replace(CODE_REF, 'Manual text only.\n'),
+    'docs/specs/demo-thing.md': SPEC('in-progress').replace(CODE_REF, 'Manual text only.\n'),
   });
-  assert.ok(has(check(noMarkers).errors, 'spec-code-sync: docs/specs/demo-thing-spec.md links Kotlin fingerprints'));
+  assert.ok(has(check(noMarkers).errors, 'spec-code-sync: docs/specs/demo-thing.md links Kotlin fingerprints'));
 });
 
 test('fact-freshness warns when @v tags or Verified headers lag behind Compatibility pins', (t) => {
   const root = fixture(t, {
-    'docs/apps/README.md': INDEX,
-    'docs/apps/demo/README.md':
-      '# Demo\n\n- **App:** `com.demo`\n- **Updated:** `2026-01-01`\n- **Verified:** `1.0.0`\n- **Summary:** s\n\n## Architecture\n\nUses room DB @v1.1.0 and current @v1.2.3.\n',
+    'docs/apps/demo/README.md': DOSSIER(
+      `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Architecture\n\nUses room DB @v1.1.0 and current @v1.2.3.\n`,
+      '- **Verified:** `1.0.0`\n',
+    ),
   });
   const { errors, warnings } = check(root);
   assert.deepEqual(errors, []);
@@ -363,48 +358,35 @@ test('fact-freshness warns when @v tags or Verified headers lag behind Compatibi
   assert.ok(fresh.some((w) => w.includes('@v1.1.0')));
 });
 
-test('spec coverage: patched apps need a spec, active specs need mapping and real paths', (t) => {
-  const row = (specs) => `| **Demo** (\`com.demo\`) | Hide thing | \`${PATCH_DIR}/**/*.kt\` | — | ${specs} | x |\n`;
-  const noSpec = fixture(t, { 'docs/FEATURE-MAP.md': row('—') });
-  assert.ok(has(check(noSpec).errors, 'spec-coverage: **Demo**'));
+test('spec coverage: patched apps need a spec, active specs need dossier links and real paths', (t) => {
+  const noSpec = fixture(t, {
+    'docs/specs/demo-thing.md': null,
+    'docs/apps/demo/README.md': DOSSIER(`| Hide thing | shipped | — | \`${PATCH_DIR}/**/*.kt\` |\n`),
+  });
+  assert.ok(has(check(noSpec).errors, 'spec-coverage: docs/apps/demo/README.md maps patch sources'));
 
   const unmapped = fixture(t, {
-    'docs/FEATURE-MAP.md': row('—').replace('**Demo**', '**Demo (template)**'),
-    'docs/specs/README.md': INDEX,
-    'docs/specs/demo-thing-spec.md': SPEC('in-progress').replace('demo/DemoPatch.kt', 'demo/Gone.kt'),
+    'docs/apps/demo/README.md': DOSSIER(`| Hide thing | template | — | \`${PATCH_DIR}/**/*.kt\` |\n`, '', '# Demo (template)'),
+    'docs/specs/demo-thing.md': SPEC('in-progress').replace('demo/DemoPatch.kt', 'demo/Gone.kt'),
   });
   const { errors } = check(unmapped);
-  assert.ok(has(errors, 'spec-coverage: docs/specs/demo-thing-spec.md is in-progress but not listed'));
-  assert.ok(has(errors, 'spec-coverage: docs/specs/demo-thing-spec.md names'));
+  assert.ok(has(errors, 'spec-coverage: docs/specs/demo-thing.md is in-progress but not linked in an app dossier'));
+  assert.ok(has(errors, 'spec-coverage: docs/specs/demo-thing.md names'));
 
-  const proposed = fixture(t, { 'docs/specs/README.md': INDEX, 'docs/specs/demo-thing-spec.md': SPEC('proposed') });
-  assert.deepEqual(check(proposed).errors, []);
+  const brief = fixture(t, {
+    'docs/apps/demo/README.md': DOSSIER(`| Hide thing | template | — | \`${PATCH_DIR}/**/*.kt\` |\n`, '', '# Demo (template)'),
+    'docs/specs/demo-thing.md': SPEC('brief'),
+  });
+  assert.deepEqual(check(brief).errors, []);
 });
 
 test('spec targets: shipped specs must name every pinned version', (t) => {
   const files = (status, body = '') => ({
-    'docs/FEATURE-MAP.md': `| **Demo** | x | \`${PATCH_DIR}/**/*.kt\` | — | \`docs/specs/demo-thing-spec.md\` | x |\n`,
-    'docs/specs/README.md': INDEX,
-    'docs/specs/demo-thing-spec.md': SPEC(status, '', body),
+    'docs/specs/demo-thing.md': SPEC(status, '', body),
   });
-  assert.ok(has(check(fixture(t, files('shipped'))).errors, 'spec-targets: docs/specs/demo-thing-spec.md does not mention 1.2.3'));
+  assert.ok(has(check(fixture(t, files('shipped'))).errors, 'spec-targets: docs/specs/demo-thing.md does not mention 1.2.3'));
   const inProgress = check(fixture(t, files('in-progress')));
   assert.deepEqual(inProgress.errors, []);
   assert.ok(has(inProgress.warnings, 'spec-targets:'));
   assert.deepEqual(check(fixture(t, files('shipped', '\nValidated on 1.2.3.\n'))).errors, []);
-});
-
-test('plan tiers: master items follow child plans; parents must exist', (t) => {
-  const master = (lines) => PLAN(`0 / ${lines.length}`, lines.join('\n')).replace('`feature`', '`master`');
-  const root = fixture(t, {
-    'docs/plans/master/m.md': master(['- [ ] **W01** [done](../archive/old.md)', '- [x] **W02** [running](../active/p.md)']).replace('`0 / 2`', '`1 / 2`'),
-    'docs/plans/archive/old.md': 'done\n',
-    'docs/plans/active/p.md': PLAN('1 / 2', '- [x] **A01** a\n- [ ] **A02** b\n', '- **Parent:** [m](../master/nope.md)\n'),
-    'docs/plans/active/q.md': PLAN('0 / 0', '', '').replace('`feature`', '`master`'),
-  });
-  const errors = check(root).errors.filter((e) => e.startsWith('plan-tiers:'));
-  assert.ok(errors.some((e) => e.includes('links archived')));
-  assert.ok(errors.some((e) => e.includes('checks off')));
-  assert.ok(errors.some((e) => e.includes('Parent')));
-  assert.ok(errors.some((e) => e.includes('q.md has Tier master')));
 });

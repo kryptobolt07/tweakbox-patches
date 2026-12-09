@@ -4,10 +4,10 @@
 - **Scope:** `<app>` | `<app>/<feature>` | `repo`
 - **Summary:** One sentence (at most 220 characters) on the main outcome. It is copied into `docs/journal/README.md`.
 - **App version:** `<version>` (`<version code>`) | n/a
-- **Related:** [spec](../specs/<app>-<feature>-spec.md), [plan](../plans/active/<slug>.md), [ADR](../decisions/NNNN-slug.md), `T-NNN`, branch `<name>`
+- **Related:** [spec](../specs/<app>-<feature>.md), [ADR](../decisions/NNNN-slug.md), `T-NNN`, branch `<name>`
 - **Corrects:** [older entry](YYYY-MM-DD-older-slug.md) *(optional; also add `- **Corrected by:**` to that older entry's header)*
 
-Append-only. Write it at the end of a work session. Record only session deltas, evidence methods and dead ends—move durable app truth into the app dossier (or a dossier child part) and link to its `#section` instead of repeating whole paragraphs here. Never include decompiled code, smali or obfuscated names (keep those in `analysis/<pkg>/<ver>/notes/<topic>.md` and point to `[note:<topic>]`). Stay under the 8 KB hard budget.
+Optional, append-only scratchpad for messy multi-session RE. Once a finding is understood, distil it into the spec or app dossier and link via `#heading` instead of duplicating it here. Never include decompiled code, smali, or obfuscated names (keep those in `analysis/<pkg>/<ver>/notes/<topic>.md` and point to `[note:<topic>]`). Stay under the 8 KB hard budget.
 
 ## Goal
 

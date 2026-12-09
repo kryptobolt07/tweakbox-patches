@@ -14,7 +14,7 @@ extensions/<app>/src/main/java/app/tweakbox/extension/<app>/...   Java that runs
 ```
 
 - One extension module per app (`extensions/<app>/`), registered with `extendWith("extensions/<app>.mpe")`. Shared helpers go in a shared module only once two apps need them.
-- Add every new patch, extension and spec to `docs/FEATURE-MAP.md` in the same commit **(checked)**.
+- Add every new patch, extension and spec to the app's dossier (`docs/apps/<app>/README.md`) in the same commit **(checked)**. Quick summaries of these rules also live in `patches/AGENTS.md` and `extensions/AGENTS.md`.
 
 ## Naming & metadata
 

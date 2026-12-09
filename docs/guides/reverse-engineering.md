@@ -12,15 +12,16 @@ How to find stable code to patch in a target app, keep local notes structured, a
 | Sanitized session deltas, dead ends, evidence | `docs/journal/YYYY-MM-DD-<slug>.md` | Yes |
 | Current app truth (hub + optional `<topic>.md` child parts) | `docs/apps/<app>/README.md` | Yes |
 | Patched APKs, `--validate` results, logcat captures | `artifacts/` (written by `scripts/patch-apk.sh`) | Never |
-| Feature spec (with Kotlin-synced `code-ref` block) | `docs/specs/<app>-<feature>-spec.md` (or `<app>-<feature>/README.md`) | Yes |
+| Feature spec (with Kotlin-synced `code-ref` block) | `docs/specs/<app>-<feature>.md` (or `<app>-<feature>/README.md`) | Yes |
 
-Decompiled code is the app vendor's copyright. Keep it local and commit only your own sanitized conclusions ([ADR 0002](../decisions/0002-sanitized-research-in-git.md)): method roles, anchor strings and literals, resource names, kept class names, protocol facts, `@v<version>` freshness markers, and `[note:<topic>]` pointers. Never commit code, smali, smali member refs or obfuscated names (`npm run check` → `vendor-code`). Check `npm run docs:find` and the dossier first so you do not repeat research.
+Decompiled code is the app vendor's copyright. Keep it local and commit only your own sanitized conclusions ([ADR 0002](../decisions/0002-sanitized-research-in-git.md)): method roles, anchor strings and literals, resource names, kept class names, protocol facts, `@v<version>` freshness markers, and `[note:<topic>]` pointers. Never commit code, smali, smali member refs or obfuscated names (`npm run check` → `vendor-code`). Run `npm run brief` or `npm run docs:find` first so you do not repeat research.
 
 ## Tools
 
 `scripts/decompile.sh <apk|apkm|xapk>` reads the package and version with `aapt2`, creates `analysis/<package>/<version>/notes/`, and runs jadx and apktool into `analysis/<package>/<version>/`. With `TWEAKBOX_ANALYSIS` set, the data is stored on that disk and `analysis/<package>` is a symlink.
 
-- **Scaffold a local topic note:** `npm run analysis:note -- <package> <version> <topic>` creates `analysis/<package>/<version>/notes/<topic>.md` with a standard header and an `## Anchors` table (`Role | Anchor | Kind | Count | Notes`).
+- **Surgical method slice:** `npm run apk:slice -- <package> <version> <Class#method> [--smali]` extracts a single method plus its callers and callees from `jadx/` (or `apktool/`), prepending matching `anchors.mjs` entries and `local-note.mjs` findings (including `DEAD_END:` warnings) inline.
+- **Scaffold a local topic note:** `npm run analysis:note -- <package> <version> <topic>` creates `analysis/<package>/<version>/notes/<topic>.md` with an `## Anchors` table (`Role | Anchor | Kind | Count | Notes`) and a `## Dead ends` section (`- DEAD_END: <class/method> — <reason>`).
 - **Search committed docs + local notes:** `npm run docs:find -- <query> --local` (or `--notes` to resolve `[note:<topic>]` pointers to files on this machine).
 - **Verify & diff anchors across versions:** `npm run anchors:check -- <package> <version> [--compare <old-version>]` scans `apktool/smali*` and `public.xml` (falling back to `jadx`) for every Kotlin fingerprint anchor and local note anchor, reporting hit counts (`0` broken, `1` unique candidate, `>1` ambiguous).
 - [jadx](https://github.com/skylot/jadx) (`jadx-gui` or `jadx -d`) for Java-like reading and string search.

@@ -2,7 +2,7 @@
 // @ts-check
 /**
  * Regenerate:
- *  1. Top-level index tables in docs/{decisions,journal,specs,plans,apps}/README.md
+ *  1. Top-level index tables in docs/{decisions,journal,specs,apps}/README.md
  *  2. Hub child-parts tables (`<!-- parts:start -->`) in split dossiers and specs
  *  3. Kotlin-derived Fingerprints & Hooks blocks (`<!-- code-ref:start -->`) in specs
  *
