@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tweakbox_reddit_chat_search_title">Search messages</string>
+    <string name="tweakbox_reddit_chat_search_scope">Loaded messages</string>
+    <string name="tweakbox_reddit_chat_search_prompt">Enter a word or phrase.</string>
+    <string name="tweakbox_reddit_chat_search_empty">No matching messages.</string>
+    <string name="tweakbox_reddit_chat_search_failed">Could not search this conversation.</string>
+    <string name="tweakbox_reddit_chat_search_metadata">%1$s · %2$s</string>
+</resources>

@@ -1,13 +1,174 @@
 package app.tweakbox.patches.reddit.chat
 
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.patch.readXml
+import app.morphe.patcher.patch.resourceXml
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.patcher.util.registersUsed
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
+import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
+
+private const val SEARCH = "Lapp/tweakbox/extension/reddit/ChatSearch;"
+private const val SNAPSHOT = "Lapp/tweakbox/extension/reddit/ChatSearch\$Snapshot;"
+private const val SEARCH_INDEX = "Lapp/tweakbox/extension/reddit/ChatSearchIndex;"
+private const val MESSAGE = "Lapp/tweakbox/extension/reddit/ChatSearchIndex\$Message;"
+
+private object SearchResources
 
 @Suppress("unused")
 val chatSearchPatch = patch(
     name = "Search chat messages",
-    description = "Prepares experimental support for searching messages in a Reddit conversation.",
+    description = "Searches loaded text messages in the open Reddit conversation.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
+    extendWith("extensions/reddit.mpe")
+
+    execute {
+        checkNotNull(SearchResources::class.java.getResourceAsStream("/reddit/chat/values/strings.xml")).use { source ->
+            readXml(source).use { strings ->
+                resourceXml("res/values/strings.xml").use { destination ->
+                    strings.elements("string").forEach { destination.root.appendCopy(it) }
+                }
+            }
+        }
+
+        val header = ChatHeaderActionsFingerprint.match()
+        val composer = header.instructionMatches[1].instruction.registersUsed.first()
+        val firstStateRead = header.instructionMatches[2]
+        val state = (firstStateRead.instruction as TwoRegisterInstruction).registerB
+
+        val androidView = ComposeAndroidViewFingerprint.originalMethod
+        val composerType = androidView.parameterTypes[3]
+        replaceBridge(SEARCH, "renderAndroidView", locals = 6) {
+            """
+                move-object v0, p0
+                const/4 v1, 0x0
+                move-object v2, p1
+                move-object v3, p2
+                check-cast v3, $composerType
+                const/4 v4, 0x0
+                const/4 v5, 0x2
+                invoke-static/range {v0 .. v5}, $androidView
+                return-void
+            """
+        }
+
+        val chat = ChatViewStateFingerprint.match().instructionMatches
+        val room = RoomStateFingerprint.match().instructionMatches
+        val messages = ContentStateFingerprint.match().instructionMatches[1].fieldReference
+        val session = chat[1].fieldReference
+        val roomState = chat[3].fieldReference
+        val content = chat[5].fieldReference
+        val roomId = room[1].fieldReference
+        val membership = room[3].fieldReference
+        val roomType = room[5].fieldReference
+        replaceBridge(SEARCH, "readSnapshot", locals = 4) {
+            """
+                check-cast p0, ${session.definingClass}
+                iget-object v1, p0, $session
+                if-eqz v1, :unsupported
+                iget-object v0, p0, $roomState
+                if-eqz v0, :unsupported
+                iget-object v2, v0, $membership
+                sget-object v3, $MEMBERSHIP->JOIN:$MEMBERSHIP
+                if-ne v2, v3, :unsupported
+                iget-object v2, v0, $roomType
+                sget-object v3, $ROOM_TYPE->DIRECT:$ROOM_TYPE
+                if-eq v2, v3, :supported_room
+                sget-object v3, $ROOM_TYPE->TITLED_DIRECT:$ROOM_TYPE
+                if-eq v2, v3, :supported_room
+                sget-object v3, $ROOM_TYPE->GROUP:$ROOM_TYPE
+                if-ne v2, v3, :unsupported
+                :supported_room
+                iget-object v2, v0, $roomId
+                if-eqz v2, :unsupported
+                iget-object v3, p0, $content
+                if-eqz v3, :unsupported
+                iget-object v3, v3, $messages
+                new-instance v0, $SNAPSHOT
+                invoke-direct {v0, v1, v2, v3}, $SNAPSHOT-><init>(Ljava/lang/Object;Ljava/lang/String;Ljava/util/List;)V
+                return-object v0
+                :unsupported
+                const/4 v0, 0x0
+                return-object v0
+            """
+        }
+
+        val message = VisibleMessageFingerprint.match().instructionMatches
+        val timeline = TimelineEventFingerprint.match().instructionMatches
+        val event = EventMetadataFingerprint.match().instructionMatches
+        val senderName = SenderInfoFingerprint.match().instructionMatches[2].fieldReference
+        val timelineEvent = message[1].fieldReference
+        val redacted = message[3].fieldReference
+        val body = MessageBodyFingerprint.match().instructionMatches[1].fieldReference
+        val kind = MessageTypeFingerprint.originalMethod
+        val rootEvent = timeline[1].fieldReference
+        val eventId = timeline[3].fieldReference
+        val senderInfo = timeline[5].fieldReference
+        val timestamp = event[1].fieldReference
+        val eventRoomId = event[4].fieldReference
+        replaceBridge(SEARCH_INDEX, "readMessage", locals = 7) {
+            """
+                instance-of v0, p0, ${timelineEvent.definingClass}
+                if-eqz v0, :skip
+                check-cast p0, ${timelineEvent.definingClass}
+                iget-boolean v0, p0, $redacted
+                if-nez v0, :skip
+                iget-object v4, p0, $body
+                if-eqz v4, :skip
+                invoke-virtual {p0}, $kind
+                move-result-object v0
+                sget-object v5, $MESSAGE_TYPE->TEXT:$MESSAGE_TYPE
+                if-ne v0, v5, :skip
+                iget-object v0, p0, $timelineEvent
+                iget-object v1, v0, $eventId
+                if-eqz v1, :skip
+                iget-object v5, v0, $rootEvent
+                iget-object v3, v5, $timestamp
+                iget-object v5, v5, $eventRoomId
+                if-eqz v5, :read_sender
+                invoke-virtual {p1, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v5
+                if-eqz v5, :skip
+                :read_sender
+                const/4 v2, 0x0
+                iget-object v6, v0, $senderInfo
+                if-eqz v6, :create
+                iget-object v2, v6, $senderName
+                :create
+                new-instance v0, $MESSAGE
+                invoke-direct {v0, v1, v2, v3, v4}, $MESSAGE-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;)V
+                return-object v0
+                :skip
+                const/4 v0, 0x0
+                return-object v0
+            """
+        }
+
+        header.method.addInstruction(
+            firstStateRead.index,
+            "invoke-static {v$state, v$composer}, $SEARCH->render(Ljava/lang/Object;Ljava/lang/Object;)V",
+        )
+    }
+}
+
+private fun replaceBridge(owner: String, name: String, locals: Int, smali: () -> String) {
+    val match = Fingerprint(definingClass = owner, name = name).match()
+    val original = match.method
+    val replacement = MutableMethod(
+        ImmutableMethod(
+            owner, name, original.parameters, original.returnType, original.accessFlags,
+            original.annotations, original.hiddenApiRestrictions,
+            MutableMethodImplementation(locals + original.parameters.size),
+        ),
+    )
+    replacement.addInstructions(0, smali())
+    match.classDef.methods.remove(original)
+    match.classDef.methods.add(replacement)
 }

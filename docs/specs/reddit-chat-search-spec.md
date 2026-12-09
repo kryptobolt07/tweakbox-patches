@@ -33,7 +33,7 @@ The scaffold has zero fingerprints and injection points. Candidate anchors for t
 | X2 | A direct or group chat opens a Reddit-styled search panel and Back restores the chat and draft. | L3 | Light and dark theme recordings on Android | Pending functional patch |
 | X3 | Mixed-case input finds loaded, visible text from this room. Blank, no-match, edit, redaction, room switch and account switch cases behave as described. | L3 | Controlled chats and account switch on device | Pending functional patch |
 | X4 | The query works offline and adds no network requests or persistent message storage. | L3 | Offline test of a loaded timeline and code review | Pending functional patch |
-| X5 | The disabled patch adds no UI or runtime work. | L2/L3 | Default run skipped the patch. Both outputs match entry for entry and preserve all 11 original DEX hashes. | L2 passed. L3 pending. |
+| X5 | The disabled patch adds no UI or runtime work. | L2/L3 | Default run skipped the patch. Both unsigned outputs preserve all 11 original DEX hashes. Both signed x86_64 outputs have the same SHA-256 hash and launch on the AVD. | Passed for the scaffold. Signed-in verification is pending. |
 
 ## Standing checks
 
@@ -41,7 +41,7 @@ The scaffold has zero fingerprints and injection points. Candidate anchors for t
 |---|---|---|
 | S1 | Pinned or experimental targets pass `--validate` with unique fingerprints. | Universal APKM passed `--validate` with the scaffold enabled. Fingerprint validation begins with the functional patch. |
 | S2 | Patch code uses no obfuscated names. | Scaffold has no app member references. |
-| S3 | Disabled patch adds no UI, workers, storage or network work. | Scaffold has no injection points. Device check pending. |
+| S3 | Disabled patch adds no UI, workers, storage or network work. | Scaffold has no injection points. Default and enabled builds passed the signed-out launch check. |
 | S4 | Matching fails explicitly when anchors are absent. | No fingerprints in the scaffold. |
 | S5 | Java extension code supports API 26 and later. | `buildAndroid` and `checkAndroidApi` passed. The extension module has no Java source yet. |
 | S6 | Injection points catch and log failures without including chat text or queries. | No injection points in the scaffold. |
@@ -51,7 +51,7 @@ The scaffold has zero fingerprints and injection points. Candidate anchors for t
 ## Verification record
 
 - **Latest run (`2026-12-09`):** L0 `npm run check` and L1 `./gradlew buildAndroid` passed. At L2, Morphe Desktop 2.6.3 applied the scaffold when explicitly enabled and skipped it under default selection. Both unsigned universal outputs preserved all 11 original DEX hashes. The local reports are under `artifacts/reddit-chat-scaffold-universal.xEdxJp/`.
-- **Device evidence:** L3 and the arm64-v8a release test are pending. ADB reported no connected device.
+- **Device evidence (`2026-12-09`):** L3 smoke passed on `tweakbox-api35` (Android 15, x86_64). Morphe Desktop 2.6.3 produced byte-identical signed APKs with the scaffold disabled and explicitly enabled. Both installed as Reddit `2026.49.0` (version code `2649050`) and reached Reddit's signed-out flow without a Reddit fatal exception in logcat. See `artifacts/reddit-chat-avd.lKRyrz/` for the local reports. The signed-in chat checks and arm64-v8a release test are pending.
 
 ## Known limits
 
