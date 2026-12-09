@@ -19,7 +19,7 @@ Stage A of ADR 0005 (W04); stages B and C (W05, W06) extend it.
 
 ## Summary
 
-Reddit's Android app has no way to find an old message in a chat: the only search in chat looks up usernames for a new chat. This feature adds a search screen to every direct and group conversation. The header grows into a search field. Matches appear as rows with the sender's avatar, name, time and a highlighted excerpt, grouped by day. Tapping a row takes the user to the message in the conversation.
+The Android app has no way to find an old message in a chat: its only chat search looks up usernames for a new chat. This feature adds a search screen to every direct and group conversation. The header grows into a search field. Matches appear as rows with the sender's avatar, name, time and a highlighted excerpt, grouped by day. Tapping a row takes the user to the message in the conversation.
 
 ## Philosophy
 
@@ -84,20 +84,14 @@ Morphe has no chat search, so the two do not overlap.
 
 ## Data, protocol & privacy
 
-- **Source:** the conversation's presentation snapshot. It already applies edits, redactions and visibility rules, and it carries the event ID, sender, time and room. Members come from the room's member list (see the dossier's chat section).
+- **Source:** the conversation's presentation snapshot (edits, redactions, visibility; event ID, sender, time, room). Members and power levels come from the room repository state the chat view model already holds; the group-members screen reads the same state, so no extra query is needed. Avatars are `mxc://` URLs resolved through the app's content-URL resolver.
 - **Storage:** memory only. The index goes when search closes, and recents go on a room or account change or at process end.
 - **Work and network:** one background thread, and the index is rebuilt only on a new snapshot. There are no requests; avatars come from the app's image cache.
 - **Accounts:** a session or room change closes search.
 
 ## Adaptation from the reference
 
-| Reference behaviour | Here | Why |
-|---|---|---|
-| In-room results replace the room view; avatar rows, day headings, highlighted excerpts, newest first | Kept, as a screen grown from the header | Core of the feature; the usual Android pattern |
-| Jump with a fading highlight | Kept, with the app's own flash | Native motion |
-| Status and coverage line | Kept ("loaded messages") | Honest about stage A |
-| Global People, Messages and All; filters and operators; backfill | Later (W05, W06) | Need a cross-room source and storage |
-| Members tab | New | The extension's People tab lists chats, which has no meaning inside one room |
+The in-room result list, jump, status line and coverage line are kept, with the app's own flash and a screen grown from the header. Global People, Messages and All tabs, filters, operators and backfill are later (W05, W06). The Members tab is new: the extension's People tab lists chats, meaningless inside one room.
 
 ## Acceptance
 
@@ -123,23 +117,20 @@ The Later items above (W05, W06, `T-006`) and a runtime toggle (W02, `T-009`).
 |---|---|---|---|---|---|
 | Reddit | `com.reddit.frontpage` | APKM | none yet | `2026.49.0` (version code `2649050`, min SDK 32) | `2026.49.0` |
 
-Universal APKM for the x86_64 emulator, arm64-v8a APKM for phones. They have identical DEX.
+Universal APKM for the x86_64 emulator, arm64-v8a for phones; identical DEX.
 
 ## Fingerprints
 
 All matched exactly once on `2026.49.0` under `--validate` (2026-12-09). Anchors only:
 
-- **Header:** `ChatHeaderActionsFingerprint`, with Compose group keys `0x2968529c` and `-0x5cd57260`. These keys are build-specific.
+- **Header:** `ChatHeaderActionsFingerprint`, with Compose group keys `0x2968529c` and `-0x5cd57260` (build-specific).
 - **AndroidView:** `ComposeAndroidViewFingerprint`, with `(Function1, L, Function1, L, I, I)` and literal `-0x6a521d79`.
 - **State:** the `toString` strings `"ChatViewState(session="`, `"RoomSummaryViewState(roomId="` (with Matrix `Membership` and Reddit `RoomType`) and `"ContentViewState(messages="`.
 - **Message:** `"Message(moderationStatus="` (timeline event, redaction flag), the `getBody()` write, and the `MessageType.TEXT` getter.
 - **Matrix:** `"TimelineEvent(root="`, `", originServerTs="` and `"SenderInfo(userId="`.
-- **Jump:**
-  - `"ScrollToMessage(eventId="` for the app's own event.
-  - The `ChatViewModel` method that constructs the chat state and returns it.
-- **Planned:**
-  - The message text accessor, Compose key `0x77d9905f` then the last `return-object`, for the in-bubble highlight.
-  - `com.reddit.ui.AvatarView` for avatars.
+- **Jump:** `"ScrollToMessage(eventId="`, and the `ChatViewModel` method that constructs and returns the chat state.
+- **Members, avatars and profile** (static read, 2026-12-09): the chat view model's room repository state (joined-member flow and power levels, read by runtime shape); the power-levels helper for Host (level 100); the `mxc://` content-URL resolver; `AvatarView`'s constructor and loader; the chat navigator's `(roomId, userId)` profile push.
+- **Planned:** the in-bubble text accessor, Compose key `0x77d9905f` then the last `return-object`.
 
 ## Hooks
 
@@ -147,7 +138,7 @@ All matched exactly once on `2026.49.0` under `--validate` (2026-12-09). Anchors
 |---|---|---|
 | Header actions composable, before the first state read | Renders the search icon | `ChatSearch.render(Object, Object)` |
 | View state builder, before its return | Records which view model owns the session and room | `ChatSearch.bindViewModel(Object, Object)` |
-| Extension bridges, bodies replaced at patch time | Read the snapshot, host `AndroidView`, build the scroll event and send it with `CompositionViewModel.onEvent` | `readSnapshot`, `renderAndroidView`, `readMessage`, `newScrollToMessage`, `dispatch` |
+| Extension bridges, bodies replaced at patch time | Read the snapshot, host `AndroidView`, build the scroll event and send it with `CompositionViewModel.onEvent`; resolve `mxc://` avatars and open the app's profile screen | `readSnapshot`, `renderAndroidView`, `readMessage`, `newScrollToMessage`, `dispatch`, `mediaUrl`, `openProfile`, `newAvatar`, `loadAvatar` |
 
 ## Expectations
 
@@ -176,15 +167,10 @@ All matched exactly once on `2026.49.0` under `--validate` (2026-12-09). Anchors
 
 ## Verification record
 
-- **Latest run (`2026-12-09`):**
-  - The header-morph prototype passed L0, L1 and L2 (universal APKM, `--validate`).
-  - On `tweakbox-api35` (Android 15, x86_64), signed in, it opened search mode in a DM and dispatched a jump with no warnings in logcat. See the [journal](../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
-  - Experimental `2026.49.0` only.
-- **Not verified:**
-  - The search screen design above, because it is not built.
-  - The arm64-v8a phone.
+- **2026-12-09:** the header-morph prototype passed L0–L2 (universal APKM, `--validate`) and ran signed in on `tweakbox-api35` (Android 15, x86_64); the jump dispatched with no logcat warnings. Experimental `2026.49.0` only. See the [journal](../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
+- **Not verified:** the screen above (not built) and the arm64-v8a phone.
 
 ## Known limits
 
-- Searches only loaded messages, which can be fewer than the app's cache.
-- Compose group keys need a re-check on every app update.
+- Searches only loaded messages, sometimes fewer than the app's cache.
+- Group keys need a re-check each update.

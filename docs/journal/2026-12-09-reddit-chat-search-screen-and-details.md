@@ -54,3 +54,13 @@ Turn the proof of concept into a native-feeling chat search. The work had three 
 - Plan A04–A09 in [reddit-chat-search](../plans/active/reddit-chat-search.md): build the search screen on the user's go-ahead.
 - Accept or replace ADR 0006 before the details screen. Master plan W18 holds the chat details work.
 - Confirm on device: in-place mute, opening a user's profile, and the in-bubble highlight's state read.
+
+## Members, avatars and profile open (same session)
+
+Static read on `2026.49.0` closed the three open questions for the Members tab. The durable facts are in the [dossier](../apps/reddit/README.md#chat).
+
+- **Member list:** the chat view model already holds the room repository state for the open room. Its joined-members state is a flow of `RoomMemberSummary` (membership, user ID, presence, display name and avatar URL). The app's group-members screen observes the same flow, so the Members tab can read the current list from the chat view model without opening that screen or issuing a new SDK query.
+- **Host badge:** the same room state holds the power-levels content. The power-levels helper's `(userId) -> int` returns the user's level (the users map, else `users_default`, else 0). Level 100 is admin, and that is what the members screen labels "Host" (`matrix_admin`). No separate role call is needed.
+- **Avatars:** member and sender avatar fields are Matrix `mxc://` URLs. The app converts them to an HTTP URL with its content-URL resolver (the helper that checks the `mxc://` prefix and appends `&method=` and `&height=`). `com.reddit.ui.AvatarView` then loads that URL through the app's Glide. The Reddit user repository's local cache can also map a user ID to profile and snoovatar URLs; the mxc route is preferred because messages and members both already carry it.
+- **Profile open:** the chat navigator, a field on the chat view model, has a `(roomId, userId)` method that builds `UserActionsScreen` and pushes it. Calling that method opens the app's profile sheet exactly as the members screen does, without constructing the screen or its bundle.
+- **Approach:** the extension cannot name obfuscated members. Read both flows by their runtime shape (a value flow whose elements carry a `Membership`, and a flow whose value carries `PowerLevelsContent`), and identify member fields by type and order. Fingerprints anchor on the full SDK types and on the `mxc://` resolver strings, so the patch stays free of obfuscated names.

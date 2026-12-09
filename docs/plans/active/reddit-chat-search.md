@@ -44,5 +44,6 @@ Ship stage A of [ADR 0005](../../decisions/0005-reddit-chat-search-history-sourc
 ## Open decisions
 
 - [ADR 0006](../../decisions/0006-reddit-screens-as-themed-views.md): build the screens as themed Views (proposed).
-- How the Members tab reaches the room's member list outside the app's members screen (research for A07).
 - Where message text can be highlighted without breaking links or recomposition (research for A08; leads in the journal).
+
+Resolved for A07 in the [journal](../../journal/2026-12-09-reddit-chat-search-screen-and-details.md) and the [app dossier](../../apps/reddit/README.md#chat): the Members tab reads the joined-member and power-level flows already held by the chat view model, and profile taps use the chat navigator's `(roomId, userId)` method.
