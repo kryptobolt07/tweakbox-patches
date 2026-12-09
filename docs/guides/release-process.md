@@ -12,6 +12,7 @@ Releases are produced only by `.github/workflows/release.yml` with semantic-rele
 This is a solo repository, so changes do not go through pull requests:
 
 - **Patch work** goes to `dev` first, so it ships as a pre-release you can test from Morphe Manager.
+- **Exploratory work** (proofs of concept, spikes) goes on a local `poc/<slug>` branch, never `dev`, because every `feat:`/`fix:` on `dev` ships a pre-release. Merge `main` into it to stay current. When its spec and plan are agreed, merge it into `dev` (`git switch dev && git merge --no-ff poc/<slug>`). Push a `poc/` branch only when you want a remote backup; it never triggers a release.
 - **Small, safe changes** (docs, tooling, `chore:` fixes, or a fix already verified on `dev`) may be committed straight to `main`. A `feat:` or `fix:` commit on `main` publishes a stable release immediately, so only do that when it is ready for every user.
 - **Promote `dev` to stable** by merging locally with a plain merge commit (never squash or rebase, which would break semantic-release's history):
 

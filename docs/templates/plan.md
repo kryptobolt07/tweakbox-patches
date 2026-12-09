@@ -1,9 +1,12 @@
 # <Plan Title>
 
 - **Status:** `draft` | `in-progress` | `blocked` | `completed`
+- **Tier:** `feature`
 - **Progress:** `0 / 3` items complete
-- **Last Updated:** `YYYY-MM-DD`
-- **Related Specs:** `docs/specs/<app>-<feature>-spec.md`
+- **Updated:** `YYYY-MM-DD`
+- **Summary:** One sentence (at most 220 characters) on what this plan delivers. It is copied into `docs/plans/README.md`.
+- **Parent:** [master plan](../master/<slug>.md) | none
+- **Related specs:** [spec](../../specs/<app>-<feature>-spec.md)
 
 ---
 
@@ -20,8 +23,8 @@ Two to four lines: what this plan delivers and why.
 ## Progress Sync Rule
 
 - Every commit that finishes an item flips `- [ ]` → `- [x]` and updates `Progress: X / Y` in the same commit (`npm run check` enforces exact parity).
-- Keep stable IDs (`A01`, `A02`, …) so commits and specs can cite them.
-- When `X == Y`: set `Status` to `completed`, move this file to `docs/plans/archive/`, and remove its row from `docs/plans/README.md`.
+- Keep stable IDs (`A01`, `A02`, …) so commits, specs and journal entries can cite them.
+- When `X == Y`: set `Status` to `completed`, move this file to `docs/plans/archive/`, run `npm run docs:index`, and check off and relink its item in the parent master plan.
 
 ---
 
@@ -43,4 +46,4 @@ Two to four lines: what this plan delivers and why.
 
 ## Open Decisions / Risks
 
-- Unresolved questions or known constraints.
+- Unresolved questions. When one is settled, record it as an ADR in `docs/decisions/` and link it here.

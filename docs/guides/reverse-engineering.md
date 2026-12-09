@@ -8,11 +8,13 @@ How to find stable code to patch in a target app, and where the material goes.
 |---|---|---|
 | Original APKs / APKM bundles | `analysis/<app>/<version>/original.apk` | Never |
 | jadx / apktool output | `analysis/<app>/<version>/jadx/`, `.../apktool/` | Never |
-| Notes, smali excerpts, anchor lists | `analysis/<app>/NOTES.md` | Never (copied conclusions go in the spec) |
+| Notes, smali excerpts, anchor lists, obfuscated names | `analysis/<app>/NOTES.md` | Never |
+| Sanitized session findings, dead ends, evidence | `docs/journal/YYYY-MM-DD-<slug>.md` | Yes |
+| Current app truth: architecture, protocol, UI conventions, pitfalls | `docs/apps/<app>/README.md` (dossier) | Yes |
 | Patched APKs, `--validate` results, logcat captures | `artifacts/` (written by `scripts/patch-apk.sh`) | Never |
 | Conclusions: anchors, versions tested, behaviour | `docs/specs/<app>-<feature>-spec.md` | Yes |
 
-Decompiled code is the app vendor's copyright. Keep it local and record only your own conclusions in specs: method roles, anchor strings and literals, version notes.
+Decompiled code is the app vendor's copyright. Keep it local and commit only your own sanitized conclusions ([ADR 0002](../decisions/0002-sanitized-research-in-git.md)): method roles, anchor strings and literals, resource names, kept class names, protocol facts and version notes. Never commit code, smali or obfuscated names (`npm run check` → `vendor-code`). End every research session with a journal entry and dossier updates, so the findings survive without your machine. Check the dossier and journal first, so you do not repeat research.
 
 ## Tools
 
