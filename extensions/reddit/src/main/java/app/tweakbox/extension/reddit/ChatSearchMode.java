@@ -268,7 +268,6 @@ final class ChatSearchMode implements TextWatcher {
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
-        input.addTextChangedListener(this);
         input.setOnEditorActionListener((view, action, event) -> {
             if (action != EditorInfo.IME_ACTION_SEARCH) return false;
             if (!matches.isEmpty()) jump(0);
@@ -353,7 +352,8 @@ final class ChatSearchMode implements TextWatcher {
             applyBottomInset(obscuredBottom(insets));
             return insets;
         });
-        if (Build.VERSION.SDK_INT >= 30) followKeyboard();
+        input.addTextChangedListener(this);
+        followKeyboard();
         updateCount();
     }
 
@@ -443,7 +443,7 @@ final class ChatSearchMode implements TextWatcher {
     }
 
     private void updateCard() {
-        boolean show = cardWanted && !closing && !input.getText().toString().trim().isEmpty();
+        boolean show = cardWanted && !closing;
         boolean visible = card.getVisibility() == View.VISIBLE;
         if (show == visible) return;
         card.animate().cancel();
@@ -493,6 +493,7 @@ final class ChatSearchMode implements TextWatcher {
     }
 
     private void followKeyboard() {
+        if (Build.VERSION.SDK_INT < 30) return;
         root.setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(
                 WindowInsetsAnimation.Callback.DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
             @Override
@@ -567,6 +568,10 @@ final class ChatSearchMode implements TextWatcher {
         ui.removeCallbacks(runSearch);
         if (pending != null) pending.cancel(true);
         if (input.getText().toString().trim().isEmpty()) {
+            // A new query can finish before the previous card's fade-out ends.
+            cardWanted = false;
+            card.animate().setListener(null).cancel();
+            card.setVisibility(View.GONE);
             showResults(Collections.emptyList(), null);
             return;
         }

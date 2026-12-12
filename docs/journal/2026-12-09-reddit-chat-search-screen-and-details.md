@@ -4,7 +4,7 @@
 - **Scope:** `reddit/chat-search`
 - **Summary:** The header-morph search prototype ran signed in on the emulator, and jumping works through the app's own event. The design moved to a full search screen with avatars, plus a new chat details spec.
 - **App version:** `2026.49.0` (`2649050`)
-- **Related:** [search spec](../specs/reddit-chat-search-spec.md), [details spec](../specs/reddit-chat-details-spec.md), [plan](../plans/active/reddit-chat-search.md), [ADR 0005](../decisions/0005-reddit-chat-search-history-source.md), [ADR 0006](../decisions/0006-reddit-screens-as-themed-views.md), `T-007`, branch `poc/reddit-chat-search`
+- **Related:** [search spec](../specs/reddit-chat-search/README.md), [details spec](../specs/reddit-chat-details.md), [plan](../specs/reddit-chat-search/implementation.md#execution-plan), [ADR 0005](../decisions/0005-reddit-chat-search-history-source.md), [ADR 0009](../decisions/0009-reddit-screens-as-themed-views.md), `T-007`, branch `poc/reddit-chat-search`
 
 ## Goal
 
@@ -45,14 +45,14 @@ Turn the proof of concept into a native-feeling chat search. The work had three 
 
 ## Decisions
 
-- [ADR 0006](../decisions/0006-reddit-screens-as-themed-views.md) (proposed): build new screens as Android Views themed with the app's resources. Calling the obfuscated composables is too fragile, and bundling our own Compose won't link.
+- [ADR 0009](../decisions/0009-reddit-screens-as-themed-views.md) (proposed): build new screens as Android Views themed with the app's resources. Calling the obfuscated composables is too fragile, and bundling our own Compose won't link.
 - **Search design:** a screen grown from the header, with day-grouped avatar rows, a Members tab in groups, and the match bar after a jump.
 - **Chat details:** it sits between the header tap and the app's settings. It keeps the app's settings one tap away rather than reimplementing mute, pin and the other actions.
 
 ## Next
 
-- Plan A04–A09 in [reddit-chat-search](../plans/active/reddit-chat-search.md): build the search screen on the user's go-ahead.
-- Accept or replace ADR 0006 before the details screen. Master plan W18 holds the chat details work.
+- Plan A04–A09 in [reddit-chat-search](../specs/reddit-chat-search/implementation.md#execution-plan): build the search screen on the user's go-ahead.
+- Accept or replace ADR 0009 before the details screen. Master plan W18 holds the chat details work.
 - Confirm on device: in-place mute, opening a user's profile, and the in-bubble highlight's state read.
 
 ## Members, avatars and profile open (same session)

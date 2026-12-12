@@ -4,9 +4,10 @@
 - **Scope:** `<app>` | `<app>/<feature>` | `repo`
 - **Summary:** One sentence (at most 220 characters) on the main outcome. It is copied into `docs/journal/README.md`.
 - **App version:** `<version>` (`<version code>`) | n/a
-- **Related:** [spec](../specs/<app>-<feature>-spec.md), [plan](../plans/active/<slug>.md), [ADR](../decisions/NNNN-slug.md), `T-NNN`, branch `<name>`
+- **Related:** [spec](../specs/<app>-<feature>.md), [ADR](../decisions/NNNN-slug.md), `T-NNN`, branch `<name>`
+- **Corrects:** [older entry](YYYY-MM-DD-older-slug.md) *(optional; also add `- **Corrected by:**` to that older entry's header)*
 
-Append-only. Write it at the end of a work session. Record conclusions and evidence, never decompiled code, smali or obfuscated names (those stay in `analysis/`). Correct mistakes in a later entry that links back here. Keep it under ~8 KB.
+Optional, append-only scratchpad for messy multi-session RE. Once a finding is understood, distil it into the spec or app dossier and link via `#heading` instead of duplicating it here. Never include decompiled code, smali, or obfuscated names (keep those in `analysis/<pkg>/<ver>/notes/<topic>.md` and point to `[note:<topic>]`). Stay under the 8 KB hard budget.
 
 ## Goal
 
@@ -14,7 +15,7 @@ What the session set out to learn or build.
 
 ## Findings
 
-Durable facts, each with how it was established (static read, `--validate`, logcat, device test). Copy facts that outlive this session into the app dossier or the spec, and link back here as evidence.
+Session deltas and evidence (static read, `--validate`, logcat, device test), linking to the dossier or spec sections updated.
 
 ## Dead ends
 

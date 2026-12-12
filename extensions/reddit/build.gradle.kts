@@ -4,4 +4,7 @@ extension {
 
 android {
     namespace = "app.tweakbox.extension.reddit"
+    defaultConfig {
+        minSdk = 26
+    }
 }

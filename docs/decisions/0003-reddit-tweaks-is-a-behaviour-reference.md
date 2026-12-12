@@ -4,7 +4,7 @@
 - **Date:** `2026-12-09`
 - **Scope:** `reddit`
 - **Summary:** Reddit patches take features, philosophy and protocol facts from the Reddit Tweaks extension, but never its code or web UI; every feature is redesigned to look and behave like part of the Android app.
-- **Related:** [Reddit dossier](../apps/reddit/README.md), [feature catalog](../apps/reddit/feature-catalog.md), `.claude/skills/reddit-feature-spec/SKILL.md`
+- **Related:** [Reddit dossier](../apps/reddit/README.md), [Reddit backlog](../apps/reddit/backlog.md), `.claude/skills/reddit-feature-spec/SKILL.md`
 
 ## Context
 

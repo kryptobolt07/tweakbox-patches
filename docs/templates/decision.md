@@ -5,7 +5,7 @@
 - **Scope:** `repo` | `<app>` | `<app>/<feature>`
 - **Summary:** One sentence (at most 220 characters) stating the decision. It is copied into `docs/decisions/README.md`.
 - **Superseded by:** [NNNN](NNNN-slug.md) (only when Status is `superseded`)
-- **Related:** [spec](../specs/<app>-<feature>-spec.md), [journal](../journal/YYYY-MM-DD-slug.md), `T-NNN`
+- **Related:** [spec](../specs/<app>-<feature>.md), [journal](../journal/YYYY-MM-DD-slug.md), `T-NNN`
 
 Write once. If the decision changes, write a new ADR. Then set this one to `superseded`, fill **Superseded by** and change nothing else. Keep it under ~6 KB.
 

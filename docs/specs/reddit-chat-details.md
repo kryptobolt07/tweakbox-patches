@@ -1,17 +1,17 @@
-# Reddit — Chat Details Spec
+# Reddit — Chat Details
 
 - **Status:** `proposed`
-- **Updated:** `2026-12-09`
+- **Updated:** `2026-12-12`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Tapping a chat's name opens a details screen with a large avatar, quick actions (Search, Members, Profile, Settings) and tabs for members, media, links and pinned messages.
 - **Reference:** none. Reddit Tweaks has no conversation info panel; the layout takes cues from Discord's DM and group profile pages
 - **Patch(es):** not started
 - **Extension:** none
 - **Compatibility:** not pinned yet
-- **Decisions:** [ADR 0006](../decisions/0006-reddit-screens-as-themed-views.md) (themed Views)
-- **Plan:** none
+- **Decisions:** [ADR 0009](../decisions/0009-reddit-screens-as-themed-views.md) (themed Views)
+- **Backlog:** `T-015`
 
-Living spec: edit in place, bump `Updated:`, and keep it under ~12 KB. It is the companion of [chat search](reddit-chat-search-spec.md), which supplies its Search action and the jump to a message.
+This proposal depends on stage A of [chat search](reddit-chat-search/README.md), which supplies its Search action and the jump to a message.
 
 ---
 
@@ -70,10 +70,10 @@ In Reddit's app, tapping a conversation's name goes straight to a plain settings
 |---|---|
 | Entry point(s) | The header tap the app already has. Its "open settings" event opens details instead, for the supported room types only |
 | Native components reused | The app's avatar view (`AvatarView`, View-based, loads icons and snoovatars through the app's image loader), icons, theme colours and `RedditBase` text appearances. Its own settings, members and profile screens are opened, never copied |
-| Navigation & state | A full-screen overlay above the conversation, so the conversation keeps its state. Profile, members and settings open through the app's own navigation (**to confirm** for profile), and back from them returns to details |
+| Navigation & state | A full-screen overlay above the conversation, so the conversation keeps its state. Profile, members and settings open through the app's own navigation (profile route identified statically, device check pending), and back from them returns to details |
 | Theming & accessibility | Light, dark and AMOLED themes from theme attributes. Quick actions are 56 dp with labels. The tabs are a real tab row for TalkBack. Thumbnails carry "Image from <sender>, <date>" descriptions. Text follows the font scale |
-| Settings | Patch-time only (`default = false`), as its own patch, "Chat details", which uses the chat search extension. It has no runtime toggle until W02 |
-| Built with | Themed Android Views ([ADR 0006](../decisions/0006-reddit-screens-as-themed-views.md)) |
+| Settings | Patch-time only (`default = false`), as its own patch, "Chat details", which uses the chat search extension. It has no runtime toggle until `T-009` |
+| Built with | Themed Android Views ([ADR 0009](../decisions/0009-reddit-screens-as-themed-views.md)) |
 
 Coexistence: Morphe has no chat patches, so the two do not overlap.
 
@@ -114,4 +114,4 @@ Coexistence: Morphe has no chat patches, so the two do not overlap.
 
 # Part B — Implementation
 
-Not started. Research leads (header tap event, members, pins, avatar view, settings actions) are in the [journal](../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
+Not started. See [chat architecture](../apps/reddit/README.md#chat) and the [journal](../journal/2026-12-09-reddit-chat-search-screen-and-details.md).

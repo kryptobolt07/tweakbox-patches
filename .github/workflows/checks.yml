@@ -24,6 +24,8 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          # Spec freshness compares the last source and documentation commits.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -31,7 +33,7 @@ jobs:
           node-version: 'lts/*'
 
       - name: Repo health checks
-        run: node scripts/check-repo-health.mjs
+        run: npm run check:strict
 
       - name: Tooling tests
-        run: node --test "tests/tooling/**/*.test.mjs"
+        run: npm run test:tooling

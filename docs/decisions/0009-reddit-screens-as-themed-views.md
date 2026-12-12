@@ -1,10 +1,10 @@
-# 0006. Build new Reddit screens as Android Views themed with the app's own resources
+# 0009. Build new Reddit screens as Android Views themed with the app's own resources
 
 - **Status:** `proposed`
 - **Date:** `2026-12-09`
 - **Scope:** `reddit`
 - **Summary:** New Reddit screens (chat search, chat details) are Android Views in the extension, styled with the app's own theme, icons and text, with small Compose hooks only as entry points.
-- **Related:** [chat search spec](../specs/reddit-chat-search-spec.md), [chat details spec](../specs/reddit-chat-details-spec.md), [ADR 0003](0003-reddit-tweaks-is-a-behaviour-reference.md)
+- **Related:** [chat search spec](../specs/reddit-chat-search/README.md), [chat details spec](../specs/reddit-chat-details.md), [ADR 0003](0003-reddit-tweaks-is-a-behaviour-reference.md)
 
 ## Context
 
