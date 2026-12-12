@@ -6,5 +6,5 @@ One dossier per target app, `docs/apps/<app>/README.md` from `docs/templates/app
 | App | Package | Summary |
 |---|---|---|
 | [Example (template)](example/README.md) | com.example.app | Template example patch scaffolding from the Morphe template; remove completely once the first real patch lands (`T-001`). |
-| [Reddit](reddit/README.md) *(1 parts)* | com.reddit.frontpage | Official Reddit Android app. Target 2026.49.0 (APKM). Single source for app RE facts, feature status, and patch mapping; top 7 Reddit Tweaks gaps have starter specs. |
+| [Reddit](reddit/README.md) *(1 part)* | com.reddit.frontpage | Official Reddit Android app. Target 2026.49.0 (APKM). Single source for app RE facts, feature status, and patch mapping; top 7 Reddit Tweaks gaps have starter specs. |
 <!-- index:end -->

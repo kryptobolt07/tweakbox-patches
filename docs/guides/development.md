@@ -32,7 +32,7 @@ Decompiles (1–3 GB per app version), Gradle caches, SDK images and the IDE add
 npm ci                               # release tooling (also needed for local semantic-release dry runs)
 npm run brief -- [feature]           # <30-line startup brief (pins, decompile state, TODO, spec, notes)
 npm run apk:slice -- <pkg> <ver> <target>  # single method + callers/callees + inline anchor/DEAD_END notes
-npm run docs:index && npm run check  # commit/PR gate: sync indexes/code-refs + repo health (<1 s)
+npm run verify                       # sync docs, run strict repo checks and tooling tests
 npm run test:tooling                 # tests for the repo's own scripts
 ./gradlew buildAndroid               # patches/build/libs/patches-<version>.mpp (+ checkAndroidApi)
 ./gradlew check                      # compile, Android API check, extension unit tests

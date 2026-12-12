@@ -2,7 +2,7 @@
 
 Dated, append-only session records, `YYYY-MM-DD-<slug>.md` from `docs/templates/journal.md`. The journal is the committed and sanitized counterpart of the local `analysis/` notes. If a machine dies or someone new joins, the findings, dead ends and evidence survive here.
 
-- **Write one** at the end of any session that produced findings, ruled something out or ran a verification. Keep it short and factual, and link specs, plans and ADRs.
+- **Optional.** Use a journal entry for investigation history that spans sessions or explains a difficult finding. Record current verification results and rejected approaches in the feature spec. Link relevant decisions and keep raw evidence local.
 - **No vendor code:** no decompiled or smali code, obfuscated identifiers or `jadx/` paths (`npm run check` → `vendor-code`). Method roles, anchor strings, resource names and kept class names are fine ([ADR 0002](../decisions/0002-sanitized-research-in-git.md)).
 - **Never rewrite** an entry's body. Correct it in a new entry with `- **Corrects:** [old](...)` and add `- **Corrected by:** [new](...)` to the older entry's header (`npm run check` verifies both links and marks corrected entries below).
 - Durable facts live in the app dossier (`docs/apps/<app>/README.md` or its child parts). The journal records session deltas, evidence methods and dead ends—link to the dossier instead of repeating it.

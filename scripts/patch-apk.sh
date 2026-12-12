@@ -7,10 +7,10 @@
 #   --no-validate       skip --validate (faster; never for final verification)
 #   --install[=SERIAL]  install the patched APK on the adb device
 #   --force             skip the app version check (finding a patch's minimum version)
-#   --quiet             fast inner-loop mode: print only build errors, fingerprint results & crash traces
+#   --quiet             show a short result or failure digest and retain the full logs
 #
 # Morphe Desktop: $MORPHE_DESKTOP_JAR, else the newest tools/morphe-desktop-*-all.jar.
-# Output: artifacts/patched/<apk name>/<timestamp>/{<name>-patched.apk,result.json,patch.log}
+# Output: artifacts/patched/<apk name>/<timestamp>-<id>/{<name>-patched.apk,result.json,build.log,patch.log}
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -43,48 +43,95 @@ jar="${MORPHE_DESKTOP_JAR:-$(ls -t "$root"/tools/morphe-desktop-*-all.jar 2>/dev
   exit 2
 }
 
-if ((build)); then
+name="$(basename "${apk%.*}")"
+parent="$root/artifacts/patched/$name"
+mkdir -p "$parent"
+out="$(mktemp -d "$parent/$(date +%Y%m%d-%H%M%S)-XXXXXX")"
+echo "output:  ${out#"$root"/}"
+
+run_logged() {
+  local log="$1"
+  shift
   if ((quiet)); then
-    build_log="$(mktemp)"
-    if ! (cd "$root" && ./gradlew buildAndroid --console=plain -q >"$build_log" 2>&1); then
-      echo "build failed:" >&2
-      grep -E '(^e: |error:|FAILURE:|What went wrong:|^\* |Exception|checkAndroidApi)' "$build_log" >&2 || tail -n 40 "$build_log" >&2
-      rm -f "$build_log"
-      exit 1
-    fi
-    rm -f "$build_log"
+    "$@" >"$log" 2>&1
   else
-    (cd "$root" && ./gradlew buildAndroid --console=plain -q)
+    "$@" 2>&1 | tee "$log"
   fi
+}
+
+report_failure() {
+  local status="$1" phase="$2" log="$out/$2.log"
+  echo "$phase failed (exit $status). Full log: ${log#"$root"/}" >&2
+  if ((quiet)); then
+    grep -iE '(^e: |error:|FAILURE:|What went wrong:|^\* |Exception|checkAndroidApi|failed|caused by:|at app\.tweakbox\.)' "$log" | tail -n 40 >&2 || tail -n 20 "$log" >&2
+  fi
+  exit "$status"
+}
+
+if ((build)); then
+  (cd "$root" && run_logged "$out/build.log" ./gradlew buildAndroid --console=plain -q) || report_failure "$?" build
 fi
 mpp="$(ls -t "$root"/patches/build/libs/patches-*.mpp 2>/dev/null | head -n1 || true)"
 [[ -n "$mpp" ]] || { echo "no patches/build/libs/patches-*.mpp; run without --no-build" >&2; exit 1; }
 
-name="$(basename "${apk%.*}")"
-out="$root/artifacts/patched/$name/$(date +%Y%m%d-%H%M%S)"
-mkdir -p "$out"
-
 args=(patch --patches "$mpp" --result-file "$out/result.json" --out "$out/$name-patched.apk")
-((validate)) && args+=(--validate)
+validation="skipped"
+if ((validate)); then
+  args+=(--validate)
+  validation="requested"
+fi
 ((force)) && args+=(--force)
 [[ -n "$install" ]] && args+=("$install")
 args+=("${extra[@]}" "$apk")
 
-echo "patches: $(basename "$mpp")"
-echo "output:  ${out#"$root"/}"
-set +e
-if ((quiet)); then
-  java -Xms1024m -jar "$jar" "${args[@]}" >"$out/patch.log" 2>&1
-  status=$?
-else
-  java -Xms1024m -jar "$jar" "${args[@]}" 2>&1 | tee "$out/patch.log"
-  status=${PIPESTATUS[0]}
-fi
-set -e
+apply_patches() {
+  echo "Fingerprint validation: $validation"
+  java -Xms1024m -jar "$jar" "${args[@]}"
+}
 
-if ((quiet)) || ((status != 0)); then
-  # Concise inner-loop digest: matched/missed fingerprints, patch errors, and crash traces.
-  grep -iE '(succeeded|failed|fingerprint|exception|error:|caused by:|at app\.tweakbox\.|matched|multiple matches)' "$out/patch.log" | head -n 40 || true
+echo "patches: $(basename "$mpp")"
+run_logged "$out/patch.log" apply_patches || report_failure "$?" patch
+
+# Morphe can continue after a patch fails. Use its specific diagnostics, not
+# incidental warnings such as a timeout while checking for CLI updates.
+if grep -Eq 'Fingerprint validation failed\.|Failed to match the fingerprint:|^ERROR: Patching aborted:' "$out/patch.log"; then
+  report_failure 1 patch
 fi
-echo "exit $status; log and result in ${out#"$root"/}"
-exit "$status"
+
+# A default control can legitimately apply zero patches. An explicitly
+# enabled patch must appear in the result for this run.
+enabled=()
+for ((i = 0; i < ${#extra[@]}; i++)); do
+  case "${extra[i]}" in
+    -e|--enable) enabled+=("${extra[i+1]:-}") ;;
+    -e=*|--enable=*) enabled+=("${extra[i]#*=}") ;;
+  esac
+done
+node - "$out/result.json" "${enabled[@]}" <<'JS' || report_failure "$?" patch
+const fs = require('node:fs');
+const [file, ...enabled] = process.argv.slice(2);
+let result;
+try {
+  result = JSON.parse(fs.readFileSync(file, 'utf8'));
+} catch {
+  console.error('Missing or invalid result.json');
+  process.exit(1);
+}
+if (result?.success !== true || !Array.isArray(result.appliedPatches) ||
+    !Array.isArray(result.failedPatches) || result.failedPatches.length ||
+    !Array.isArray(result.stepResults) || !result.stepResults.length ||
+    result.stepResults.some(step => step?.success !== true)) {
+  console.error('result.json reports a failure or incomplete patch result');
+  process.exit(1);
+}
+if (enabled.some(name => !result.appliedPatches.includes(name))) {
+  console.error('A requested patch is missing from result.json appliedPatches');
+  process.exit(1);
+}
+console.log(result.appliedPatches.length ? 'Applied: ' + result.appliedPatches.join(', ') : 'No patches applied');
+JS
+
+if ((quiet)); then
+  grep -m 20 -E '^Fingerprint validation:|^INFO: (Fingerprint took|Stripping libs)' "$out/patch.log" || true
+fi
+echo "exit 0; result in ${out#"$root"/}/result.json"

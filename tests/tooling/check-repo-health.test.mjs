@@ -222,7 +222,7 @@ test('doc metadata: required bullets, enums (including brief spec), dates and su
 
 test('doc-budget is enforced as a hard error with split guidance', (t) => {
   const bigDossier = DOSSIER(
-    `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Notes\n\n${'a'.repeat(12500)}\n`,
+    `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Notes\n\n${'é'.repeat(6000)}\n`,
   );
   const bigTodo = Array.from({ length: 125 }, (_, i) => `- [ ] **T-${String(i + 1).padStart(3, '0')}** item`).join('\n');
   const root = fixture(t, {
@@ -230,7 +230,7 @@ test('doc-budget is enforced as a hard error with split guidance', (t) => {
     'docs/TODO.md': bigTodo,
   });
   const { errors } = check(root);
-  assert.ok(errors.some((e) => e.startsWith('doc-budget: docs/apps/demo/README.md') && e.includes('Parent:')));
+  assert.ok(errors.some((e) => e.startsWith(`doc-budget: docs/apps/demo/README.md is ${Buffer.byteLength(bigDossier)} bytes`) && e.includes('Parent:')));
   assert.ok(errors.some((e) => e.startsWith('doc-budget: docs/TODO.md is over 120 lines')));
 });
 
@@ -331,7 +331,7 @@ test('parent-child splits work for dossiers and specs, and orphan parts fail', (
       `# Demo — Thing Implementation\n\n- **Parent:** [README](README.md)\n- **Updated:** \`2026-01-01\`\n- **Summary:** Code sync and verification.\n\n## Fingerprints & hooks\n\n${CODE_REF}\nValidated on 1.2.3.\n`,
   });
   assert.deepEqual(check(splitRepo), { errors: [], warnings: [] });
-  assert.match(fs.readFileSync(path.join(splitRepo, 'docs/apps/README.md'), 'utf8'), /\*\(1 parts\)\*/);
+  assert.match(fs.readFileSync(path.join(splitRepo, 'docs/apps/README.md'), 'utf8'), /\*\(1 part\)\*/);
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/specs/demo-thing/implementation.md'), 'utf8'), /ThingFingerprint/);
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/specs/demo-thing/implementation.md'), 'utf8'), /ThingPatch\.shouldHide\(\)Z/);
 
@@ -386,6 +386,13 @@ test('spec coverage: patched apps need a spec, active specs need dossier links a
   const { errors } = check(unmapped);
   assert.ok(has(errors, 'spec-coverage: docs/specs/demo-thing.md is in-progress but not linked in an app dossier'));
   assert.ok(has(errors, 'spec-coverage: docs/specs/demo-thing.md names'));
+
+  const extensionOnly = fixture(t, {
+    'extensions/demo/build.gradle.kts': '',
+    'docs/specs/demo-thing.md': SPEC('in-progress', '- **Extension:** `extensions/demo/`\n')
+      .replace(`${PATCH_DIR}/demo/DemoPatch.kt`, 'none'),
+  });
+  assert.ok(has(check(extensionOnly).errors, 'spec-coverage: docs/specs/demo-thing.md is in-progress but its Patch(es)'));
 
   const brief = fixture(t, {
     'docs/apps/demo/README.md': DOSSIER(`| Hide thing | template | — | \`${PATCH_DIR}/**/*.kt\` |\n`, '', '# Demo (template)'),
@@ -470,6 +477,33 @@ test('M3: ## Dead ends passes when absent or @v-tagged, errors when comment-only
     .replace('[ADR NNNN](../decisions/NNNN-slug.md) | none', 'none');
   const fromTemplate = fixture(t, { 'docs/specs/demo-from-template.md': tpl });
   assert.deepEqual(check(fromTemplate).errors, []);
+});
+
+test('execution plans need a populated step table and the documented columns', (t) => {
+  const plan = (table) => fixture(t, {
+    'docs/specs/demo-thing.md': SPEC('in-progress', '', `\n## Execution plan\n\n${table}\n`),
+  });
+  assert.ok(has(check(plan('<!-- pending -->')).errors, 'exec-plan-empty:'));
+  const incomplete = plan('| ID | Task | Verify | Status |\n|---|---|---|---|\n| A01 | | check | done |');
+  const { errors } = check(incomplete);
+  assert.ok(has(errors, 'exec-plan-columns:'));
+  assert.ok(has(errors, 'exec-plan-task:'));
+});
+
+test('execution plan IDs and dependencies are scoped to a whole split spec', (t) => {
+  const header = '\n## Execution plan\n\n| ID | Task | Files | Depends on | Verify | Status |\n|---|---|---|---|---|---|\n';
+  const split = (stepId, dependsOn) => fixture(t, {
+    'docs/specs/demo-thing.md': null,
+    'docs/apps/demo/README.md': DOSSIER(
+      `| Hide thing | in-progress | [demo-thing](../../specs/demo-thing/README.md) | \`${PATCH_DIR}/**/*.kt\` |\n`,
+    ),
+    'docs/specs/demo-thing/README.md': SPEC('in-progress', '', `\nValidated on 1.2.3.\n\n## Parts\n\n${PARTS}${header}| A01 | Build | Patch.kt | — | build | done |\n`),
+    'docs/specs/demo-thing/impl.md':
+      `# Demo implementation\n\n- **Parent:** [README](README.md)\n- **Updated:** \`2026-01-01\`\n- **Summary:** Implementation.\n${header}| ${stepId} | Test | Test.kt | ${dependsOn} | run tests | todo |\n`,
+  });
+  assert.deepEqual(check(split('A02', 'A01')), { errors: [], warnings: [] });
+  assert.ok(has(check(split('A01', '—')).errors, 'exec-plan-ids: docs/specs/demo-thing/impl.md has duplicate'));
+  assert.ok(has(check(split('A02', 'A02')).errors, 'exec-plan-deps: docs/specs/demo-thing/impl.md row A02 depends on itself'));
 });
 
 test('M4-M5: execution plan validates IDs, deps, verify, status, pipe-in-backticks, split shipped-open, and scope guard', (t) => {

@@ -418,12 +418,13 @@ function checkKnowledgeBase(root, errors, warnings) {
         }
       }
     }
-    if (d.text.length > def.budget) {
+    const bytes = Buffer.byteLength(d.text);
+    if (bytes > def.budget) {
       const advice =
         d.kind === 'dossier' || d.kind === 'dossierPart' || d.kind === 'spec' || d.kind === 'specPart'
           ? 'split a topic into a child doc with "- **Parent:** [README](README.md)" instead of compressing detail'
           : 'split into a follow-up or link instead of repeating';
-      errors.push(`doc-budget: ${d.rel} is ${d.text.length} bytes (budget ${def.budget}); ${advice}`);
+      errors.push(`doc-budget: ${d.rel} is ${bytes} bytes (budget ${def.budget}); ${advice}`);
     }
   }
 
@@ -616,7 +617,9 @@ function checkKnowledgeBase(root, errors, warnings) {
     if (!isMappedInDossier) {
       errors.push(`spec-coverage: ${d.rel} is ${status} but not linked in an app dossier under docs/apps/<app>/`);
     }
-    if (!sourcePaths.length) errors.push(`spec-coverage: ${d.rel} is ${status} but its Patch(es) field names no source path`);
+    if (!ktFiles.some((p) => p.startsWith(`${PATCH_SRC}/`))) {
+      errors.push(`spec-coverage: ${d.rel} is ${status} but its Patch(es) field names no Kotlin patch source path`);
+    }
     for (const p of sourcePaths) if (!exists(root, p)) errors.push(`spec-coverage: ${d.rel} names \`${p}\`, which does not exist`);
 
     if (codeRefData.fingerprints.length > 0 && membersWithCodeRef.length === 0) {
@@ -691,46 +694,58 @@ function checkKnowledgeBase(root, errors, warnings) {
     }
   }
 
-  // M4: Execution plan integrity on spec / specPart
+  // The brief combines the hub and child rows into a single plan with shared step IDs.
   const EXEC_STATUSES = new Set(['todo', 'doing', 'done', 'dropped']);
-  for (const d of docs.filter((x) => x.kind === 'spec' || x.kind === 'specPart')) {
-    const raw = sectionBody(d.text, 'Execution plan');
-    if (raw === null) continue;
-    const rows = parseTable(stripHtmlComments(raw));
-    const parent = d.kind === 'specPart' ? byRel.get(resolveParentPath(d) ?? '') : null;
-    const specStatus = firstWord(d.kind === 'spec' ? d.meta.Status : parent?.meta.Status);
+  const planColumns = ['ID', 'Task', 'Files', 'Depends on', 'Verify', 'Status'];
+  for (const spec of docs.filter((x) => x.kind === 'spec')) {
+    const specStatus = firstWord(spec.meta.Status);
+    const rows = [spec, ...childrenOf(docs, spec.rel)].flatMap(({ rel, text }) => {
+      const raw = sectionBody(text, 'Execution plan');
+      if (raw === null) return [];
+      const steps = parseTable(stripHtmlComments(raw));
+      if (!steps.length) {
+        errors.push(`exec-plan-empty: ${rel} needs a step table or the "## Execution plan" heading removed`);
+        return [];
+      }
+      const missing = planColumns.filter((column) => !Object.hasOwn(steps[0], column));
+      if (missing.length) errors.push(`exec-plan-columns: ${rel} missing columns: ${missing.join(', ')}`);
+      return steps.map((row) => ({ rel, row }));
+    });
 
     /** @type {Set<string>} */
     const seenIds = new Set();
-    for (const row of rows) {
+    for (const { rel, row } of rows) {
       const id = plain(row.ID);
       if (!/^[A-Z]\d{2}$/.test(id)) {
-        errors.push(`exec-plan-ids: ${d.rel} has malformed execution plan ID "${id || '(empty)'}" (expected e.g. A01)`);
+        errors.push(`exec-plan-ids: ${rel} has malformed execution plan ID "${id || '(empty)'}" (expected e.g. A01)`);
       } else if (seenIds.has(id)) {
-        errors.push(`exec-plan-ids: ${d.rel} has duplicate execution plan ID "${id}"`);
+        errors.push(`exec-plan-ids: ${rel} has duplicate execution plan ID "${id}"`);
       } else {
         seenIds.add(id);
       }
     }
-    for (const row of rows) {
+    for (const { rel, row } of rows) {
       const rowId = plain(row.ID) || '(row)';
+      if (!plain(row.Task)) errors.push(`exec-plan-task: ${rel} row ${rowId} has an empty Task cell`);
       const rawDeps = plain(row['Depends on']);
       if (rawDeps && rawDeps !== '—' && rawDeps !== '-') {
         for (const dep of rawDeps.split(',').map((s) => plain(s)).filter(Boolean)) {
           if (!seenIds.has(dep)) {
-            errors.push(`exec-plan-deps: ${d.rel} row ${rowId} depends on unknown ID "${dep}"`);
+            errors.push(`exec-plan-deps: ${rel} row ${rowId} depends on unknown ID "${dep}"`);
+          } else if (dep === rowId) {
+            errors.push(`exec-plan-deps: ${rel} row ${rowId} depends on itself`);
           }
         }
       }
       const verify = plain(row.Verify);
       if (!verify || verify === '—' || verify === '-') {
-        errors.push(`exec-plan-verify: ${d.rel} row ${rowId} has an empty Verify cell`);
+        errors.push(`exec-plan-verify: ${rel} row ${rowId} has an empty Verify cell`);
       }
       const st = firstWord(row.Status).toLowerCase();
       if (!EXEC_STATUSES.has(st)) {
-        errors.push(`exec-plan-status: ${d.rel} row ${rowId} has invalid Status "${st || '(empty)'}" (expected todo, doing, done, or dropped)`);
+        errors.push(`exec-plan-status: ${rel} row ${rowId} has invalid Status "${st || '(empty)'}" (expected todo, doing, done, or dropped)`);
       } else if (specStatus === 'shipped' && st !== 'done' && st !== 'dropped') {
-        errors.push(`exec-plan-shipped-open: ${d.rel} row ${rowId} is "${st}" while spec status is shipped`);
+        errors.push(`exec-plan-shipped-open: ${rel} row ${rowId} is "${st}" while spec status is shipped`);
       }
     }
   }

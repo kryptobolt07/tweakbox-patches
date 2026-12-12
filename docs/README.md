@@ -29,7 +29,7 @@ Minimal, 5-bucket knowledge base built for **progressive disclosure** and **two-
 - **Search / stale / notes:** `npm run docs:find -- <query> [--local|--stale|--notes]`
 - **Surgical APK slice:** `npm run apk:slice -- <pkg> <ver> <Class#method|anchor>` (single method + callers/callees + inline anchor/`DEAD_END` annotations)
 - **Anchor export / verify:** `npm run anchors -- --json` · `npm run anchors:check -- <pkg> <ver> [--compare <old>]`
-- **Commit gate (run before committing, not in the inner loop):** `npm run docs:index && npm run test:tooling && npm run check`
+- **Commit gate:** `npm run verify` runs `docs:index`, `check:strict` and `test:tooling` in order. CI checks the committed files without regenerating them.
 
 ## Templates
 

@@ -1,5 +1,6 @@
 // Tests for Kotlin anchor extraction, decompile anchor checking, docs:find, local notes, brief, and apk:slice.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -54,7 +55,46 @@ val searchPatch = patch(name = "Search chat", description = "Searches chat.") {
   const md = renderCodeRefMarkdown({ fingerprints: fps, hooks });
   assert.match(md, /TimelineListenerFingerprint/);
   assert.match(md, /string\("onTimelineUpdated: size : "\)/);
+  assert.ok(md.includes('call(java.util.List.size)'));
   assert.match(md, /ChatSearchPatch\.onTimeline/);
+});
+
+test('extracts string lists and signed group keys without mixing method filters into the fingerprint signature', () => {
+  const [fp] = extractFingerprintsFromKotlin('Fingerprints.kt', `
+    const val ACTION = "Ldemo/Action;"
+    object ActionFingerprint : Fingerprint(
+      strings = listOf("Action(name=", ", title="),
+      filters = listOf(
+        literal(-0x1234_abcdL),
+        methodCall(definingClass = ACTION, name = "getBody", returnType = "V", parameters = listOf("I")),
+      ),
+    )
+  `);
+  assert.equal(fp.definingClass, null);
+  assert.equal(fp.methodName, null);
+  assert.equal(fp.returnType, null);
+  assert.equal(fp.parameters, null);
+  assert.deepEqual(fp.anchors, [
+    { kind: 'string', value: 'Action(name=' },
+    { kind: 'string', value: ', title=' },
+    { kind: 'literal', value: '-0x1234_abcdL' },
+    { kind: 'methodCall', value: 'Ldemo/Action;->getBody' },
+  ]);
+});
+
+test('resolves instructions injected via local aliases of named and inline matches', () => {
+  const hooks = extractHooksFromKotlin('SearchPatch.kt', `
+    private const val SEARCH = "Lapp/tweakbox/extension/demo/Search;"
+    private const val SEARCH_INDEX = "Lapp/tweakbox/extension/demo/Index;"
+    val header = HeaderFingerprint.match()
+    val builder = Fingerprint(definingClass = "Ldemo/Builder;").match()
+    builder.method.addInstructions(0, "invoke-static {v0}, $SEARCH_INDEX->bind(Ljava/lang/Object;)V")
+    header.method.addInstruction(0, "invoke-static {}, $SEARCH->render()V")
+  `);
+  assert.deepEqual(hooks.map((h) => [h.fingerprint, h.extensionCalls]), [
+    ['builder', ['Index.bind(Ljava/lang/Object;)V']],
+    ['HeaderFingerprint', ['Search.render()V']],
+  ]);
 });
 
 test('extracts real example patch fingerprints and hooks from this repository', () => {
@@ -104,6 +144,24 @@ test('anchors check counts unique, multiple, and missing anchors across apktool 
   assert.equal(byName.get('Gone string')?.status, 'missing');
 });
 
+test('anchors check derives the app from the dossier and distinguishes positive and negative literals', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tweakbox-signed-anchors-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const write = (rel, body) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), body);
+  };
+  write('docs/apps/demo/README.md', '# Demo\n\n- **App:** `com.demo`\n');
+  const src = 'patches/src/main/kotlin/app/demo/patches';
+  write(`${src}/other/Fingerprints.kt`, 'object OtherFingerprint : Fingerprint(strings = listOf("other app"))');
+  write(`${src}/demo/Fingerprints.kt`, 'object DemoFingerprint : Fingerprint(filters = listOf(literal(-0x5_39L), literal(1337)))');
+  write('analysis/com.demo/1.0/apktool/smali/Example.smali', 'const v0, -0x539\nconst v1, -1337\nconst v2, 0x539\n');
+  const output = execFileSync(process.execPath, [
+    path.join(DEFAULT_ROOT, 'scripts/anchors.mjs'), 'check', 'com.demo', '1.0', '--root', root, '--json',
+  ], { encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(output).results.map((r) => [r.value, r.count]), [['-0x5_39L', 2], ['1337', 1]]);
+});
+
 test('local-note scaffolding creates structured notes with Dead ends and refuses accidental overwrite', (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tweakbox-note-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -113,6 +171,7 @@ test('local-note scaffolding creates structured notes with Dead ends and refuses
   const text = fs.readFileSync(path.join(root, rel), 'utf8');
   assert.match(text, /\[note:chat-stack\]/);
   assert.match(text, /## Anchors/);
+  assert.deepEqual(extractLocalNoteAnchors(path.join(root, 'analysis/com.demo/2026.49.0')), []);
   assert.match(text, /DEAD_END:/);
 
   assert.throws(() => createLocalNote(root, 'com.demo', '2026.49.0', 'chat-stack'), /already exists/);

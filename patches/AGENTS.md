@@ -28,4 +28,4 @@ Loaded when editing Kotlin patches, fingerprints, or `Constants.kt`. Full refere
 
 ## Fast Inner Loop
 
-Iterate exclusively with `./gradlew buildAndroid` and `scripts/patch-apk.sh <apk>`. Run `npm run docs:index && npm run check` only before committing.
+Run `scripts/patch-apk.sh --quiet <apk>` to build and validate together. Run `npm run verify` only before committing.
