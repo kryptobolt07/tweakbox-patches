@@ -9,11 +9,14 @@ A collection of patches to customize Android apps, for use with Morphe Manager o
 
 ### How to use these patches
 
-Click the button below, or manually add this repo url to Morphe Manager: https://github.com/kryptobolt07/tweakbox-patches
+Click the button below to add this source in Morphe Manager (supports both `main` stable and `dev` pre-release channels):
 
 <a href="https://morphe.software/add-source?github=kryptobolt07/tweakbox-patches">
   <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
 </a>
+
+- **Stable (`main`):** Default after adding the source, or manually add `https://github.com/kryptobolt07/tweakbox-patches` in Morphe Manager / Morphe Desktop.
+- **Pre-release (`dev`):** Open the **Tweakbox Patches** source card in Morphe Manager and enable **Pre-release patches** (and **Experimental app versions** for experimental targets; opt-in patches require Expert mode), or manually add `https://github.com/kryptobolt07/tweakbox-patches/tree/dev`.
 
 ## 🩹 Patches list
 
