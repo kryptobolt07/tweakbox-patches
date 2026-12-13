@@ -3,7 +3,9 @@ name: verify-loop
 description: Spec-first build and verify loop for Tweakbox Morphe patches. Use when adding, fixing, updating (new app version), testing, verifying, or releasing patches, fingerprints, or extension code.
 ---
 
-# Verify Loop (Shim)
+# Verify Loop
+
+Follow the [repository rules](../../../AGENTS.md) and the [verification guide](../../../docs/guides/verify-loop.md).
 
 1. **Startup:** `npm run brief <feature>` (pins, decompile status, TODO, spec, anchors, notes).
 2. **Domain rules (load only what you touch):** `patches/AGENTS.md` (fingerprints/Smali), `extensions/AGENTS.md` (`.mpe`/ProGuard), `docs/guides/verify-loop.md` (L0–L3).

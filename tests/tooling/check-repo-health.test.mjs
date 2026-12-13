@@ -1,7 +1,7 @@
 // Tests for scripts/check-repo-health.mjs against synthetic fixture repos.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { authoredBytes, reviewJava } from '../../scripts/review-boundaries.mjs';
+import { authoredBytes } from '../../scripts/review-boundaries.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -259,36 +259,46 @@ test('measure authored UTF-8 text only, without hiding stale generated blocks', 
   assert.deepEqual(reviews, []);
 });
 
-test('short production Java can mix responsibilities, and strict checks still flag actual errors', t => {
+test('source review covers production and test code independently of dossier mapping', t => {
   const file = 'extensions/demo/src/main/java/Demo.java';
   const src = 'class Demo extends View {\n  void load() { db.rawQuery("x", null); }\n}';
   const { errors, reviews, warnings } = check(fixture(t, {
     [file]: src,
     'extensions/demo/src/test/java/Fake.java': src,
+    'other/Feature.kt': 'fun work() { db.rawQuery(); api.newCall() }',
+    'scripts/example.mjs': 'fetch(url); fs.writeFileSync(file, body);',
+    'build.gradle.kts': 'tasks.register("a") { client.newCall() }',
+    'scripts/install.sh': 'curl -f "$url"\nadb install app.apk',
+    'analysis/app/Example.java': src,
+    'artifacts/example.java': src,
+    'node_modules/example/index.js': 'fetch(url); fs.writeFileSync(file, body);',
+    'other/build/Example.java': src,
+    'vendor/example.java': src,
+    'other/fixtures/example.java': src,
   }));
   assert.ok(has(errors, 'dossier-map-coverage:'));
   assert.deepEqual(warnings, []);
-  assert.equal(reviews.length, 1);
-  assert.ok(reviews[0].includes(file + ':2 combines UI + storage'));
+  assert.equal(reviews.length, 6);
+  for (const rel of [file, 'src/test/java/Fake.java', 'other/Feature.kt', 'scripts/example.mjs', 'build.gradle.kts', 'scripts/install.sh']) {
+    assert.ok(reviews.some(line => line.startsWith('code-focus: ') && line.includes(rel + ':')), rel);
+  }
 });
 
-test('extension review distinguishes owning work from using helpers', () => {
-  const file = 'Example.java';
-  const focused = [
-    'import android.database.sqlite.SQLiteDatabase;',
-    'class ListView extends FrameLayout {',
-    '  // Executors.newSingleThreadExecutor()',
-    '  /* class Fake extends View {} */',
-    '  String example = "new Thread().start()";',
-    '  String data = """\n client.newCall() \n""";',
-    '  void refresh() { repository.load(); }',
-    '  static class RowData {}',
-    '}',
-  ].join('\n');
-  assert.deepEqual(reviewJava(file, focused + '\n'.repeat(3000)), []);
-  assert.match(reviewJava(file, 'class Panel extends View { Object worker = Executors.newFixedThreadPool(2); }')[0], /UI \+ worker lifecycle/);
-  assert.match(reviewJava(file, 'class Store { void sync() { db.rawQuery(); client.newCall(); } }')[0], /storage \+ network/);
-  assert.match(reviewJava(file, 'class Picker extends FrameLayout {}\nclass Preview extends ImageView {}')[0], /:2 defines Picker, Preview/);
+test('one shared skills directory, validated links and a Claude redirect', t => {
+  const files = {
+    '.agents/skills/sample/SKILL.md': '# Sample\n',
+    'CLAUDE.md': '[Sample](.agents/skills/sample/SKILL.md)',
+  };
+  const root = fixture(t, files);
+  assert.ok(has(check(root).errors, 'skill-source:'));
+  fs.mkdirSync(path.join(root, '.claude'));
+  fs.symlinkSync('../.agents/skills', path.join(root, '.claude/skills'), 'dir');
+  assert.deepEqual(check(root).errors, []);
+  fs.appendFileSync(path.join(root, '.agents/skills/sample/SKILL.md'), '[Guide](missing.md)');
+  assert.ok(has(check(root).errors, 'doc-links: .agents/skills/sample/SKILL.md'));
+  assert.ok(has(check(fixture(t, { ...files, '.claude/skills/sample/SKILL.md': '# Fork' })).errors, 'skill-source:'));
+  assert.deepEqual(check(fixture(t, { ...files, '.claude/skills': '../.agents/skills' })).errors, []);
+  assert.ok(has(check(fixture(t, { ...files, '.claude/skills': '../elsewhere' })).errors, 'skill-source:'));
 });
 
 test('superseded ADRs must pair Supersedes <-> Superseded by bidirectionally', (t) => {

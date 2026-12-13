@@ -10,8 +10,7 @@ Loaded when editing Java/Kotlin extension code or `extensions/proguard-rules.pro
 
 ## Class responsibilities
 
-- Give each class one reason to change. Separate independently testable rules, data access and work scheduling from rendering. Keep tightly coupled private helpers with their owner.
-- Before extending a class, decide which state it owns and what can change independently. Follow [extension review guidance](../docs/guides/patch-conventions.md#extension-responsibilities) for `extension-focus` prompts. No line limit or suppression comment is required.
+Apply the [repository responsibility rule](../AGENTS.md#responsibilities-across-the-repository) to UI, data access, work scheduling and pure logic. See [extension examples](../docs/guides/patch-conventions.md#extension-responsibilities).
 
 ## Runtime Invariants
 

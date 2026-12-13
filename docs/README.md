@@ -28,7 +28,12 @@ Minimal, 5-bucket knowledge base built for **progressive disclosure** and **two-
 
 - `doc-budget` flags authored content above 12 KB for specs, dossiers and their parts, 8 KB for journals and 6 KB for ADRs. Generated parts and Kotlin reference tables do not count. Review the backlog above 120 lines.
 - Split when a topic has its own audience or update cycle. Keep related evidence together, including any detail needed to reproduce a check. Use [a child part](templates/doc-part.md) and run `npm run docs:index` after a split.
-- `extension-focus` points to [Java responsibilities](guides/patch-conventions.md#extension-responsibilities) that may change independently.
+- `code-focus` points to a file and line where responsibilities might change independently. The [repository rule](../AGENTS.md#responsibilities-across-the-repository) applies to all work. Automated hints cover first-party Java, Kotlin, Gradle Kotlin DSL, JavaScript and shell, including tests. See [extension examples](guides/patch-conventions.md#extension-responsibilities) and [tooling examples](../scripts/AGENTS.md#responsibilities).
+- Review what owns the state and what can change independently. The checker recognizes selected operations and UI declarations. It can miss unrelated logic or flag components that belong together.
+
+## Shared agent workflows
+
+Start with [AGENTS.md](../AGENTS.md). Edit [shared skills](../.agents/skills) once. [Claude instructions](../CLAUDE.md) point to the same files. A relative symlink preserves the Claude skills path. On a checkout without working symlinks, follow the direct links in the instructions. See [ADR 0012](decisions/0012-shared-agent-workflows-and-review-scope.md).
 
 ## Commands
 

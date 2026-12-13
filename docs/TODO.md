@@ -26,6 +26,8 @@ The single active backlog and "what's next" list (review at 120 lines). Ids (`T-
 
 ## Repo Hygiene & Release Setup
 
+- [x] **T-016** `[repo]` Share agent skills, route Claude to the common source and extend responsibility review across the repository ([ADR 0012](decisions/0012-shared-agent-workflows-and-review-scope.md)).
+
 - [ ] **T-003** `[release]` Decide on release signing: `./gradlew generateSigningKey`, commit `morphe-signing.pub`, store `MORPHE_SIGNING_KEY` secret (or close as unsigned).
 - [ ] **T-004** `[repo]` Add `patches-bundle.png` icon for Morphe Manager; add `OPENROUTER_API_KEY` secret or disable `.github/workflows/issue_triage.yml`.
 - [x] **T-002** `[repo]` PR workflow permissions — retired `2026-12-09` (solo repo, direct pushes).

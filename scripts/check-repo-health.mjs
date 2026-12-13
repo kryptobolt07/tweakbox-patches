@@ -13,7 +13,7 @@
  *  7. fail-silent          no matchOrNull()/methodOrNull-style lookups in patches (opt out: `// fail-silent: <reason>`)
  *  8. patch-description    patch descriptions end with a period
  *  9. doc-meta             ADRs, journal entries, specs, dossiers and child parts carry valid header bullets
- * 10. doc-meta             child documents have a valid Parent field
+ * 10. skill-source         Claude points to the canonical skills directory
  * 11. doc-index            generated README index tables and hub `parts` tables are current (`npm run docs:index`)
  * 12. doc-hierarchy        child parts point to valid hubs, hubs list their children, no orphan split folders
  * 13. doc-links            relative markdown links AND `#heading-slug` anchors in docs/ and AGENTS.md files resolve
@@ -26,7 +26,7 @@
  * 20. dead-ends-empty      `## Dead ends` in specs/specParts must be non-empty when present
  * 21. exec-plan-*          `## Execution plan` integrity (IDs, deps, verify, status, shipped-open, spec-only scope)
  *
- * Review prompts (always non-blocking): doc-budget, extension-focus.
+ * Review prompts (always non-blocking): doc-budget, code-focus.
  *
  * Warnings (exit 0 unless --strict):
  *  - custom-block          `custom = {` fingerprint blocks (allowed only when unavoidable)
@@ -42,7 +42,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { authoredBytes, reviewJava } from './review-boundaries.mjs';
+import { authoredBytes, reviewSources } from './review-boundaries.mjs';
 import { extractCodeRef, renderCodeRefMarkdown, resolveKotlinSources } from './anchors-lib.mjs';
 import {
   applyCodeRef,
@@ -106,7 +106,7 @@ export function globToRegExp(glob) {
 export function backtickedPaths(markdown) {
   const paths = new Set();
   for (const [, p] of markdown.matchAll(/`([^`\s]+)`/g)) {
-    if (/^(patches|extensions|docs|scripts|tests|\.github|\.claude|gradle)\//.test(p) || /^[\w.-]+\.(md|kts|json|toml|mjs)$/.test(p)) {
+    if (/^(patches|extensions|docs|scripts|tests|\.github|\.agents|\.claude|gradle)\//.test(p) || /^[\w.-]+\.(md|kts|json|toml|mjs)$/.test(p)) {
       if (!p.includes('<')) paths.add(p.replace(/\/$/, ''));
     }
   }
@@ -158,7 +158,7 @@ function optedOut(lines, line, tag) {
 export function runChecks(root = DEFAULT_ROOT, opts = {}) {
   /** @type {string[]} */ const errors = [];
   /** @type {string[]} */ const warnings = [];
-  /** @type {string[]} */ const reviews = [];
+  const reviews = reviewSources(root);
 
   // 1-2. App dossier source mapping (replaces docs/FEATURE-MAP.md)
   const dossierFiles = walk(root, 'docs/apps').filter((f) => /^docs\/apps\/[a-z0-9-]+\/[a-z0-9-]+\.md$/i.test(f));
@@ -182,7 +182,6 @@ export function runChecks(root = DEFAULT_ROOT, opts = {}) {
     }
   }
   for (const f of appSourceFiles(root)) {
-    if (f.startsWith('extensions/') && f.endsWith('.java')) reviews.push(...reviewJava(f, read(root, f)));
     if (!mappedPaths.includes(f) && !mappedGlobs.some((g) => g.test(f))) {
       errors.push(`dossier-map-coverage: ${f} is not listed in any app dossier under docs/apps/<app>/`);
     }
@@ -217,6 +216,19 @@ export function runChecks(root = DEFAULT_ROOT, opts = {}) {
     const a = exists(root, '.aiignore') ? read(root, '.aiignore') : null;
     const c = exists(root, '.claudeignore') ? read(root, '.claudeignore') : null;
     if (a !== c) errors.push('ignore-sync: .aiignore and .claudeignore differ (keep them identical)');
+  }
+
+  // A single shared skills tree. A real directory here could quietly fork the workflows.
+  const alias = path.join(root, '.claude/skills');
+  const stat = fs.lstatSync(alias, { throwIfNoEntry: false });
+  if (stat || exists(root, 'CLAUDE.md')) {
+    const target = '../.agents/skills';
+    // Git may check out a symlink as a text file when core.symlinks is disabled.
+    const pointsToSkills = stat?.isSymbolicLink() ? fs.readlinkSync(alias) === target
+      : stat?.isFile() && read(root, '.claude/skills') === target;
+    if (!pointsToSkills || !fs.lstatSync(path.join(root, '.agents/skills'), { throwIfNoEntry: false })?.isDirectory()) {
+      errors.push('skill-source: .claude/skills must point to ../.agents/skills with one shared definitions directory');
+    }
   }
 
   // 7-9 and warnings: patch sources
@@ -517,7 +529,9 @@ function checkKnowledgeBase(root, errors, warnings, reviews) {
   };
   const linked = [
     ...walk(root, 'docs').filter((f) => f.endsWith('.md') && !f.startsWith('docs/templates/')),
+    ...walk(root, '.agents/skills').filter(f => f.endsWith('.md')),
     'AGENTS.md',
+    'CLAUDE.md',
     'patches/AGENTS.md',
     'extensions/AGENTS.md',
     'scripts/AGENTS.md',

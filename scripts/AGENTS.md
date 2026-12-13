@@ -2,6 +2,10 @@
 
 Loaded when editing Node.js scripts under `scripts/` or tests under `tests/tooling/`.
 
+## Responsibilities
+
+Apply the [repository responsibility rule](../AGENTS.md#responsibilities-across-the-repository) to scripts and tests. Keep CLI parsing and output close to the command. Extract independently testable parsing, policy or external operations when they change separately. Group tests around the behaviour they verify.
+
 ## Constraints
 
 - **Zero external dependencies:** Use Node.js built-ins (`node:fs`, `node:path`, `node:child_process`, `node:url`, `node:test`, `node:assert/strict`) only. Never add runtime or dev npm dependencies to `package.json`.
