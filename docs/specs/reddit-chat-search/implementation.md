@@ -15,16 +15,16 @@
 
 ## Execution plan
 
-R01–R06 describe the proposed replacement. A and B record prototype work. A completed prototype task does not establish acceptance of the new screens.
+R01–R06 and C01 cover the next offline build. C02 requires a separate decision. A and B record prototype work.
 
 | ID | Task | Files | Depends on | Verify | Status |
 |---|---|---|---|---|---|
 | R01 | Map Chats home variants, insertion row and session ownership without an open room | Fingerprints.kt, ChatSearchPatch.kt | B01 | One unique match per hook, session and native navigation available from home | todo |
 | R02 | Separate home and room entry, state and return paths | ChatSearch.java, ChatSearchMode.java, ChatPeople.kt | R01 | X10, no room model needed at home | todo |
 | R03 | Give each avatar one image or placeholder and reset on recycle | ChatSearchRows.java, ChatPeople.java, ChatPeople.kt | A05 | X11 with cached, missing and delayed images | todo |
-| R04 | Switch browse tabs to scoped results on input | ChatSearchMode.java, ChatSearchRows.java, Fingerprints.kt | R02, R03 | X12, direct and group, empty and typed | todo |
-| R05 | Bind sheet, stable IDs, tokens and predicates to immutable scope | ChatFilters.java, ChatQuery.java, ChatSearchIndex.java | R02 | X13, OR, duplicate names, inclusive dates and filter-only queries | todo |
-| R06 | Check performance and package one user test build | ChatCache.java, verification record | R04, R05 | X14, L0–L2, enabled and default x86_64 | todo |
+| R04 | Preserve scrollable content tabs across query changes | ChatSearchMode.java, ChatSearchRows.java, Fingerprints.kt | R02, R03 | X12, direct and group, empty and typed | todo |
+| R05 | Bind anchored menu, pickers and stable IDs to fixed scope | ChatFilters.java, ChatQuery.java, ChatSearchIndex.java | R02 | X13, OR, duplicate names, inclusive dates and filter-only queries | todo |
+| R06 | Check performance and package one user test build | ChatCache.java, verification record | R04, R05, C01 | X14, L0–L2, enabled and default x86_64 | todo |
 | A01 | Trace timeline, paging and session ownership | [Dossier](../../apps/reddit/README.md#chat) | — | Compare the presentation snapshot against the SDK [note:chat-search] | done |
 | A02 | Define stage A and acceptance criteria | [Product](README.md) | A01 | Review X1–X7 | done |
 | A03 | Register the opt-in patch, extension and pin | ChatSearchPatch.kt, Constants.kt, extensions/reddit | A02 | L0–L2 with explicit enable and default control | done |
@@ -37,16 +37,20 @@ R01–R06 describe the proposed replacement. A and B record prototype work. A co
 | B01 | Read visible joined chats from the active session and open results | ChatCache.java, ChatCache.kt, ChatPeople.kt | A06 | Validate SQL scope and patch bridges | done |
 | B02 | Add filters, phrases, boolean operators and date ranges | ChatQuery.java, ChatFilters.java | B01 | Synthetic query checks | done |
 | B03 | Exercise cache, navigation and filters in one device pass | Verification record below | B01, B02, R06 | X8–X14 on x86_64 first | todo |
+| C01 | Unify local reader and verify room parity | [History](history.md) | R02 | H1, H4 | todo |
+| C02 | Prove account store and safe gap scheduler before opt-in | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5 | todo |
 
 See [Kotlin fingerprints and hooks](hooks.md).
 
 ### Implementation constraints
 
 - Confirm the active Chats list in both home variants and its lifecycle. Use a real layout slot. If a variant lacks a reliable hook, record the gap before implementing. Leave native list controls and empty states accessible.
-- Snapshot scope once at entry. Keep account, optional room, query, applied filters, draft filters, tab and scroll anchor distinct. Key work by session and revision. Drop late results and clear views on detach.
+- Snapshot scope once at entry. Keep account, optional room, query, applied filters, unfinished picker, tab and scroll anchor distinct. Key work by session and revision. Drop late results and clear views on detach.
 - Measure cold open, warm queries and rapid edits with 20,000 synthetic rows. Verify no cache scan on home render, no SQL, image decoding or message indexing on the UI thread, one cache read per unchanged snapshot and binding only visible rows. Bound edit work too. Check cancellation, recycled rows, cache invalidation and memory after closing.
 
 ## Dead ends
+
+- `@v2026.49.0` The design in `6b89d76` assumed a bottom sheet with Apply. The follow-up screenshots show a menu anchored to the sliders button and a scrollable category row. Use a single anchored menu and commit individual choices. The sheet was never built.
 
 - `@v2026.49.0` Build `5fc6d84` buried global search in a room switch and changed scope on media selection. The user requested global entry from Chats home and Discord-style browse and result modes. Retire the permanent filter strip and per-filter popups.
 - `@v2026.49.0` The user reported an overlapping Snoo. The prototype sets fallback backgrounds on multiple avatar children. Verify the exact layer and adjacent button bounds before fixing. Use one exclusive placeholder.
@@ -69,8 +73,8 @@ See [Kotlin fingerprints and hooks](hooks.md).
 | X9 | Filters combine with text and cross-room navigation opens the right message | L3 | Query tests and bridge validation | Pending on device |
 | X10 | Global starts on Chats home, with a working return path and no room dependency | L3 | Home and cross-room walkthrough | Proposed |
 | X11 | Exactly one avatar or fallback, separate from buttons on recycled rows | L3 | Overlap reported on prototype | Open |
-| X12 | Browse, type and clear restore correct tabs, counts and position for each entry | L3 | Direct and group walkthrough | Proposed |
-| X13 | Sheet commits only on Apply and cannot expand room scope | Unit + L3 | Filter matrix and walkthrough | Proposed |
+| X12 | Horizontal tabs reveal selection and preserve content and scroll on type, filter and clear | L3 | Direct and group walkthrough | Proposed |
+| X13 | Anchored menu supports one-step selection, cancel, removal and fixed room scope | Unit + L3 | Filter matrix and walkthrough | Proposed |
 | X14 | No idle scans, stale results or UI-thread indexing | Fixture + L3 | Timings and scroll checks | Proposed |
 
 ## Standing checks
@@ -111,4 +115,4 @@ scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/
 
 ## Known limits
 
-The loaded list may cover less history than the SDK cache. Both can be incomplete. Recheck the schema and Compose keys on every pin change. Verify links and mentions with bubble highlights active [note:chat-highlight]. The excerpt emphasizes the first positive search term. Cached avatars can miss and use the app's default image.
+Prototype coverage varies by entry. Recheck the schema and Compose keys on every pin change. Verify links and mentions with bubble highlights active [note:chat-highlight]. The excerpt emphasizes the first positive search term. Cached avatars can miss and use the app's default image.

@@ -10,7 +10,7 @@ One living spec per feature, `docs/specs/<app>-<feature>.md` (or split into `doc
 | Spec | App | Status | Summary |
 |---|---|---|---|
 | [Reddit — Chat Details](reddit-chat-details.md) | com.reddit.frontpage | proposed | Tapping a chat's name opens a details screen with a large avatar, quick actions (Search, Members, Profile, Settings) and tabs for members, media, links and pinned messages. |
-| [Reddit — Chat Search](reddit-chat-search/README.md) *(3 parts)* | com.reddit.frontpage | in-progress | Search all cached chats from Chats home or browse and search one conversation from its header. Each entry keeps its scope, filters and return path. |
+| [Reddit — Chat Search](reddit-chat-search/README.md) *(4 parts)* | com.reddit.frontpage | in-progress | Search all cached chats from Chats home or browse and search one conversation from its header. Each entry keeps its scope, filters and return path. |
 | [Reddit — Muting Rules](reddit-muting-rules.md) | com.reddit.frontpage | brief | Hide posts and comments by user, domain, or comment keywords with "unless" exceptions, expiry timers, quick-mute, and a muted peek row. |
 | [Reddit — New-Comment Tracking](reddit-new-comment-tracking.md) | com.reddit.frontpage | brief | Highlight comments posted since your last visit to a thread and show `+N new` badges on visited feed cards, stored locally per account. |
 | [Reddit — Removal Detection](reddit-removal-detection.md) | com.reddit.frontpage | brief | Detect silently removed posts and comments by comparing your signed-in view with the public signed-out view, shown in a Removed list and badges. |
