@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.1.0-dev.1** (`dev`) · **2 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.1.0-dev.2** (`dev`) · **3 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -11,6 +11,7 @@
 | Patch | Details |
 |---|---|
 | **Search chat messages** | Adds scoped search on Chats home and inside Reddit conversations. |
+| **View posts signed out** | Opens mature posts in Reddit's signed-out view with an anonymous token, without the mature overlay, and allows commenting with the signed-in account. |
 
 ---
 

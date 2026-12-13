@@ -1,3 +1,10 @@
+## [1.1.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.1...v1.1.0-dev.2) (2026-12-13)
+
+### ✨ New Features
+
+* Add opt-in signed-out post view for Reddit ([ef08dd9](https://github.com/kryptobolt07/tweakbox-patches/commit/ef08dd94a5485dc3816717ff1026f64bafc1ef0e))
+* Merge Reddit signed-out view into dev ([4710e96](https://github.com/kryptobolt07/tweakbox-patches/commit/4710e969eabdc080ff66b5945c314e17cbf20868))
+
 ## [1.1.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.0.0...v1.1.0-dev.1) (2026-12-13)
 
 ### ✨ New Features
