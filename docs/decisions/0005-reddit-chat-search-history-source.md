@@ -1,9 +1,9 @@
 # 0005. Where Reddit chat search reads history from
 
-- **Status:** `proposed`
+- **Status:** `accepted`
 - **Date:** `2026-12-09`
 - **Scope:** `reddit/chat-search`
-- **Summary:** Open: search the loaded timeline, the chat SDK's local database, or our own index filled by server backfill. Recommended: stage them in that order.
+- **Summary:** Search the loaded timeline and the active session’s local cache. Defer network backfill and new persistent storage.
 - **Related:** [Reddit dossier](../apps/reddit/README.md#chat), [journal 2026-12-09](../journal/2026-12-09-reddit-preparation-and-chat-stack.md), branch `poc/reddit-chat-search`
 
 ## Context
@@ -30,7 +30,7 @@ Page each room backwards through the app's own session-scoped room service and i
 
 ## Decision
 
-**Proposed:** build in stages. **A** first, to prove the UI hook and result navigation. Then **B** for cross-room search over cached history, labelled with its coverage. Then **C** as an opt-in "search older messages" that fills the gaps, reusing the app's authenticated client and its throttling. Accept this ADR, or replace it, before work on stage B starts.
+**Accepted 2026-12-13** for stages A and B. This chat searches the presentation snapshot. All chats reads the current session's SDK cache on demand with a visible coverage label. Both indexes live in memory for the duration of search. Stage C remains undecided.
 
 ## Consequences
 

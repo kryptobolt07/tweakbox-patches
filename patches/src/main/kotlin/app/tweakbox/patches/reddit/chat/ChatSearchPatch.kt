@@ -76,7 +76,7 @@ val chatSearchPatch = patch(
         val roomId = room[1].fieldReference
         val membership = room[3].fieldReference
         val roomType = room[5].fieldReference
-        replaceBridge(SEARCH, "readSnapshot", locals = 4) {
+        replaceBridge(SEARCH, "readSnapshot", locals = 5) {
             """
                 check-cast p0, ${session.definingClass}
                 iget-object v1, p0, $session
@@ -86,6 +86,7 @@ val chatSearchPatch = patch(
                 iget-object v2, v0, $membership
                 sget-object v3, $MEMBERSHIP->JOIN:$MEMBERSHIP
                 if-ne v2, v3, :unsupported
+                const/4 v4, 0x0
                 iget-object v2, v0, $roomType
                 sget-object v3, $ROOM_TYPE->DIRECT:$ROOM_TYPE
                 if-eq v2, v3, :supported_room
@@ -93,6 +94,7 @@ val chatSearchPatch = patch(
                 if-eq v2, v3, :supported_room
                 sget-object v3, $ROOM_TYPE->GROUP:$ROOM_TYPE
                 if-ne v2, v3, :unsupported
+                const/4 v4, 0x1
                 :supported_room
                 iget-object v2, v0, $roomId
                 if-eqz v2, :unsupported
@@ -100,7 +102,7 @@ val chatSearchPatch = patch(
                 if-eqz v3, :unsupported
                 iget-object v3, v3, $messages
                 new-instance v0, $SNAPSHOT
-                invoke-direct {v0, v1, v2, v3}, $SNAPSHOT-><init>(Ljava/lang/Object;Ljava/lang/String;Ljava/util/List;)V
+                invoke-direct {v0, v1, v2, v3, v4}, $SNAPSHOT-><init>(Ljava/lang/Object;Ljava/lang/String;Ljava/util/List;Z)V
                 return-object v0
                 :unsupported
                 const/4 v0, 0x0
@@ -148,6 +150,7 @@ val chatSearchPatch = patch(
         val timeline = TimelineEventFingerprint.match().instructionMatches
         val event = EventMetadataFingerprint.match().instructionMatches
         val senderName = SenderInfoFingerprint.match().instructionMatches[2].fieldReference
+        val avatar = SenderInfoFingerprint.match().instructionMatches[3].fieldReference
         val timelineEvent = message[1].fieldReference
         val redacted = message[3].fieldReference
         val body = MessageBodyFingerprint.match().instructionMatches[1].fieldReference
@@ -182,12 +185,14 @@ val chatSearchPatch = patch(
                 if-eqz v5, :skip
                 :read_sender
                 const/4 v2, 0x0
+                const/4 v5, 0x0
                 iget-object v6, v0, $senderInfo
                 if-eqz v6, :create
                 iget-object v2, v6, $senderName
+                iget-object v5, v6, $avatar
                 :create
                 new-instance v0, $MESSAGE
-                invoke-direct {v0, v1, v2, v3, v4}, $MESSAGE-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;)V
+                invoke-direct/range {v0 .. v5}, $MESSAGE-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;)V
                 return-object v0
                 :skip
                 const/4 v0, 0x0
@@ -195,6 +200,8 @@ val chatSearchPatch = patch(
             """
         }
 
+        installChatPeople(builder.classDef.fields, session.type)
+        installHighlights(timelineEvent, eventId)
         header.method.addInstruction(
             firstStateRead.index,
             "invoke-static {v$state, v$composer}, $SEARCH->render(Ljava/lang/Object;Ljava/lang/Object;)V",
@@ -202,14 +209,14 @@ val chatSearchPatch = patch(
     }
 }
 
-private fun replaceBridge(owner: String, name: String, locals: Int, smali: () -> String) {
+internal fun replaceBridge(owner: String, name: String, locals: Int, smali: () -> String) {
     val match = Fingerprint(definingClass = owner, name = name).match()
     val original = match.method
     val replacement = MutableMethod(
         ImmutableMethod(
             owner, name, original.parameters, original.returnType, original.accessFlags,
             original.annotations, original.hiddenApiRestrictions,
-            MutableMethodImplementation(locals + original.parameters.size),
+            MutableMethodImplementation(locals + original.parameters.sumOf { if (it.type == "J" || it.type == "D") 2 else 1 }),
         ),
     )
     replacement.addInstructions(0, smali())

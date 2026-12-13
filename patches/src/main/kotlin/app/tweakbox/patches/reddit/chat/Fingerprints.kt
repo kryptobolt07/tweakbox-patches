@@ -109,8 +109,52 @@ internal object SenderInfoFingerprint : Fingerprint(
     filters = listOf(
         string("SenderInfo(userId="), nextObjectField("Ljava/lang/String;"),
         fieldAccess(type = "Ljava/lang/String;", opcode = Opcode.IGET_OBJECT, location = MatchAfterImmediately()),
+        nextObjectField("Ljava/lang/String;"),
     ),
 )
 
 private fun nextObjectField(type: String? = null) =
     fieldAccess(type = type, opcode = Opcode.IGET_OBJECT, location = MatchAfterWithin(7))
+
+internal object MemberFingerprint : Fingerprint(
+    filters = listOf(
+        string("RoomMemberSummary(membership="), nextObjectField(MEMBERSHIP),
+        string(", userId="), nextObjectField("Ljava/lang/String;"),
+        string(", displayName="), nextObjectField("Ljava/lang/String;"),
+        string(", avatarUrl="), nextObjectField("Ljava/lang/String;"),
+    ),
+)
+
+internal object PowerLevelFingerprint : Fingerprint(
+    parameters = listOf("Ljava/lang/String;"),
+    returnType = "I",
+    filters = listOf(
+        fieldAccess(type = "Lorg/matrix/android/sdk/api/session/room/model/PowerLevelsContent;"),
+        methodCall(definingClass = "Ljava/util/Map;", name = "get"),
+    ),
+)
+
+internal object JoinedMembersFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/matrix/data/repository/RoomRepositoryImpl\$setupRoomObservers\$8;",
+    name = "invokeSuspend",
+    filters = listOf(
+        fieldAccess(name = "this\$0", opcode = Opcode.IGET_OBJECT),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterImmediately()),
+        methodCall(parameters = listOf("Ljava/lang/Object;"), location = MatchAfterImmediately()),
+    ),
+)
+
+internal object ProfileFingerprint : Fingerprint(
+    parameters = listOf("Ljava/lang/String;", "Ljava/lang/String;"),
+    returnType = "V",
+    filters = listOf(
+        methodCall(definingClass = "Lcom/reddit/matrix/feature/user/presentation/UserActionsScreen\$Args;", name = "<init>"),
+        string("screen_args"),
+    ),
+)
+
+internal object AvatarUrlFingerprint : Fingerprint(
+    parameters = listOf("L", "Ljava/lang/String;", "I"),
+    returnType = "Ljava/lang/String;",
+    strings = listOf("mxc://", "&height=", "&method="),
+)

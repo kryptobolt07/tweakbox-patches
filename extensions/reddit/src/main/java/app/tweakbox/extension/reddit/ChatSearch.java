@@ -16,6 +16,7 @@ import android.widget.ImageView;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
+import java.util.ArrayList;
 
 import kotlin.jvm.functions.Function1;
 
@@ -58,6 +59,10 @@ public final class ChatSearch {
             logFailure("Could not scroll to a chat message", exception);
             return false;
         }
+    }
+
+    static Object model(Snapshot snapshot) {
+        return VIEW_MODELS.get(snapshot);
     }
 
     // The patch replaces these bridges with matched Reddit and Compose calls.
@@ -113,11 +118,13 @@ public final class ChatSearch {
         final Object session;
         final String roomId;
         final List<?> messages;
+        final boolean group;
 
-        Snapshot(Object session, String roomId, List<?> messages) {
+        Snapshot(Object session, String roomId, List<?> messages, boolean group) {
             this.session = session;
             this.roomId = roomId;
             this.messages = messages;
+            this.group = group;
         }
     }
 
@@ -161,10 +168,11 @@ public final class ChatSearch {
     private static final class SearchButton extends ImageButton {
         private Snapshot snapshot;
         private ChatSearchMode mode;
+        private final List<String> recents = new ArrayList<>();
 
         SearchButton(Context context) {
             super(context);
-            setLayoutParams(new ViewGroup.LayoutParams(dp(context, 44), dp(context, 44)));
+            setLayoutParams(new ViewGroup.LayoutParams(dp(context, 48), dp(context, 48)));
             setScaleType(ImageView.ScaleType.CENTER);
             setImageResource(icon(context, "icon_search_24"));
             setImageTintList(ColorStateList.valueOf(color(context, "rdt_nav_icon_color")));
@@ -175,6 +183,8 @@ public final class ChatSearch {
         }
 
         void bind(Snapshot next) {
+            if (next == null || snapshot == null || snapshot.session != next.session
+                    || !snapshot.roomId.equals(next.roomId)) recents.clear();
             snapshot = next;
             setVisibility(next == null ? GONE : VISIBLE);
             if (mode == null) return;
@@ -188,7 +198,7 @@ public final class ChatSearch {
         private void open() {
             if (snapshot == null || mode != null || !isAttachedToWindow()) return;
             try {
-                mode = ChatSearchMode.open(this, snapshot, () -> mode = null);
+                mode = ChatSearchMode.open(this, snapshot, recents, () -> mode = null);
             } catch (RuntimeException exception) {
                 if (mode != null) mode.close(false);
                 mode = null;
@@ -199,6 +209,7 @@ public final class ChatSearch {
         @Override
         protected void onDetachedFromWindow() {
             if (mode != null) mode.close(false);
+            recents.clear();
             super.onDetachedFromWindow();
         }
     }

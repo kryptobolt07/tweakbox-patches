@@ -2,8 +2,9 @@
 <resources>
     <string name="tweakbox_reddit_chat_search_title">Search messages</string>
     <string name="tweakbox_reddit_chat_search_hint">Search this chat</string>
-    <string name="tweakbox_reddit_chat_search_scope">Searches loaded messages</string>
-    <string name="tweakbox_reddit_chat_search_empty">No matching messages</string>
+    <string name="tweakbox_reddit_chat_search_scope">Search loaded messages in this chat</string>
+    <string name="tweakbox_reddit_chat_search_empty">No messages match</string>
+    <string name="tweakbox_reddit_chat_search_retry">Try another word. Only loaded messages are searched.</string>
     <string name="tweakbox_reddit_chat_search_none">No results</string>
     <string name="tweakbox_reddit_chat_search_failed">Couldn\'t search this chat</string>
     <string name="tweakbox_reddit_chat_search_position">%1$d of %2$d</string>
@@ -12,8 +13,54 @@
     <string name="tweakbox_reddit_chat_search_action_results">Show results</string>
     <string name="tweakbox_reddit_chat_search_action_older">Older match</string>
     <string name="tweakbox_reddit_chat_search_action_newer">Newer match</string>
+    <string name="tweakbox_reddit_chat_search_today">Today</string>
+    <string name="tweakbox_reddit_chat_search_yesterday">Yesterday</string>
+    <string name="tweakbox_reddit_chat_search_host">Host</string>
+    <string name="tweakbox_reddit_chat_search_username">u/%s</string>
+    <string name="tweakbox_reddit_chat_search_messages">Messages (%d)</string>
+    <string name="tweakbox_reddit_chat_search_members">Members (%d)</string>
+    <string name="tweakbox_reddit_chat_search_no_members">No members match</string>
+    <string name="tweakbox_reddit_chat_search_recent">Recent searches</string>
+    <string name="tweakbox_reddit_chat_search_clear_recent">Clear</string>
     <plurals name="tweakbox_reddit_chat_search_count">
-        <item quantity="one">%d result in loaded messages</item>
-        <item quantity="other">%d results in loaded messages</item>
+        <item quantity="one">%d match · loaded messages</item>
+        <item quantity="other">%d matches · loaded messages</item>
+    </plurals>
+    <plurals name="tweakbox_reddit_chat_search_coverage">
+        <item quantity="one">Searched %d loaded message</item>
+        <item quantity="other">Searched %d loaded messages</item>
+    </plurals>
+    <string name="tweakbox_reddit_chat_search_open_chat">Open chat</string>
+    <string name="tweakbox_reddit_chat_search_all_chats">All chats</string>
+    <string name="tweakbox_reddit_chat_search_this_chat">This chat</string>
+    <string name="tweakbox_reddit_chat_search_all">All</string>
+    <string name="tweakbox_reddit_chat_search_people">People (%d)</string>
+    <string name="tweakbox_reddit_chat_search_everywhere">Search cached messages and chats</string>
+    <string name="tweakbox_reddit_chat_search_cached_hint">Search all chats</string>
+    <string name="tweakbox_reddit_chat_search_cached_retry">Try another word or filter. Only cached chats are searched.</string>
+    <string name="tweakbox_reddit_chat_search_no_chats">No chats match</string>
+    <string name="tweakbox_reddit_chat_search_looking">Searching cached chats…</string>
+    <string name="tweakbox_reddit_chat_search_partial">Searched the newest %d cached messages</string>
+    <string name="tweakbox_reddit_chat_search_from">From</string>
+    <string name="tweakbox_reddit_chat_search_has">Has</string>
+    <string name="tweakbox_reddit_chat_search_date">Date</string>
+    <string name="tweakbox_reddit_chat_search_before">Before</string>
+    <string name="tweakbox_reddit_chat_search_after">After</string>
+    <string name="tweakbox_reddit_chat_search_on">On</string>
+    <string name="tweakbox_reddit_chat_search_link">Link</string>
+    <string name="tweakbox_reddit_chat_search_image">Image</string>
+    <string name="tweakbox_reddit_chat_search_gif">GIF</string>
+    <string name="tweakbox_reddit_chat_search_video">Video</string>
+    <string name="tweakbox_reddit_chat_search_audio">Audio</string>
+    <string name="tweakbox_reddit_chat_search_file">File</string>
+    <string name="tweakbox_reddit_chat_search_remove">Remove filter</string>
+    <string name="tweakbox_reddit_chat_search_no_senders">No cached senders</string>
+    <plurals name="tweakbox_reddit_chat_search_cached_count">
+        <item quantity="one">%d match · cached chats</item>
+        <item quantity="other">%d matches · cached chats</item>
+    </plurals>
+    <plurals name="tweakbox_reddit_chat_search_cached_coverage">
+        <item quantity="one">Searched %d cached message</item>
+        <item quantity="other">Searched %d cached messages</item>
     </plurals>
 </resources>
