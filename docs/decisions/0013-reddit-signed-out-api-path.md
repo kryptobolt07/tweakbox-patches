@@ -34,11 +34,11 @@ Switch the active app session into Reddit's built-in Anonymous Browsing mode and
 
 ## Decision
 
-Recommend **Option A**: provide a shared anonymous `loid` token helper (`S4`) in `extensions/reddit/` backed by `POST https://www.reddit.com/auth/v2/oauth/access-token/loid`, and use an OkHttp interceptor + `RedditLinkRepository` cache isolation to drive Reddit's own native `PostDetailPagerScreen` for automatic mature-post **signed-out view**.
+Recommend **Option A**, applied to the reply instead of the screen: a shared anonymous `loid` token helper (`S4`) in `extensions/reddit/`, and an OkHttp interceptor that replaces a withheld post's reply with the public one before Reddit reads it. Post Detail stays Reddit's own. The first version opened a second `PostDetailPagerScreen` and was replaced ([journal](../journal/2026-12-13-reddit-signed-out-screen-swap.md)).
 
 To accept this ADR, verify on a signed-in emulator (`2026.49.0`):
 1. The anonymous token request succeeds without modifying or leaking the signed-in session.
-2. Native `PostDetailPagerScreen` renders public, silently removed, blocked-author, and 18+ posts cleanly using Reddit's signed-out API responses without polluting the signed-in feed cache.
+2. Post Detail renders a withheld 18+ post and its comments from the public replies without polluting the signed-in feed cache.
 3. No signed-in cookies, `Authorization` headers, or write mutations are ever sent on the signed-out path, and pressing Back immediately restores signed-in networking.
 
 ## Consequences
@@ -46,7 +46,7 @@ To accept this ADR, verify on a signed-in emulator (`2026.49.0`):
 - Provides one shared signed-out transport (`S4`) for both on-demand **View signed out** (`T-017`) and future **Removal detection** (`T-014`).
 - Keeps signed-in sessions, drafts, and scroll positions completely untouched.
 - Requires re-checking the persisted query IDs and token bridge anchors on every Reddit version bump (automated via `npm run anchors:check`).
-- Must honour server-side HTTP/GraphQL restrictions honestly (never attempt to bypass mandatory server-side age verification or private/quarantined access controls).
+- Must honour server-side HTTP/GraphQL restrictions honestly (never replace a reply that marks the account as underage, and never bypass private or quarantined access controls).
 - Write mutations stay blocked while signed out. A signed-in comment on an 18+ post cannot work even when the request is replayed with the signed-in credentials: the account has no mature access, so Reddit answers `THING_NOT_FOUND` for the post (see the spec's Dead ends).
 
 ## Revisit when

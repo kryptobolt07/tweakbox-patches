@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
@@ -19,7 +18,6 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
@@ -69,20 +67,26 @@ public final class SignedOutSettings {
 
     /** Called by patch hook on {@code BaseScreen.onAttach(View)}. */
     public static void onScreenAttached(Object screen, View view) {
-        if (view != null) {
-            SignedOutSession.bindContext(view.getContext());
-        }
         if (screen == null || view == null) return;
-        if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) {
-            attachSettingsButton(view);
+        try {
+            SignedOutSession.bindContext(view.getContext());
+            if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) {
+                attachSettingsButton(view);
+            }
+        } catch (RuntimeException | LinkageError unavailable) {
+            Log.w(LOG_TAG, "Could not add the settings entry", unavailable);
         }
     }
 
     /** Called by patch hook on {@code BaseScreen.onDetach(View)}. */
     public static void onScreenDetached(Object screen, View view) {
         if (screen == null) return;
-        if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) {
-            detachSettingsButton(view);
+        try {
+            if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) {
+                detachSettingsButton(view);
+            }
+        } catch (RuntimeException | LinkageError unavailable) {
+            Log.w(LOG_TAG, "Could not remove the settings entry", unavailable);
         }
     }
 
@@ -98,39 +102,16 @@ public final class SignedOutSettings {
             return;
         }
 
-        int padH = ChatSearchUi.dp(activity, 12);
-        int padV = ChatSearchUi.dp(activity, 7);
-        int iconSize = ChatSearchUi.dp(activity, 16);
-
-        LinearLayout chip = new LinearLayout(activity);
+        View chip = SignedOutCompose.badge(activity, "settings_button", false);
         chip.setTag(ENTRY_TAG);
-        chip.setOrientation(LinearLayout.HORIZONTAL);
-        chip.setGravity(Gravity.CENTER_VERTICAL);
-        chip.setPadding(padH, padV, padH, padV);
-        chip.setElevation(ChatSearchUi.dp(activity, 2));
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(ChatSearchUi.dp(activity, 18));
-        bg.setColor(ChatSearchUi.color(activity, "rdt_ds_color_canvas"));
-        bg.setStroke(ChatSearchUi.dp(activity, 1), ChatSearchUi.color(activity, "rdt_ds_color_tone5"));
-        chip.setBackground(bg);
-
-        ImageView icon = new ImageView(activity);
-        icon.setImageResource(ChatSearchUi.icon(activity, "icon_incognito"));
-        icon.setColorFilter(ChatSearchUi.accent(activity));
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
-        iconLp.rightMargin = ChatSearchUi.dp(activity, 6);
-        chip.addView(icon, iconLp);
-
-        TextView label = ChatSearchUi.text(activity, "Body.Small");
-        label.setText(SignedOutEntry.stringId(activity, "settings_button"));
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        label.setTypeface(label.getTypeface(), Typeface.BOLD);
-        label.setTextColor(ChatSearchUi.color(activity, "rdt_ds_color_tone1"));
-        chip.addView(label);
-
-        chip.setContentDescription(activity.getString(SignedOutEntry.stringId(activity, "settings_button")));
-        chip.setOnClickListener(v -> showSettingsSheet(activity));
+        chip.setOnClickListener(v -> {
+            try {
+                showSettingsSheet(activity);
+            } catch (RuntimeException | LinkageError unavailable) {
+                Log.w(LOG_TAG, "Could not open Tweakbox settings", unavailable);
+                dismissSheet();
+            }
+        });
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -139,7 +120,12 @@ public final class SignedOutSettings {
         );
         lp.topMargin = SignedOutEntry.statusBarHeight(activity) + ChatSearchUi.dp(activity, 10);
         lp.rightMargin = ChatSearchUi.dp(activity, 12);
-        content.addView(chip, lp);
+        try {
+            content.addView(chip, lp);
+        } catch (RuntimeException | LinkageError unavailable) {
+            content.removeView(chip);
+            throw unavailable;
+        }
     }
 
     private static void detachSettingsButton(View screenRoot) {
@@ -252,17 +238,27 @@ public final class SignedOutSettings {
         secLp.bottomMargin = ChatSearchUi.dp(activity, 10);
         sheet.addView(section, secLp);
 
-        // Toggle row: Open mature posts signed out
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, ChatSearchUi.dp(activity, 8), 0, ChatSearchUi.dp(activity, 8));
+        sheet.addView(SignedOutCompose.settingsRow(activity));
+        SignedOutCompose.inheritOwners(activity, dialog.getWindow().getDecorView());
+        dialog.setContentView(sheet);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            WindowManager.LayoutParams wlp = window.getAttributes();
+            wlp.gravity = Gravity.BOTTOM;
+            window.setAttributes(wlp);
+        }
+        dialog.setCanceledOnTouchOutside(true);
+        activeSheet = new WeakReference<>(dialog);
+        dialog.show();
+    }
 
+    static View label(Context activity) {
+        int tone1 = ChatSearchUi.color(activity, "rdt_ds_color_tone1");
+        int tone2 = ChatSearchUi.color(activity, "rdt_ds_color_tone2");
         LinearLayout textCol = new LinearLayout(activity);
         textCol.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        colLp.rightMargin = ChatSearchUi.dp(activity, 12);
-
         TextView rowTitle = ChatSearchUi.text(activity, "Body");
         rowTitle.setText(SignedOutEntry.stringId(activity, "auto_mature_title"));
         rowTitle.setTextColor(tone1);
@@ -279,34 +275,6 @@ public final class SignedOutSettings {
         );
         sumLp.topMargin = ChatSearchUi.dp(activity, 3);
         textCol.addView(rowSummary, sumLp);
-        row.addView(textCol, colLp);
-
-        Switch toggle = new Switch(activity);
-        toggle.setChecked(isAutoOpenMatureEnabled(activity));
-        int[][] states = new int[][] {
-            new int[] {android.R.attr.state_checked},
-            new int[] {}
-        };
-        int trackOff = Color.argb(90, Color.red(tone2), Color.green(tone2), Color.blue(tone2));
-        int trackOn = Color.argb(120, Color.red(accent), Color.green(accent), Color.blue(accent));
-        toggle.setThumbTintList(new ColorStateList(states, new int[] {accent, canvas}));
-        toggle.setTrackTintList(new ColorStateList(states, new int[] {trackOn, trackOff}));
-        toggle.setOnCheckedChangeListener((btn, checked) -> setAutoOpenMatureEnabled(activity, checked));
-        row.addView(toggle);
-        row.setOnClickListener(v -> toggle.toggle());
-        sheet.addView(row);
-
-        dialog.setContentView(sheet);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            WindowManager.LayoutParams wlp = window.getAttributes();
-            wlp.gravity = Gravity.BOTTOM;
-            window.setAttributes(wlp);
-        }
-        dialog.setCanceledOnTouchOutside(true);
-        activeSheet = new WeakReference<>(dialog);
-        dialog.show();
+        return textCol;
     }
 }

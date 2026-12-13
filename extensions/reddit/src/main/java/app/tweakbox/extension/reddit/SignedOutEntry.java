@@ -3,17 +3,11 @@ package app.tweakbox.extension.reddit;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -71,44 +65,11 @@ public final class SignedOutEntry {
         ViewGroup content = activity.findViewById(android.R.id.content);
         if (content == null) return;
         View existing = content.findViewWithTag(BADGE_TAG);
-        if (existing != null) {
-            BADGE_VIEW.set(existing);
-            existing.setVisibility(View.VISIBLE);
-            existing.bringToFront();
-            return;
-        }
+        // It belongs to the previous screen, which removes it when it detaches.
+        if (existing != null) content.removeView(existing);
 
-        int padH = ChatSearchUi.dp(activity, 12);
-        int padV = ChatSearchUi.dp(activity, 6);
-        int iconSize = ChatSearchUi.dp(activity, 16);
-
-        LinearLayout pill = new LinearLayout(activity);
+        View pill = SignedOutCompose.badge(activity, "badge", true);
         pill.setTag(BADGE_TAG);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
-        pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(padH, padV, padH, padV);
-        pill.setElevation(ChatSearchUi.dp(activity, 8));
-
-        GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(ChatSearchUi.dp(activity, 18));
-        bg.setColor(ChatSearchUi.accent(activity));
-        pill.setBackground(bg);
-
-        ImageView icon = new ImageView(activity);
-        icon.setImageResource(ChatSearchUi.icon(activity, "icon_incognito"));
-        icon.setColorFilter(0xFFFFFFFF);
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(iconSize, iconSize);
-        iconLp.rightMargin = ChatSearchUi.dp(activity, 6);
-        pill.addView(icon, iconLp);
-
-        TextView label = ChatSearchUi.text(activity, "Body.Small");
-        label.setText(stringId(activity, "badge"));
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        label.setTypeface(label.getTypeface(), Typeface.BOLD);
-        label.setTextColor(0xFFFFFFFF);
-        pill.addView(label);
-
-        pill.setContentDescription(activity.getString(stringId(activity, "badge")));
         pill.setOnClickListener(v -> v.setVisibility(View.GONE));
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
@@ -117,7 +78,13 @@ public final class SignedOutEntry {
             Gravity.TOP | Gravity.CENTER_HORIZONTAL
         );
         lp.topMargin = statusBarHeight(activity) + ChatSearchUi.dp(activity, 56);
-        content.addView(pill, lp);
+        try {
+            content.addView(pill, lp);
+        } catch (RuntimeException | LinkageError unavailable) {
+            // The pill composes while it is added. A failure must not take the post down with it.
+            content.removeView(pill);
+            throw unavailable;
+        }
         BADGE_VIEW.set(pill);
 
         // Safety net for transitions/pops where the screen lifecycle hook is missed.
@@ -176,5 +143,5 @@ public final class SignedOutEntry {
 
     private static boolean isSessionLoggedOut(Object session) { throw new IllegalStateException(); }
     static boolean isLinkPromoted(Object link) { throw new IllegalStateException(); }
-    static boolean isLinkOver18(Object link) { throw new IllegalStateException(); }
+    static String linkId(Object link) { throw new IllegalStateException(); }
 }

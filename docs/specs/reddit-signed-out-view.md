@@ -4,7 +4,7 @@
 - **Updated:** `2026-12-13`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
-- **Summary:** Open mature posts automatically in Reddit's own native Post Detail screen using a fresh anonymous OAuth token, without leaving your signed-in session and without the client-side mature overlay.
+- **Summary:** Show mature posts the account cannot open by replacing Reddit's withheld reply with the public signed-out one, inside the normal Post Detail screen and limited to that post.
 - **Patch(es):** `View posts signed out` (`patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/`)
 - **Extension:** `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/`
 - **Compatibility:** `COMPATIBILITY_REDDIT`
@@ -16,52 +16,50 @@
 
 ## Summary
 
-When enabled, Signed-Out View opens eligible posts in Reddit’s native Post Detail screen with a read-only anonymous session. Back returns to the signed-in screen. The final screen owns the response, including any errors or unavailable content.
+Reddit answers some signed-in requests for a mature post with "unavailable". When enabled, this feature asks for that post again without the account and gives Reddit the public reply instead. Post Detail loads it as any other post, so its error never appears.
 
 ## Behaviour
 
-### Entry point
+### When it acts
 
-- **Must:** Engage automatically for 18+ non-promoted posts when *Open mature posts signed out* is enabled (feed taps, navigator pushes, and a Post Detail fallback when the post was opened without an up-front `Link`).
-- **Must not:** Show a manual **View signed out** item in the three-dot menus; the action-driven entry point was removed on request.
-- **Must:** Stay inert for promoted ads, when already signed out / in Anonymous Browsing, and while a signed-out Post Detail screen is already active.
+- **Must:** Act only with *Open mature posts signed out* enabled, the account signed in, and Post Detail open.
+- **Must:** Replace a reply only when Reddit withheld the requested post for `UNAVAILABLE_AGE`, `UNVERIFIED_AGE` or `UNAVAILABLE_UNVERIFIED_AGE`, and the public reply contains it.
+- **Must not:** Replace `UNDERAGE` or `UNDER_VERIFIED_AGE`, where Reddit has decided that the account belongs to a minor, or any reason unrelated to age.
+- **Must:** Keep Reddit's own error when the public view withholds the post too, or the anonymous request fails.
+- **Must:** Leave a post the account can open signed in and fully usable. Only its mature banner is hidden. Promoted posts keep the banner.
 
-### Native signed-out Post Detail
+### While a post is shown signed out
 
-- **Must:** When a post is opened signed out, push a fresh native `PostDetailPagerScreen` for that post using `LinkRequestStrategy.ONLY_NETWORK` (skipping the signed-in cache).
-- **Must:** While that screen is attached, intercept read-only Reddit API requests (`gql-fed.reddit.com` / `oauth.reddit.com`) in Reddit's own OkHttp chain, swap `Authorization: Bearer <anonymousToken>`, and strip signed-in user cookies/identity headers (`Cookie`, `x-reddit-loid`, `x-reddit-session`, `x-reddit-user-id`).
-- **Must:** Report `MatureContentClassification` as not mature while signed-out routing is active, so the age-gate overlay/banner never covers the post.
-- **Must:** Leave background signed-in traffic (chat, inbox, notifications, auth, telemetry) untouched, and skip `RedditLinkRepository.updateCachedLink` so signed-out responses never overwrite the signed-in feed cache.
-- **Must:** Block accidental write mutations (vote, comment, save, hide, report, subscribe, award, block, edit, delete) while viewing signed out and show a brief *"Signed-out view is read-only"* notice.
-- **Must:** Show a native-themed **"Signed-out view"** pill so the user knows they are inspecting the public view; Back pops the screen and deactivates signed-out routing.
+- **Must:** Send later reads of that post with the anonymous token and without `Cookie`, `x-reddit-loid`, `x-reddit-session` and `x-reddit-user-id`. Comment reads count while its screen is in front.
+- **Must:** Stop writes to that post and its comments, and joins, follows, blocks and awards from its screen, with *"Signed-out view is read-only"*.
+- **Must:** Disable its "Join the conversation" bar: greyed out, no tap, no media buttons, labelled *"Signed-out view is read-only"*. Every other post keeps its bar.
+- **Must not:** Change any other request. A batch that names several posts stays signed in.
+- **Must:** Show the **"Signed-out view"** pill. It leaves with the screen and returns with it.
+- **Must:** Keep the public reply out of the stored feed, until shortly after the screen closes.
 - **Must:** Ship as an opt-in patch (`default = false`) pinned to `COMPATIBILITY_REDDIT`.
 
 ## Native integration
 
 | Concern | Decision |
 |---|---|
-| Entry point(s) | Automatic: `FeedOpenPostDetail` / navigator push hooks arm signed-out routing for 18+ non-promoted `Link`s, with `Com/reddit/postdetail/refactor/agegating` classification as the fallback `@v2026.49.0` `[note:signed-out-view]`. |
-| Native screen & lifecycle | The fallback replaces the attached `PostDetailPagerScreen` in place, carrying over its arguments, listing type and referrer. Attachment controls the badge. Detachment ends the temporary session. |
-| Network & cache isolation | `SignedOutInterceptor` installs in Reddit's OkHttp finalizer after auth/header interceptors and before Cronet; `ONLY_NETWORK` is forced and `updateCachedLink` skipped while active. |
-| Theming & accessibility | Native Reddit Post Detail screen handles light/dark/AMOLED themes, media, font scaling, and TalkBack; the status pill uses `rdt_ds_color_*` tokens and `icon_incognito`. |
-| Morphe coexistence | Morphe's 84 Reddit patches do not add a signed-out post view or route Post Detail through anonymous tokens (S7). |
+| Entry point | The GraphQL call factory. `SignedOutScope` reads the post id from the operation's printed variables and adds a route header. Navigation is untouched. |
+| Reply swap | `SignedOutInterceptor` sits after Reddit's auth and before Cronet. It acts only on routed calls and removes the header. `SignedOutReply` reads the type and reason at the start of the reply. |
+| Comments | A withheld comment reply has no reason. It waits up to 3 s for the post's own reply to settle it. Ordinary replies never wait. |
+| Lifecycle | Post Detail creation, attach and detach bound the state. A screen that never attaches stops counting after 10 s. |
+| Reply bar | `SignedOutSession.replyBarNotice` runs where Reddit builds the bar's state. It sets the disabled flag Reddit uses for promoted posts and the label, matched by post id. |
+| Cache | Calls for a signed-out post use `NetworkOnly` and `doNotStore`. `updateCachedLink` is skipped for it. |
+| Theming & accessibility | Reddit renders the post. The pill, settings entry and toggle use Reddit's own Compose components through `RedditComposeView`. |
+| Morphe coexistence | Morphe's 84 Reddit patches do not route Post Detail through anonymous tokens (S7). |
 
 ## Data, protocol & privacy
 
-- **Anonymous token (`S4`):** `POST https://www.reddit.com/auth/v2/oauth/access-token/loid` using Reddit's own `R.string.oauth_client_id` (`Authorization: Basic <base64(clientId:)>`) and `{"scopes":["*","email","pii","adsread","adsedit"]}` on a separate cookie-free `OkHttpClient`, cached in memory until expiry (`expires_in - 60s`) ([ADR 0013](../decisions/0013-reddit-signed-out-api-path.md)).
-- **Strict isolation:** Signed-out requests carry only the anonymous `Bearer` token and stripped identity headers; signed-in cookies, tokens, and caches are never touched, and the token plus active-screen state live only in memory.
-
-## Compose rendering @v2026.49.0
-
-`RedditPostDetailViewModel` produces distinct loading, error and loaded states. In `AdaptivePdpScreen`, the full-post error branch passes a reason, an action handler and a modifier into a Compose error layout. The nested message composable resolves `post_load_error_message_age`. Removing its text would leave the rest of the layout. The observed error has no independent Android View to detach.
-
-The loading branch returns from this content function before loaded content renders. No standalone post skeleton was identified in this path or the layout resources. This does not rule out a loader in another host. Calling the error composable outside its composition or skipping its body would not restore the previous loading state.
-
-Keep the existing themed `SignedOutPostSkeleton` during replacement. It draws placeholders in one View and respects disabled animations. A future native integration should first identify the host that owns loading and verify cancellation, Back and terminal errors. Switching this option off must leave ordinary errors intact.
+- **Anonymous token (`S4`):** `SignedOutToken` posts to `https://www.reddit.com/auth/v2/oauth/access-token/loid` with Reddit's own `R.string.oauth_client_id` on a separate cookie-free client and keeps the token in memory until a minute before expiry ([ADR 0013](../decisions/0013-reddit-signed-out-api-path.md)).
+- **Cost:** One repeated request per withheld reply. A post the account can open costs nothing extra.
+- **Isolation:** Signed-in credentials are never sent in place of a missing anonymous token. State lives only in memory.
 
 ## Out of scope / later
 
-- Automatic background removal polling and profile Removed tab ([reddit-removal-detection.md](reddit-removal-detection.md), `T-014` — can reuse `SignedOutSession.fetchAnonymousToken` `S4`).
+- Automatic background removal polling and profile Removed tab ([reddit-removal-detection.md](reddit-removal-detection.md), `T-014` — can reuse `SignedOutToken` `S4`).
 - External archive recovery for hard-deleted/purged content ([reddit-restore-deleted.md](reddit-restore-deleted.md), `T-014`).
 
 ---
@@ -81,46 +79,42 @@ Keep the existing themed `SignedOutPostSkeleton` during replacement. It draws pl
 
 | Fingerprint | Source | Anchors |
 |---|---|---|
-| `OkHttpClientBuildFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:25` | `class(Lokhttp3/OkHttpClient$Builder;)`, `name(build)`; returns `Lokhttp3/OkHttpClient;` |
-| `CronetProviderInterceptorFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:33` | `string("CronetProviderInterceptor")`; returns `Ljava/lang/String;` |
-| `OkHttpClientFinalizeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:40` | `call(okhttp3.OkHttpClient$Builder.interceptors)`, `call(java.util.List.removeAll)`, `call(okhttp3.OkHttpClient$Builder.addInterceptor)`; returns `V` |
-| `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:53` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
-| `LinkStreamByIdWithStrategyFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:60` | — |
-| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:78` | `op(NEW_INSTANCE)`; returns `Ljava/lang/Object;` |
-| `PostDetailPagerInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:89` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `name(<init>)`; returns `V` |
-| `PostDetailPagerAttachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:97` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`, `literal(0x7f0b010b)`; returns `V` |
-| `PostDetailPagerDetachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:108` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`; returns `V` |
-| `BaseScreenAttachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:119` | `class(Lcom/reddit/screen/BaseScreen;)`, `string("onAttach")`; returns `V` |
-| `BaseScreenDetachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:127` | `class(Lcom/reddit/screen/BaseScreen;)`, `string("onDetach")`; returns `V` |
-| `OAuthHeaderHelperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:135` | `string("Bearer ")`, `string("Authorization")`; returns `Lokhttp3/Request;` |
-| `FeedOpenPostDetailFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:143` | returns `V` |
-| `NavigatorCreatePostDetailFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:174` | returns `Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;` |
-| `NavigatorPushLinkPostDetailFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:196` | returns `V` |
-| `PostDetailLoadFailedAgeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:210` | `class(Lcom/reddit/postdetail/refactor/events/handlers/PostDetailLoadFailedEventHandler;)`, `call(com.reddit.post.common.UnavailablePostException.getReason)`, `field(Lcom/reddit/postdetail/refactor/events/handlers/PostDetailLoadFailedEventHandler;:matureContentAdmission)` |
-| `PostLoadErrorAgeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:225` | `literal(0x7f131f3a)` |
-| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:232` | `call(com.reddit.domain.model.Link.getOver18)`, `field(Lcom/reddit/agegating/domain/model/v2/MatureContentClassification;:MATURE)` |
-| `PostDetailReplaceInPlaceFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:245` | `call(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `call(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `field(Lcom/reddit/agegating/data/AgeRepository$RoadBlockType;:AgeGating)`, `field(Landroid/os/Bundle;)`, `field(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;:Lcom/reddit/listing/common/ListingType;)`; returns `V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:309` | — |
+| `OkHttpClientBuildFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:22` | `class(Lokhttp3/OkHttpClient$Builder;)`, `name(build)`; returns `Lokhttp3/OkHttpClient;` |
+| `CronetProviderInterceptorFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:30` | `string("CronetProviderInterceptor")`; returns `Ljava/lang/String;` |
+| `OkHttpClientFinalizeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:37` | `call(okhttp3.OkHttpClient$Builder.interceptors)`, `call(java.util.List.removeAll)`, `call(okhttp3.OkHttpClient$Builder.addInterceptor)`; returns `V` |
+| `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:50` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
+| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:57` | `op(NEW_INSTANCE)`; returns `Ljava/lang/Object;` |
+| `PostDetailPagerInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:68` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `name(<init>)`; returns `V` |
+| `PostDetailPagerAttachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:76` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`, `literal(0x7f0b010b)`; returns `V` |
+| `PostDetailPagerDetachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:87` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`; returns `V` |
+| `BaseScreenAttachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:98` | `class(Lcom/reddit/screen/BaseScreen;)`, `string("onAttach")`; returns `V` |
+| `BaseScreenDetachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:106` | `class(Lcom/reddit/screen/BaseScreen;)`, `string("onDetach")`; returns `V` |
+| `OAuthHeaderHelperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:114` | `string("Bearer ")`, `string("Authorization")`; returns `Lokhttp3/Request;` |
+| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:122` | `call(com.reddit.domain.model.Link.getOver18)`, `field(Lcom/reddit/agegating/domain/model/v2/MatureContentClassification;:MATURE)` |
+| `PostDetailScreenArgumentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:135` | `name(toString)`, `string("PostDetailScreenArguments(analyticsScreenData=")`, `string(", linkKindWithId=")` |
+| `CommentComposerUiStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:141` | `name(toString)`, `string("CommentComposerElementUiState(isLocked=")`, `string(", promotedComposerDisabled=")` |
+| `CommentComposerParamsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:147` | `name(toString)`, `string("CommentComposerParams(subredditId=")`, `string(", postId=")` |
+| `unit` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:13` | `class(Lkotlin/Unit;)`, `name(<clinit>)` |
+| `badge` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:35` | `string("Badge")`; returns `V` |
+| `row` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:64` | returns `V` |
+| `paramsField` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:227` | `class(Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;)`, `name(<init>)` |
+| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:238` | `call(<init>)` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:286` | — |
 
 ### Hooks & extension bridges (from Kotlin)
 
 | Fingerprint | Source | Extension calls |
 |---|---|---|
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:71` | `SignedOutSession.installInterceptor(Lokhttp3/OkHttpClient\$Builder;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:78` | `SignedOutSession.isActive()Z` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:101` | `SignedOutSession.isActive()Z` |
-| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:115` | `SignedOutSession.isActive()Z` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:140` | `SignedOutSession.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:145` | `SignedOutSession.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:186` | `SignedOutSettings.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:190` | `SignedOutSettings.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:196` | `SignedOutEntry.observeSession(Ljava/lang/Object;)V` |
-| `FeedOpenPostDetailFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:213` | `SignedOutSession.maybeArmForFeedLink(Landroid/content/Context;Ljava/lang/Object;)Z` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:227` | `SignedOutSession.maybeArmForMatureLink(Landroid/content/Context;Ljava/lang/Object;)Z` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:236` | `SignedOutSession.maybeArmForMatureLink(Landroid/content/Context;Ljava/lang/Object;)Z` |
-| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:254` | `SignedOutSession.shouldSuppressMature()Z`, `SignedOutSession.onMatureContentDetectedInPostDetail()V` |
-| `PostDetailLoadFailedAgeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:268` | `SignedOutSession.onMatureContentDetectedInPostDetail()V` |
-| `PostLoadErrorAgeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:274` | `SignedOutSession.onPostErrorComposed()V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:79` | `SignedOutSession.installInterceptor(Lokhttp3/OkHttpClient\$Builder;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:87` | `SignedOutSession.routeFor(Ljava/lang/Object;)Ljava/lang/String`, `SignedOutSession.withRoute(Ljava/util/Map;Ljava/lang/String;)Ljava/util/Map`, `SignedOutSession.isSignedOutRoute(Ljava/lang/String;)Z` |
+| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:119` | `SignedOutSession.skipsCache(Ljava/lang/Object;)Z` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:145` | `SignedOutSession.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:150` | `SignedOutSession.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:158` | `SignedOutEntry.observeSession(Ljava/lang/Object;)V` |
+| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:210` | `SignedOutSession.hidesMatureBanner(Ljava/lang/Object;)Z` |
+| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:252` | `SignedOutSession.replyBarNotice(Ljava/lang/Object;)Ljava/lang/String` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:270` | `SignedOutSettings.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:274` | `SignedOutSettings.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
 <!-- code-ref:end -->
 
 ## Expectations
@@ -128,30 +122,26 @@ Keep the existing themed `SignedOutPostSkeleton` during replacement. It draws pl
 | ID | Must be true | Level | Evidence | Result |
 |---|---|---|---|---|
 | X1 | Opt-in (`default = false`) pinned to `COMPATIBILITY_REDDIT` | L1–L2 | `--validate` build `20261213-235111-6bmgRc` | Pass |
-| X2 | 18+ posts auto-open signed out when enabled; ordinary posts, ads, and already-signed-out sessions unaffected | L3 | `FeedOpenPostDetail`/navigator arm hooks + classification fallback | Pending |
-| X3 | Native `PostDetailPagerScreen` routes read-only API calls via anonymous `loid` token with zero cache pollution and no mature overlay | L3 | `SignedOutInterceptor` + `ONLY_NETWORK` + `NOT_MATURE` classification + skipped `updateCachedLink` | Pending |
-| X4 | Public, removed, blocked-author, and 18+ posts render natively without client-side login walls | L3 | Native `PostDetailPagerScreen` rendering | Pending |
-| X5 | Write mutations blocked; Back restores signed-in session immediately | L3 | Mutation guard + `onDetach` cleanup | Pending |
-| X6 | No intermediate Oops frame during a redirect. Back and final errors stay usable after a failed or cancelled transition. | L3 | Check fast and slow loads, immediate Back, and option off | Pending |
+| X2 | A withheld mature post opens with its comments and no Oops frame | L3 | `Withheld post` then `Signed-out API` log lines | Pass (`20261214-032701-Tvrp3R`) |
+| X3 | Feed, inbox, profile and other posts stay signed in, also right after Back | L3 | No `Signed-out API` line for them | Pending |
+| X4 | A mature post the account can open stays signed in, without the banner | L3 | Vote state and reply box present | Pending |
+| X5 | Writes on a signed-out post are stopped. Back restores them elsewhere | L3 | `Blocked signed-out write` log line | Pending |
+| X6 | A post the public view also withholds keeps Reddit's own error. Option off changes nothing | L3 | Device pass | Pending |
+| X7 | Settings opens, and the Tweakbox toggle works and persists | L3 | Device pass | Pending |
+| X8 | The reply bar is disabled on a signed-out post only, and works again elsewhere | L3 | Device pass | Pending |
 
 ## Dead ends
 
-- **Outgoing view overlay (`@v2026.49.0`)** — The user still saw the error with the source covered until detach. The trace confirmed composition before replacement, but could not identify which layer displayed the error.
-
-- **Unconditional cover timeout (`@v2026.49.0`)** — The replacement attached 39 ms after the cover was added. The timer removed the cover at 1,201 ms, 73 ms before the departing screen detached.
-
-- **Posting navigation alone (`@v2026.49.0`)** allowed the outgoing Compose load error to draw before the queued replacement. A worker could also claim the redirect before the UI callback.
-
+- **Second signed-out Post Detail screen (`@v2026.49.0`)** — Needed a cover, shimmer, timers and request routing by screen. The outgoing screen kept drawing its error for up to 1.3 s. Findings: [journal](../journal/2026-12-13-reddit-signed-out-screen-swap.md).
+- **One active-screen flag for all traffic (`@v2026.49.0`)** — Anonymized and blocked unrelated requests, including the next screen's. Decide per operation and post id.
+- **Reading a private app field from a bridge (`@v2026.49.0`)** — Patches and validates, then fails with `IllegalAccessError` when it runs. Check the field's access in the patch.
+- **Java lambdas as Compose callbacks without a keep rule (`@v2026.49.0`)** — R8 dropped `invoke`, and Settings crashed with `AbstractMethodError`. The rule is in `extensions/proguard-rules.pro`.
 - **Signed-in write passthrough (`@v2026.49.0`)** returned `THING_NOT_FOUND` for restricted posts. Keep the feature read-only.
-- **Feed-tap arming via `FeedOpenPostDetail` (`@v2026.49.0`):** These hooks did not fire for ordinary taps during testing; the in-Post-Detail classification fallback is what reliably redirects.
 - **Hand-rolled Java `ListView` overlay (`@v2026.49.0`):** Re-implementing post cards, media, markdown, and comment trees in custom views looked non-native and duplicated Reddit's own Post Detail UI. Replaced by launching Reddit's native `PostDetailPagerScreen` with an OkHttp auth-swapping interceptor and `ONLY_NETWORK` cache isolation.
 - **Calling `RedditAccessTokenOrchestrator.getLoIdAccessToken` via custom `ContinuationImpl` (`@v2026.49.0`):** Hooking `RedditAccessTokenOrchestrator.<init>` at `lastIndex` hit R8's `p0` reuse (`const/4 p0, 0x1`) causing ART `VerifyError` app-wide; even after fixing the hook and extending `ContinuationImpl`, invoking the orchestrator from a raw Java thread timed out after 15s waiting on coroutine/attestation machinery. Calling Reddit's own `POST https://www.reddit.com/auth/v2/oauth/access-token/loid` directly with `R.string.oauth_client_id` returns a fresh 24-hour `loid` JWT in ~180ms with zero session or coroutine side effects.
-- **Hooking `TopAppBarOnOverflowMenuClickedEventHandler.handleSelectedAction` (`@v2026.49.0`):** `handleEvent` caches `references` before `setupAndShowActionSheet`, so `handleAction(int referenceId)` never finds appended `ActionItem`s. Hook `handleAction(I)V` directly instead.
-- **Inserting feed overflow hook with `addInstruction(arrayListRead.index, ...)` (`@v2026.49.0`):** The `ArrayList` read in `RedditOverflowMenuProvider` is a coroutine resume target; `addInstruction` places the hook before the branch label. Use `replaceInstruction` in place and re-emit `iget-object` immediately after. Also call `Session.isLoggedOut()Z` directly on `Lcom/reddit/session/Session;` (not a superinterface) to avoid `ClassCastException`.
 
 ## Verification record
 
-- **2026-12-14** — The user reported the transient error disappeared with the activity overlay before the skeleton change. Clear on detach of either screen, cancellation, or failure. Time out after 1.2 s without attachment or 4 s after attachment if the router stalls. Check the placeholders in light and dark themes.
-
-- **2026-12-14 (`20261214-012245-q5Z8FK`)** — Removed the manual three-dot entry point and the temporary "arm every post" test switch; mature classification is forced to `NOT_MATURE` while signed-out routing is active (built with `--validate`, installed on `emulator-5554`). Comment write passthrough reverted to the read-only guard after the `THING_NOT_FOUND` finding above.
-- **2026-12-13 (`20261213-235111-6bmgRc`)** — Moved `SignedOutInterceptor` installation to `OkHttpClient.Builder.build()` (positioned immediately before Cronet on every Reddit OkHttpClient, skipping `TOKEN_HTTP`) so Apollo GraphQL requests are intercepted too; moved **"Signed-out view"** badge onto Activity `android.R.id.content`. Built with `--validate` and installed on `emulator-5554`.
+- **2026-12-14 (`20261214-033515-6GnRYL`)** — Adds the disabled reply bar. Built together with "Search chat messages". `--validate` passed and the injected code was read back from the patched app. X8 waits for the device pass.
+- **2026-12-14 (`20261214-032701-Tvrp3R`)** — First build with the reply swap. `--validate` passed, all 50 app members the extension calls are present and public, and a throwaway check of the scope and reply rules passed. Installed on `emulator-5554`. The user then opened withheld posts and confirmed X2: three opens logged `Withheld post … reply=AGE` followed by the public post and comments.
+- **2026-12-13 (`20261213-235111-6bmgRc`)** — The interceptor moved to `OkHttpClient.Builder.build()`, directly before Cronet on every client except the token client, so GraphQL calls are covered too.

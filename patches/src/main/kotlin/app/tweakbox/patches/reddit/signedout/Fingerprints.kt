@@ -12,14 +12,11 @@ import com.android.tools.smali.dexlib2.Opcode
 
 internal const val SESSION = "Lcom/reddit/session/Session;"
 internal const val LINK = "Lcom/reddit/domain/model/Link;"
-internal const val LINK_REQUEST_STRATEGY = "Lcom/reddit/link/repository/LinkRepository\$LinkRequestStrategy;"
 internal const val POST_DETAIL_PAGER_SCREEN =
     "Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;"
+internal const val COMMENT_COMPOSER_VIEW_MODEL =
+    "Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;"
 internal const val BASE_SCREEN = "Lcom/reddit/screen/BaseScreen;"
-internal const val SCREEN_REFERRER = "Lcom/reddit/analytics/goodvisits/screenreferrer/AnalyticsScreenReferrer;"
-internal const val LISTING_TYPE = "Lcom/reddit/listing/common/ListingType;"
-internal const val NAVIGATION_SESSION = "Lcom/reddit/domain/model/post/NavigationSession;"
-internal const val SCROLL_TARGET = "Lcom/reddit/postdetail/model/PostDetailScrollTarget;"
 
 /** Builds every OkHttpClient across Reddit (Apollo GraphQL, Retrofit REST, and Cronet clients). */
 internal object OkHttpClientBuildFingerprint : Fingerprint(
@@ -54,24 +51,6 @@ internal object ApolloCreateCallFingerprint : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
     returnType = "Lcom/apollographql/apollo/a;",
     strings = listOf("android_trace_seq_network_sample_rate", "memory-cache-only", "__REQUEST_TAG_"),
-)
-
-/** Streams a post by ID according to `LinkRequestStrategy` (`RedditLinkRepository.linkStreamByIdWithStrategy`). */
-internal object LinkStreamByIdWithStrategyFingerprint : Fingerprint(
-    parameters = listOf(
-        "L",
-        "Ljava/lang/String;",
-        LINK_REQUEST_STRATEGY,
-        "L",
-        "Ljava/lang/String;",
-        "Z",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
-        "Z",
-    ),
-    filters = listOf(
-        newInstance("Lcom/reddit/link/impl/data/repository/RedditLinkRepository\$linkStreamByIdWithStrategy\$2;"),
-    ),
 )
 
 /** Writes a fetched `Link` into the local Room cache (`RedditLinkRepository.updateCachedLink`). */
@@ -139,95 +118,6 @@ internal object OAuthHeaderHelperFingerprint : Fingerprint(
     strings = listOf("Bearer ", "Authorization"),
 )
 
-/** Feed-to-PostDetail navigator that receives the tapped `Link` wrapper before creating `PostDetailPagerScreen`. */
-internal object FeedOpenPostDetailFingerprint : Fingerprint(
-    returnType = "V",
-    parameters = listOf(
-        "Landroid/content/Context;",
-        BASE_SCREEN,
-        "Ljava/lang/String;",
-        LISTING_TYPE,
-        "Lcom/reddit/listing/model/sort/LinkSortType;",
-        "Lcom/reddit/listing/model/sort/SortTimeFrame;",
-        "Ljava/lang/String;",
-        "Ljava/lang/String;",
-        SCREEN_REFERRER,
-        "Lcom/reddit/listing/model/link/LinkListingActionType;",
-        NAVIGATION_SESSION,
-        SCROLL_TARGET,
-        "Ljava/lang/Integer;",
-        "L",
-        "Z",
-        "Ljava/lang/String;",
-        "Ljava/lang/Integer;",
-        "Z",
-        "Z",
-        "Lcom/reddit/postdetail/model/PostDetailInitialTab;",
-    ),
-    filters = listOf(
-        methodCall(returnType = LINK),
-        newInstance(POST_DETAIL_PAGER_SCREEN),
-    ),
-)
-
-/** PostDetail navigator factory creating `PostDetailPagerScreen` from a `Link`. */
-internal object NavigatorCreatePostDetailFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
-    returnType = POST_DETAIL_PAGER_SCREEN,
-    parameters = listOf(
-        "L",
-        LINK,
-        LISTING_TYPE,
-        SCREEN_REFERRER,
-        "Z",
-        NAVIGATION_SESSION,
-        "Z",
-        SCROLL_TARGET,
-        "Z",
-        "Ljava/lang/String;",
-        "I",
-    ),
-    filters = listOf(
-        newInstance(POST_DETAIL_PAGER_SCREEN),
-    ),
-)
-
-/** PostDetail navigator pushing `PostDetailPagerScreen` from a `Link` (comments, fullbleed). */
-internal object NavigatorPushLinkPostDetailFingerprint : Fingerprint(
-    accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC),
-    returnType = "V",
-    parameters = listOf(
-        "L",
-        "Landroid/content/Context;",
-        LINK,
-        "Ljava/lang/String;",
-        NAVIGATION_SESSION,
-        "I",
-    ),
-)
-
-/** Post Detail load-failure handler branch when the post fails with an age/mature `UnavailablePostException`. */
-internal object PostDetailLoadFailedAgeFingerprint : Fingerprint(
-    definingClass = "Lcom/reddit/postdetail/refactor/events/handlers/PostDetailLoadFailedEventHandler;",
-    filters = listOf(
-        methodCall(definingClass = "Lcom/reddit/post/common/UnavailablePostException;", name = "getReason"),
-        opcode(Opcode.INSTANCE_OF),
-        opcode(Opcode.IF_EQZ),
-        fieldAccess(
-            opcode = Opcode.IGET_OBJECT,
-            definingClass = "Lcom/reddit/postdetail/refactor/events/handlers/PostDetailLoadFailedEventHandler;",
-            name = "matureContentAdmission",
-        ),
-    ),
-)
-
-/** Compose error screen loading `R.string.post_load_error_message_age` ("This page may contain mature content."). */
-internal object PostLoadErrorAgeFingerprint : Fingerprint(
-    filters = listOf(
-        literal(0x7f131f3a),
-    ),
-)
-
 /** Emits `MatureContentClassification.MATURE` inside Post Detail when a loaded post is 18+. */
 internal object PostDetailMatureInputFingerprint : Fingerprint(
     parameters = emptyList(),
@@ -241,20 +131,20 @@ internal object PostDetailMatureInputFingerprint : Fingerprint(
     ),
 )
 
-/** Post Detail age-gating delegate that reloads `PostDetailPagerScreen` in-place via `replaceScreen`. */
-internal object PostDetailReplaceInPlaceFingerprint : Fingerprint(
-    returnType = "V",
-    filters = listOf(
-        fieldAccess(
-            opcode = Opcode.SGET_OBJECT,
-            definingClass = "Lcom/reddit/agegating/data/AgeRepository\$RoadBlockType;",
-            name = "AgeGating",
-        ),
-        fieldAccess(opcode = Opcode.IGET_OBJECT, type = "Landroid/os/Bundle;"),
-        fieldAccess(opcode = Opcode.IGET_OBJECT, definingClass = POST_DETAIL_PAGER_SCREEN, type = LISTING_TYPE),
-        methodCall(definingClass = POST_DETAIL_PAGER_SCREEN, returnType = SCREEN_REFERRER),
-        newInstance(POST_DETAIL_PAGER_SCREEN),
-        methodCall(definingClass = POST_DETAIL_PAGER_SCREEN, parameters = listOf(SCREEN_REFERRER), returnType = "V"),
-        methodCall(parameters = listOf("Landroid/content/Context;", BASE_SCREEN), returnType = "V"),
-    ),
+/** `PostDetailScreenArguments`, which Post Detail passes to its handlers. */
+internal object PostDetailScreenArgumentsFingerprint : Fingerprint(
+    name = "toString",
+    strings = listOf("PostDetailScreenArguments(analyticsScreenData=", ", linkKindWithId="),
+)
+
+/** `CommentComposerElementUiState`, which draws the "Join the conversation" bar under a post. */
+internal object CommentComposerUiStateFingerprint : Fingerprint(
+    name = "toString",
+    strings = listOf("CommentComposerElementUiState(isLocked=", ", promotedComposerDisabled="),
+)
+
+/** `CommentComposerParams`, which names the post the bar belongs to. */
+internal object CommentComposerParamsFingerprint : Fingerprint(
+    name = "toString",
+    strings = listOf("CommentComposerParams(subredditId=", ", postId="),
 )
