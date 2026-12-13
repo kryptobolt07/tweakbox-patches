@@ -97,7 +97,7 @@ The sliders button stays fixed beside the field while the categories below scrol
   Weekend pl…   │ In chat                 ◫ │
   ○ Jo          │ From                    ○ │
                 │ Mentions                @ │
-                │ Has                     ⌕ │
+                │ Message type            ⌕ │
                 │ On a date               □ │
                 │ Before a date           ‹ │
                 │ After a date            › │

@@ -6,7 +6,9 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Set;
 
 /** One observable for visible Compose bubbles. Keep cached annotations only during navigation. */
@@ -17,14 +19,14 @@ public final class ChatSearchHighlight {
     private ChatSearchHighlight() {}
 
     private static final class Active {
-        final String term;
+        final List<String> terms;
         final String selected;
         final int normal, strong;
         final Set<String> ids;
         final IdentityHashMap<Object, Object> cache = new IdentityHashMap<>();
 
-        Active(Context context, String query, Set<String> ids, String selected) {
-            this.term = ChatSearchIndex.fold(query);
+        Active(Context context, List<String> terms, Set<String> ids, String selected) {
+            this.terms = terms;
             this.ids = ids;
             this.selected = selected;
             normal = color(context, false);
@@ -32,12 +34,12 @@ public final class ChatSearchHighlight {
         }
     }
 
-    static void setQuery(Context context, String query, Set<String> ids, String selected) {
-        if (ids.isEmpty() || query.isEmpty()) {
+    static void setQuery(Context context, List<String> terms, Set<String> ids, String selected) {
+        if (ids == null || ids.isEmpty() || terms == null || terms.isEmpty()) {
             clear();
             return;
         }
-        active = new Active(context, query, ids, selected);
+        active = new Active(context, terms, ids, selected);
         if (state != null) publish(state, active);
     }
 
@@ -48,22 +50,35 @@ public final class ChatSearchHighlight {
     }
 
     static int color(Context context, boolean strong) {
-        int primary = ChatSearchUi.color(context, "rdt_ds_color_primary");
-        return Color.argb(strong ? 0x80 : 0x40, Color.red(primary), Color.green(primary), Color.blue(primary));
+        int brand = ChatSearchUi.accent(context);
+        return Color.argb(strong ? 0x66 : 0x33, Color.red(brand), Color.green(brand), Color.blue(brand));
     }
 
     static CharSequence mark(String value, String needle, int color) {
-        if (value == null || needle.isEmpty()) return value;
+        if (value == null || needle == null || needle.isEmpty()) return value;
+        return markAll(value, Collections.singletonList(needle), color);
+    }
+
+    /** Highlights all matching positive terms while preserving UTF-16 surrogate/emoji boundaries. */
+    static CharSequence markAll(String value, List<String> needles, int color) {
+        if (value == null || value.isEmpty() || needles == null || needles.isEmpty()) return value;
         String folded = ChatSearchIndex.fold(value);
-        int start = folded.indexOf(needle);
-        if (start < 0) return value;
-        SpannableString result = new SpannableString(value);
-        while (start >= 0) {
-            int end = start + needle.length();
-            result.setSpan(new BackgroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            start = folded.indexOf(needle, end);
+        SpannableString result = null;
+        for (String needle : needles) {
+            if (needle == null || needle.isEmpty()) continue;
+            int start = folded.indexOf(needle);
+            while (start >= 0) {
+                int end = start + needle.length();
+                if (end <= value.length()
+                        && !(start > 0 && Character.isLowSurrogate(value.charAt(start)))
+                        && !(end < value.length() && Character.isLowSurrogate(value.charAt(end)))) {
+                    if (result == null) result = new SpannableString(value);
+                    result.setSpan(new BackgroundColorSpan(color), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                }
+                start = folded.indexOf(needle, end);
+            }
         }
-        return result;
+        return result == null ? value : result;
     }
 
     public static Object highlight(Object message, Object original) {
@@ -75,17 +90,29 @@ public final class ChatSearchHighlight {
             if (cached != null) return cached;
             String id = eventId(message);
             if (id == null || !search.ids.contains(id)) return original;
-            String value = ChatSearchIndex.fold(original.toString());
-            int position = value.indexOf(search.term);
-            if (position < 0) return original;
-            Object builder = copy(original);
-            int color = id.equals(search.selected) ? search.strong : search.normal;
-            Object style = background(((long) color) << 32);
-            while (position >= 0) {
-                int end = position + search.term.length();
-                add(builder, style, position, end);
-                position = value.indexOf(search.term, end);
+            String text = original.toString();
+            String value = ChatSearchIndex.fold(text);
+            Object builder = null;
+            int bgColor = id.equals(search.selected) ? search.strong : search.normal;
+            Object style = null;
+            for (String term : search.terms) {
+                if (term == null || term.isEmpty()) continue;
+                int position = value.indexOf(term);
+                while (position >= 0) {
+                    int end = position + term.length();
+                    if (end <= text.length()
+                            && !(position > 0 && Character.isLowSurrogate(text.charAt(position)))
+                            && !(end < text.length() && Character.isLowSurrogate(text.charAt(end)))) {
+                        if (builder == null) {
+                            builder = copy(original);
+                            style = background(((long) bgColor) << 32);
+                        }
+                        add(builder, style, position, end);
+                    }
+                    position = value.indexOf(term, end);
+                }
             }
+            if (builder == null) return original;
             Object decorated = build(builder);
             if (search.cache.size() >= 64) search.cache.clear();
             search.cache.put(original, decorated);

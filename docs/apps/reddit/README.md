@@ -1,7 +1,7 @@
 # Reddit
 
 - **App:** `com.reddit.frontpage`
-- **Updated:** `2026-12-12`
+- **Updated:** `2026-12-13`
 - **Verified:** `2026.49.0`
 - **Summary:** Reddit Android 2026.49.0 (APKM), with experimental chat search, proposed chat details, six feature briefs and shared Matrix research.
 - **Compatibility:** `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
@@ -32,6 +32,8 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 7 | P4 | Reverse image search (quick win) | 3 / S | brief | [reddit-reverse-image-search](../../specs/reddit-reverse-image-search.md) | — |
 | 8 | C3 | Chat details | 3 / M | proposed | [reddit-chat-details](../../specs/reddit-chat-details.md) | — |
 
+Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
+
 ## Targets & packaging
 
 - Pin policy: follow Morphe's newest Reddit target ([ADR 0004](../../decisions/0004-reddit-version-policy.md)). Current: `2026.49.0`, version code `2649050` `@v2026.49.0`.
@@ -58,10 +60,13 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 - **Members:** `com.reddit.matrix.feature.groupmembers.GroupMembersScreen` lists the joined members from the SDK room (display name and avatar). Hosts come from power levels and are labelled "Host" (`matrix_admin`). The chat UI shows no presence. The room repository state behind the chat view model already exposes the same joined-member flow and the power-levels content, so a screen inside the chat can read them without opening the members screen. A member is "Host" at power level 100; the power-levels helper's `(userId) -> int` applies the users map, then `users_default`, then 0.
 - **Message types:** text, image, sticker, GIF and unknown. There are no file messages. Links are pre-detected per message, with ranges. Pins come from the `m.room.pinned_events` state, and a pinned-message tap uses the same jump.
 - **Open a profile:** the chat navigator on the chat view model has a `(roomId, userId)` method that builds `UserActionsScreen` and pushes it. That is the path the members screen uses.
-- **Avatars:** Compose in the chat. For Views, the unobfuscated `com.reddit.ui.AvatarView` loads profile icons and snoovatars through the app's Glide. Member and sender avatar fields are Matrix `mxc://` URLs; convert them with the app's content-URL resolver (the helper that checks the `mxc://` prefix and appends `&method=` and `&height=`) before handing the URL to `AvatarView`.
-- Open choices: the history source ([ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md)) and the UI technology for new screens ([ADR 0009](../../decisions/0009-reddit-screens-as-themed-views.md)).
+- **Chats home variants:** Reddit ships two Chats home hosts — classic `ChatHomeScreen` (V1, inside `MatrixScreen`) and `ChatV2HomeScreen` (V2, inside `UnifiedInboxScreen`). Both embed `ChatsScreen` below their top tab/filter column, expose the active Matrix session through their badging/sessions repository flow without needing an open `ChatViewModel`, and inject the same conversation navigator for `(roomId, eventId)` routing `[note:chat-home]`.
+- **Storage & edits quirk:** `edition_of_event` stores true `m.replace` edits with `editionEventType IS NULL`, alongside non-edit Reddit relations (`com.reddit.url_preview`, `com.reddit.approved`, `com.reddit.reported`, `com.reddit.preview_collapse`). Always filter to `editionEventType IS NULL` when applying edits `[note:chat-content-avatar]`.
+- **Pins & mentions:** Pinned event IDs live in `m.room.pinned_events` (`current_state_event` joined to `event`), with Reddit's primary map in `unsignedData["m.relations"]["m.room.pinned_events"]` (and optional `content.pinned`) plus an in-memory pinned-messages flow on `RoomRepositoryImpl`. Reddit `2026.49.0` does **not** emit structured `m.mentions`; mentions are regex-parsed from plain text `[note:chat-content-avatar]`.
+- **Avatars:** Reddit stores user Snoovatar and profile icon URLs in `MatrixUsersDB` (`matrix-users-db`, table `RedditUserEntity`), with fallback to `RoomSessionDatabase.users` and deterministic `avatar_default_<base36(id)%8>.png`. Native chat renders `/snoovatar/` URLs as peeking avatars (`TopCrop` + `FullyRoundedBottom` over a bottom-aligned `rdt_ds_color_tone5` circle) and profile/default icons as circles. For Views, prefer a single-slot `ChatAvatarView` (`FIT_CENTER` so Glide never pre-crops square icons to a non-square peeking slot) with explicit Glide `clear` on recycle rather than `AvatarView` (whose static loader skips `url == null` resets and horizontally flips unless bitmask `2` is passed). Convert `mxc://` URLs with the app's content-URL resolver (`&height=` / `&method=`) first `[note:chat-content-avatar]`.
+- Open choices: the history source ([ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md)), shared index & gap tracking ([ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md)), and the UI technology for new screens ([ADR 0009](../../decisions/0009-reddit-screens-as-themed-views.md)).
 
-These findings apply to `@v2026.49.0`. See [note:chat-info] and [note:chat-jump].
+These findings apply to `@v2026.49.0`. See `[note:chat-info]`, `[note:chat-jump]`, `[note:chat-home]`, and `[note:chat-content-avatar]`.
 
 ## Data & protocol
 

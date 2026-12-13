@@ -1,115 +1,730 @@
 package app.tweakbox.extension.reddit;
 
+import android.content.Context;
 import android.database.Cursor;
-import android.text.TextUtils;
+import android.database.sqlite.SQLiteDatabase;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
-/** Read-only snapshot of the current Matrix session. Raw events never leave the worker. */
+/**
+ * Unified read-only local reader for both Chats home and single-conversation search (C01).
+ * Reads the active Matrix session's SQLite cache and reconciles live presentation state
+ * through the exact same visibility, edit, redaction, pin, and ordering rules.
+ */
 final class ChatCache {
-    private static final String ALLOWED = "r.membershipStr='JOIN' AND r.isHiddenFromUser=0 "
-            + "AND (r.isDirect=1 OR r.roomType IN ('direct','reddit_titled_direct','private_group'))";
-    private static final String CHATS = "SELECT r.roomId,r.displayName,r.avatarUrl FROM room_summary r WHERE "
-            + ALLOWED + " ORDER BY r.lastActivityTime DESC";
-    private static final String EVENTS = "SELECT e.roomId,e.eventId,e.originServerTs,t.senderName,t.senderAvatar,"
-            + "e.content,e.type,t.hasAggregation,e.unsignedData FROM event e "
-            + "JOIN timeline_event t ON t.roomId=e.roomId AND t.eventId=e.eventId "
-            + "JOIN room_summary r ON r.roomId=e.roomId WHERE " + ALLOWED
-            + " AND e.type IN ('m.room.message','m.sticker') AND e.isUseless=0 AND e.isEdit=0 "
-            + "AND e.content IS NOT NULL AND e.redacts IS NULL AND e.stateKey IS NULL "
-            + "ORDER BY e.originServerTs DESC";
-    private static final String EDITS = "SELECT d.roomId,d.parentEventId,d.content FROM edition_of_event d "
-            + "JOIN room_summary r ON r.roomId=d.roomId WHERE " + ALLOWED
-            + " AND d.isLocalEcho=0 ORDER BY d.timestamp DESC";
-    private static final int MAX_MESSAGES = 20000;
-    private static final int MAX_CHARS = 4000000;
-
-    final List<ChatPeople.Member> rooms = new ArrayList<>();
-    final ChatSearchIndex index;
-    final boolean limited;
-
-    ChatCache(Object session) throws InterruptedException {
-        Map<String, String> titles = new HashMap<>();
-        try (Cursor cursor = query(session, CHATS)) {
-            while (cursor.moveToNext()) {
-                if (Thread.interrupted()) throw new InterruptedException();
-                String name = cursor.getString(1);
-                if (TextUtils.isEmpty(name)) continue;
-                String id = cursor.getString(0);
-                titles.put(id, name);
-                rooms.add(new ChatPeople.Member(id, name, cursor.getString(2), 0, true));
-            }
-        }
-        Map<String, String> edits = new HashMap<>();
-        try (Cursor cursor = query(session, EDITS)) {
-            while (cursor.moveToNext()) {
-                if (Thread.interrupted()) throw new InterruptedException();
-                String key = cursor.getString(0) + "/" + cursor.getString(1);
-                edits.putIfAbsent(key, cursor.isNull(2) ? "" : cursor.getString(2));
-            }
-        }
-        List<ChatSearchIndex.Match> messages = new ArrayList<>();
-        int chars = 0;
-        boolean truncated = false;
-        try (Cursor cursor = query(session, EVENTS)) {
-            while (cursor.moveToNext()) {
-                if (Thread.interrupted()) throw new InterruptedException();
-                if (messages.size() >= MAX_MESSAGES || chars >= MAX_CHARS) {
-                    truncated = true;
-                    break;
-                }
-                String room = cursor.getString(0);
-                String id = cursor.getString(1);
-                String title = titles.get(room);
-                if (title == null || id == null) continue;
-                String metadata = cursor.getString(8);
-                if (metadata != null && metadata.contains("redacted_because")) continue;
-                String raw = cursor.getString(5);
-                if (cursor.getInt(7) != 0) raw = edits.getOrDefault(room + "/" + id, raw);
-                try {
-                    JSONObject content = new JSONObject(raw);
-                    if (content.has("m.new_content")) content = content.getJSONObject("m.new_content");
-                    if (content.optBoolean("removed") || content.optBoolean("redacted")
-                            || content.has("moderation_status")) continue;
-                    String body = content.optString("body", "");
-                    if (body.isEmpty() || body.equals("[removed]") || body.equals("[deleted]")) continue;
-                    String type = content.optString("msgtype");
-                    String media = "";
-                    switch (type) {
-                        case "m.image":
-                            JSONObject info = content.optJSONObject("info");
-                            media = info != null && "image/gif".equals(info.optString("mimetype")) ? "gif" : "image";
-                            break;
-                        case "m.video": case "m.audio": case "m.file": case "m.gif":
-                            media = type.substring(2);
-                            break;
-                        case "m.text": case "m.emote": break;
-                        default:
-                            if (!"m.sticker".equals(cursor.getString(6))) continue;
-                            media = "image";
-                    }
-                    if (body.length() > MAX_CHARS - chars) {
-                        truncated = true;
-                        break;
-                    }
-                    chars += body.length();
-                    ChatSearchIndex.Message message = new ChatSearchIndex.Message(id, cursor.getString(3),
-                            cursor.getLong(2), body, cursor.getString(4), room, title, media);
-                    messages.add(new ChatSearchIndex.Match(message, 0));
-                } catch (JSONException invalid) {
-                    // Skip incomplete events rather than displaying their raw payload.
-                }
-            }
-        }
-        limited = truncated;
-        index = new ChatSearchIndex(messages);
+    interface Database {
+        Cursor query(String sql);
     }
 
+    private static final String ALLOWED = "r.membershipStr='JOIN' AND r.isHiddenFromUser=0 "
+            + "AND (r.isDirect=1 OR r.roomType IN ('direct','reddit_titled_direct','private_group'))";
+
+    private static final String CHATS_SELECT =
+            "SELECT r.roomId,r.displayName,r.avatarUrl,r.isDirect,r.roomType,r.directUserId FROM room_summary r WHERE ";
+
+    private static final String USERS_SELECT =
+            "SELECT userId,snoovatarUrl,iconUrl,avatarUrl,isNsfw FROM users";
+
+    private static final String REDDIT_USERS_SELECT =
+            "SELECT matrixId,redditId,snoovatarIconUrl,profileIconUrl,isNsfw FROM RedditUserEntity";
+
+    private static final String HEROES_SELECT =
+            "SELECT roomId,hero FROM room_summary_heroes";
+
+    private static final String EVENTS_SELECT =
+            "SELECT e.roomId,e.eventId,e.originServerTs,e.sender,t.senderName,t.senderAvatar,"
+                    + "e.content,e.type,t.hasAggregation,e.unsignedData FROM event e "
+                    + "JOIN timeline_event t ON t.roomId=e.roomId AND t.eventId=e.eventId "
+                    + "JOIN room_summary r ON r.roomId=e.roomId WHERE ";
+
+    private static final String EVENTS_FILTER =
+            " AND e.type IN ('m.room.message','m.sticker') AND e.isUseless=0 AND e.isEdit=0 "
+                    + "AND e.content IS NOT NULL AND e.redacts IS NULL AND e.stateKey IS NULL "
+                    + "ORDER BY e.originServerTs DESC, e.roomId ASC, e.eventId ASC";
+
+    // Only real m.replace edits have editionEventType IS NULL; com.reddit.* rows are previews/moderation.
+    private static final String EDITS_SELECT =
+            "SELECT d.roomId,d.parentEventId,d.content FROM edition_of_event d "
+                    + "JOIN room_summary r ON r.roomId=d.roomId WHERE ";
+
+    private static final String EDITS_FILTER =
+            " AND d.isLocalEcho=0 AND (d.editionEventType IS NULL OR d.editionEventType='m.room.message') "
+                    + "ORDER BY d.timestamp DESC, d.eventId DESC";
+
+    private static final String PINS_SELECT =
+            "SELECT e.roomId,e.content,e.unsignedData FROM event e "
+                    + "INNER JOIN current_state_event cse ON cse.roomId=e.roomId AND cse.eventId=e.eventId "
+                    + "JOIN room_summary r ON r.roomId=e.roomId WHERE ";
+
+    private static final String PINS_FILTER =
+            " AND cse.type='m.room.pinned_events' AND cse.stateKey=''";
+
+    final List<ChatPeople.Member> rooms;
+    final Map<String, ChatPeople.Member> roomById;
+    final ChatSearchIndex index;
+    final Set<String> pinnedKeys;
+    final List<String> unresolvedPinIds;
+    final Map<String, String> userAvatars;
+    final boolean pinsSupported;
+    final boolean cacheAvailable;
+    final String currentUserId;
+
+    private ChatCache(List<ChatPeople.Member> rooms, Map<String, ChatPeople.Member> roomById,
+                      ChatSearchIndex index, Set<String> pinnedKeys,
+                      List<String> unresolvedPinIds, Map<String, String> userAvatars,
+                      boolean pinsSupported, boolean cacheAvailable, String currentUserId) {
+        this.rooms = rooms;
+        this.roomById = roomById;
+        this.index = index;
+        this.pinnedKeys = pinnedKeys;
+        this.unresolvedPinIds = unresolvedPinIds;
+        this.userAvatars = userAvatars;
+        this.pinsSupported = pinsSupported;
+        this.cacheAvailable = cacheAvailable;
+        this.currentUserId = currentUserId;
+    }
+
+    String resolveAvatar(String userId, String fallback) {
+        return resolveAvatarUrl(userAvatars, userId, fallback);
+    }
+
+    static ChatCache loadGlobal(Context context, Object session) throws InterruptedException {
+        String me = safeCurrentUserId(session);
+        return loadWithContext(context, sql -> query(session, sql), me, null, null, null, null);
+    }
+
+    static ChatCache loadRoom(Context context, Object session, String roomId, String roomName,
+                              List<?> presentationMessages, List<?> presentationPinned) throws InterruptedException {
+        String me = safeCurrentUserId(session);
+        List<ChatSearchIndex.VisibleEvent> overlay = projectVisible(presentationMessages, roomId);
+        Set<String> livePins = projectPinnedIds(presentationPinned, roomId);
+        return loadWithContext(context, sql -> query(session, sql), me, roomId, roomName, overlay, livePins);
+    }
+
+    private static ChatCache loadWithContext(Context context, Database db, String currentUserId,
+                                             String onlyRoomId, String fallbackRoomName,
+                                             List<ChatSearchIndex.VisibleEvent> presentationOverlay,
+                                             Set<String> livePinnedEventIds) throws InterruptedException {
+        SQLiteDatabase fallbackUsersDb = null;
+        try {
+            Cursor probe = safeQueryUsers("SELECT 1 FROM RedditUserEntity LIMIT 1");
+            Database usersDb;
+            if (probe != null) {
+                probe.close();
+                usersDb = ChatCache::safeQueryUsers;
+            } else {
+                fallbackUsersDb = openFallbackUsersDb(context);
+                final SQLiteDatabase opened = fallbackUsersDb;
+                usersDb = opened == null ? null : sql -> opened.rawQuery(sql, null);
+            }
+            return load(db, usersDb, currentUserId, onlyRoomId, fallbackRoomName,
+                    presentationOverlay, livePinnedEventIds);
+        } finally {
+            if (fallbackUsersDb != null) {
+                try {
+                    fallbackUsersDb.close();
+                } catch (RuntimeException ignored) {}
+            }
+        }
+    }
+
+    private static SQLiteDatabase openFallbackUsersDb(Context context) {
+        if (context == null) return null;
+        try {
+            File dbFile = context.getDatabasePath("matrix-users-db");
+            if (dbFile == null || !dbFile.isFile() || !dbFile.canRead()) return null;
+            return SQLiteDatabase.openDatabase(dbFile.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    /** Testable entry point shared by both runtime and JUnit differential fixtures (H1, H4). */
+    static ChatCache load(Database db, String currentUserId, String onlyRoomId, String fallbackRoomName,
+                          List<ChatSearchIndex.VisibleEvent> presentationOverlay,
+                          Set<String> livePinnedEventIds) throws InterruptedException {
+        return load(db, null, currentUserId, onlyRoomId, fallbackRoomName, presentationOverlay, livePinnedEventIds);
+    }
+
+    static ChatCache load(Database db, Database usersDb, String currentUserId, String onlyRoomId,
+                          String fallbackRoomName, List<ChatSearchIndex.VisibleEvent> presentationOverlay,
+                          Set<String> livePinnedEventIds) throws InterruptedException {
+        String roomClause = onlyRoomId == null ? "" : " AND r.roomId=" + sqlLiteral(onlyRoomId);
+        List<ChatPeople.Member> rooms = new ArrayList<>();
+        Map<String, String> titles = new HashMap<>();
+        Map<String, String> edits = new HashMap<>();
+        Map<String, String> userAvatars = new HashMap<>();
+        Set<String> threadRoots = new LinkedHashSet<>();
+        Set<String> pinnedKeys = new LinkedHashSet<>();
+        Map<String, JSONObject> embeddedPinnedEvents = new HashMap<>();
+        Map<String, ChatSearchIndex.Message> byKey = new LinkedHashMap<>();
+        boolean hasPinState = livePinnedEventIds != null && !livePinnedEventIds.isEmpty();
+        boolean cacheOk = true;
+
+        try {
+            // 1. Primary source of Snoovatar & profile icon URLs: Reddit's MatrixUsersDB (RedditUserEntity).
+            if (usersDb != null) {
+                try (Cursor cursor = usersDb.query(REDDIT_USERS_SELECT)) {
+                    while (cursor != null && cursor.moveToNext()) {
+                        checkCancelled();
+                        String matrixId = cursor.getString(0);
+                        String redditId = cursor.getString(1);
+                        String keyId = (matrixId != null && !matrixId.isEmpty()) ? matrixId : redditId;
+                        if (keyId == null || keyId.isEmpty()) continue;
+                        String snoovatar = cleanUrl(cursor.getString(2));
+                        String iconUrl = cleanUrl(cursor.getString(3));
+                        boolean isNsfw = !cursor.isNull(4) && cursor.getInt(4) != 0;
+                        String chosen = pickUserAvatar(keyId, snoovatar, iconUrl, null, isNsfw);
+                        if (chosen != null && !chosen.isEmpty()) {
+                            putUserAvatar(userAvatars, matrixId, chosen);
+                            putUserAvatar(userAvatars, redditId, chosen);
+                        }
+                    }
+                } catch (RuntimeException ignored) {}
+            }
+
+            // 2. Fallback: RoomSessionDatabase's Matrix SDK users table (fills any user missing from MatrixUsersDB).
+            try (Cursor cursor = db.query(USERS_SELECT)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    checkCancelled();
+                    String uid = cursor.getString(0);
+                    if (uid == null || uid.isEmpty() || lookupUserAvatar(userAvatars, uid) != null) continue;
+                    String snoovatar = cleanUrl(cursor.getString(1));
+                    String iconUrl = cleanUrl(cursor.getString(2));
+                    String matrixAvatar = cleanUrl(cursor.getString(3));
+                    boolean isNsfw = !cursor.isNull(4) && cursor.getInt(4) != 0;
+                    String chosen = pickUserAvatar(uid, snoovatar, iconUrl, matrixAvatar, isNsfw);
+                    if (chosen != null && !chosen.isEmpty()) {
+                        putUserAvatar(userAvatars, uid, chosen);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Keep working if a synthetic test DB omits the users table.
+            }
+
+            // 3. Optional heroes map for unnamed / direct rooms whose directUserId column is null.
+            Map<String, String> roomHero = new HashMap<>();
+            try (Cursor cursor = db.query(HEROES_SELECT)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    checkCancelled();
+                    String rid = cursor.getString(0);
+                    String hero = cursor.getString(1);
+                    if (rid != null && hero != null && !hero.isEmpty()
+                            && (currentUserId == null || !currentUserId.equals(hero))) {
+                        roomHero.putIfAbsent(rid, hero);
+                    }
+                }
+            } catch (RuntimeException ignored) {}
+
+            try (Cursor cursor = db.query(CHATS_SELECT + ALLOWED + roomClause + " ORDER BY r.lastActivityTime DESC")) {
+                while (cursor != null && cursor.moveToNext()) {
+                    checkCancelled();
+                    String id = cursor.getString(0);
+                    String name = cursor.getString(1);
+                    if (id == null || id.isEmpty()) continue;
+                    String display = (name == null || name.isEmpty())
+                            ? (fallbackRoomName == null ? "" : fallbackRoomName) : name;
+                    if (display.isEmpty()) continue;
+                    String rawAvatar = cleanUrl(cursor.getString(2));
+                    boolean isDirect = cursor.getInt(3) != 0;
+                    String roomType = cursor.getString(4);
+                    String directUserId = cursor.getString(5);
+                    if ((directUserId == null || directUserId.isEmpty()) && isDirect) {
+                        directUserId = roomHero.get(id);
+                    }
+                    boolean isGroup = !isDirect && "private_group".equals(roomType);
+                    String avatar = isDirect
+                            ? resolveAvatarUrl(userAvatars, directUserId, rawAvatar)
+                            : rawAvatar;
+                    titles.put(id, display);
+                    rooms.add(new ChatPeople.Member(id, display, avatar, 0, true, isGroup));
+                }
+            }
+
+            if (onlyRoomId != null && !titles.containsKey(onlyRoomId)
+                    && fallbackRoomName != null && !fallbackRoomName.isEmpty()) {
+                titles.put(onlyRoomId, fallbackRoomName);
+            }
+
+            try (Cursor cursor = db.query(PINS_SELECT + ALLOWED + roomClause + PINS_FILTER)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    checkCancelled();
+                    String roomId = cursor.getString(0);
+                    if (roomId == null || !titles.containsKey(roomId)) continue;
+                    hasPinState = true;
+                    parsePinnedState(roomId, cursor.getString(1), cursor.getString(2),
+                            pinnedKeys, embeddedPinnedEvents);
+                }
+            }
+
+            if (livePinnedEventIds != null && onlyRoomId != null) {
+                for (String eventId : livePinnedEventIds) {
+                    if (eventId != null && !eventId.isEmpty()) {
+                        pinnedKeys.add(eventKey(onlyRoomId, eventId));
+                        hasPinState = true;
+                    }
+                }
+            }
+
+            try (Cursor cursor = db.query(EDITS_SELECT + ALLOWED + roomClause + EDITS_FILTER)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    checkCancelled();
+                    String key = eventKey(cursor.getString(0), cursor.getString(1));
+                    if (!edits.containsKey(key) && !cursor.isNull(2)) {
+                        edits.put(key, cursor.getString(2));
+                    }
+                }
+            }
+
+            int rowCount = 0;
+            try (Cursor cursor = db.query(EVENTS_SELECT + ALLOWED + roomClause + EVENTS_FILTER)) {
+                while (cursor != null && cursor.moveToNext()) {
+                    if ((++rowCount & 127) == 0) checkCancelled();
+                    String roomId = cursor.getString(0);
+                    String eventId = cursor.getString(1);
+                    if (roomId == null || eventId == null) continue;
+                    String title = titles.get(roomId);
+                    if (title == null) continue;
+                    String key = eventKey(roomId, eventId);
+                    if (byKey.containsKey(key)) continue;
+
+                    String unsigned = cursor.getString(9);
+                    if (isRedactedUnsigned(unsigned)) continue;
+
+                    String raw = cursor.getString(6);
+                    // Relations belong to the original event, even after an edit.
+                    if (unsigned != null && unsigned.contains("m.thread")) {
+                        try {
+                            if (hasReplies(new JSONObject(unsigned))) threadRoots.add(key);
+                        } catch (JSONException ignored) { }
+                    }
+                    if (raw != null && raw.contains("m.thread")) {
+                        try {
+                            collectThreadParent(threadRoots, roomId, new JSONObject(raw));
+                        } catch (JSONException ignored) { }
+                    }
+                    if (cursor.getInt(8) != 0) {
+                        String edited = edits.get(key);
+                        if (edited != null && !edited.isEmpty()) {
+                            raw = edited;
+                        }
+                    }
+
+                    String senderId = cursor.getString(3);
+                    String resolvedAvatar = resolveAvatarUrl(userAvatars, senderId, cleanUrl(cursor.getString(5)));
+                    ChatSearchIndex.Message msg = parseEvent(
+                            roomId, title, eventId, cursor.getLong(2),
+                            senderId, cursor.getString(4), resolvedAvatar,
+                            cursor.getString(7), raw, pinnedKeys.contains(key));
+                    if (msg != null) {
+                        byKey.put(key, msg);
+                    }
+                }
+            }
+
+            // Include embedded pinned events from unsignedData.m.relations.m.room.pinned_events
+            // when the pinned target has not yet been paged into timeline_event.
+            for (Map.Entry<String, JSONObject> embedded : embeddedPinnedEvents.entrySet()) {
+                checkCancelled();
+                String key = embedded.getKey();
+                if (byKey.containsKey(key)) continue;
+                JSONObject ev = embedded.getValue();
+                int sep = key.indexOf('\0');
+                String roomId = key.substring(0, sep);
+                String eventId = key.substring(sep + 1);
+                String title = titles.get(roomId);
+                if (title == null) continue;
+                JSONObject unsignedObj = ev.optJSONObject("unsigned");
+                if (unsignedObj != null && unsignedObj.has("redacted_because")) continue;
+                JSONObject contentObj = ev.optJSONObject("content");
+                if (contentObj == null) continue;
+                if (hasReplies(unsignedObj)) threadRoots.add(key);
+                collectThreadParent(threadRoots, roomId, contentObj);
+                String senderId = ev.optString("sender", "");
+                long ts = ev.optLong("origin_server_ts", 0L);
+                String type = ev.optString("type", "m.room.message");
+                ChatSearchIndex.Message msg = parseEvent(
+                        roomId, title, eventId, ts,
+                        senderId, senderId, resolveAvatarUrl(userAvatars, senderId, null),
+                        type, contentObj.toString(), true);
+                if (msg != null) {
+                    byKey.put(key, msg);
+                }
+            }
+        } catch (RuntimeException exception) {
+            cacheOk = false;
+            if (presentationOverlay == null) {
+                throw exception;
+            }
+            ChatSearch.logFailure("Could not read cached chat database; using loaded messages", exception);
+        }
+
+        // Reconcile live presentation snapshot (room mode) through identical visibility & redaction rules.
+        if (onlyRoomId != null && presentationOverlay != null) {
+            String title = titles.getOrDefault(onlyRoomId, fallbackRoomName == null ? "" : fallbackRoomName);
+            for (ChatSearchIndex.VisibleEvent live : presentationOverlay) {
+                checkCancelled();
+                if (live == null || live.id == null) continue;
+                String key = eventKey(onlyRoomId, live.id);
+                if (live.redacted || isDeletedPlaceholder(live.body)) {
+                    byKey.remove(key);
+                    continue;
+                }
+                if (live.body.isEmpty() && live.media.isEmpty()) {
+                    byKey.remove(key);
+                    continue;
+                }
+                ChatSearchIndex.Message existing = byKey.get(key);
+                String mediaUrl = existing != null ? existing.mediaUrl : "";
+                int mediaWidth = existing != null ? existing.mediaWidth : 0;
+                int mediaHeight = existing != null ? existing.mediaHeight : 0;
+                String senderId = (live.senderId != null && !live.senderId.isEmpty())
+                        ? live.senderId : (existing != null ? existing.senderId : "");
+                String fallbackAv = (existing != null && existing.avatar != null && !existing.avatar.isEmpty())
+                        ? existing.avatar : cleanUrl(live.avatar);
+                String avatar = resolveAvatarUrl(userAvatars, senderId, fallbackAv);
+                String sender = (live.sender != null && !live.sender.isEmpty())
+                        ? live.sender : (existing != null ? existing.sender : "");
+                boolean pinned = pinnedKeys.contains(key) || (existing != null && existing.pinned);
+                byKey.put(key, new ChatSearchIndex.Message(
+                        live.id, senderId, sender, live.timestamp, live.body,
+                        avatar, onlyRoomId, title, live.media, mediaUrl, mediaWidth, mediaHeight, pinned));
+            }
+        }
+
+        // Collect unresolved pins (only for single-room Pins tab; never recover deleted text).
+        List<String> unresolved = new ArrayList<>();
+        if (onlyRoomId != null) {
+            for (String key : pinnedKeys) {
+                int sep = key.indexOf('\0');
+                if (sep > 0 && onlyRoomId.equals(key.substring(0, sep)) && !byKey.containsKey(key)) {
+                    unresolved.add(key.substring(sep + 1));
+                }
+            }
+        }
+
+        // Backfill direct chat avatars from room messages if directUserId/hero missed or had no Snoovatar.
+        Map<String, ChatPeople.Member> roomById = new HashMap<>(rooms.size() * 2);
+        if (!rooms.isEmpty()) {
+            Map<String, String> inferredPartnerAvatar = new HashMap<>();
+            for (ChatSearchIndex.Message m : byKey.values()) {
+                if (m.roomId == null || m.avatar == null || m.avatar.isEmpty()) continue;
+                boolean isSelf = currentUserId != null && currentUserId.equals(m.senderId);
+                if (!isSelf) inferredPartnerAvatar.putIfAbsent(m.roomId, m.avatar);
+            }
+            for (int i = 0; i < rooms.size(); i++) {
+                ChatPeople.Member r = rooms.get(i);
+                if (!r.group) {
+                    String inferred = inferredPartnerAvatar.get(r.id);
+                    boolean needsBackfill = r.avatar == null || !r.avatar.startsWith("http")
+                            || (inferred != null && isSnoovatarUrl(inferred) && !isSnoovatarUrl(r.avatar));
+                    if (needsBackfill && inferred != null) {
+                        r = new ChatPeople.Member(r.id, r.name, inferred, 0, true, false);
+                        rooms.set(i, r);
+                    }
+                }
+                roomById.put(r.id, r);
+            }
+        }
+
+        // Resolve after live overlays replace cached messages. Never synthesize missing roots.
+        for (String key : threadRoots) {
+            ChatSearchIndex.Message root = byKey.get(key);
+            if (root != null) root.threadRoot = true;
+        }
+        ChatSearchIndex index = new ChatSearchIndex(new ArrayList<>(byKey.values()), currentUserId);
+        return new ChatCache(rooms, roomById, index, pinnedKeys, unresolved, userAvatars,
+                hasPinState, cacheOk, currentUserId);
+    }
+
+    static boolean isSnoovatarUrl(String url) {
+        return url != null && url.contains("/snoovatar/") && !url.contains("-headshot");
+    }
+
+    private static void putUserAvatar(Map<String, String> map, String userId, String url) {
+        if (userId == null || userId.isEmpty() || url == null || url.isEmpty()) return;
+        map.put(userId, url);
+        String norm = normalizeUserKey(userId);
+        if (norm != null && !norm.equals(userId)) {
+            map.putIfAbsent(norm, url);
+        }
+    }
+
+    private static String lookupUserAvatar(Map<String, String> map, String userId) {
+        if (userId == null || userId.isEmpty()) return null;
+        String exact = map.get(userId);
+        if (exact != null && !exact.isEmpty()) return exact;
+        String norm = normalizeUserKey(userId);
+        if (norm != null) {
+            String byNorm = map.get(norm);
+            if (byNorm != null && !byNorm.isEmpty()) return byNorm;
+        }
+        return null;
+    }
+
+    private static String normalizeUserKey(String userId) {
+        if (userId == null || userId.isEmpty()) return null;
+        String s = userId.startsWith("@") ? userId.substring(1) : userId;
+        int colon = s.indexOf(':');
+        if (colon > 0) s = s.substring(0, colon);
+        return s.isEmpty() ? null : s;
+    }
+
+    /** Matches Reddit's ChatAvatarResolver (tjo0.e) priority: snoovatar -> isNsfw default -> icon -> default. */
+    static String pickUserAvatar(String userId, String snoovatarUrl, String iconUrl,
+                                 String matrixAvatarUrl, boolean isNsfw) {
+        if (snoovatarUrl != null && !snoovatarUrl.isEmpty()) return snoovatarUrl;
+        if (isNsfw) return defaultRedditAvatarUrl(userId);
+        if (iconUrl != null && !iconUrl.isEmpty()) return iconUrl;
+        if (matrixAvatarUrl != null && matrixAvatarUrl.startsWith("http")) return matrixAvatarUrl;
+        String fallback = defaultRedditAvatarUrl(userId);
+        return fallback != null ? fallback : matrixAvatarUrl;
+    }
+
+    static String resolveAvatarUrl(Map<String, String> userAvatars, String userId, String fallback) {
+        String known = lookupUserAvatar(userAvatars, userId);
+        if (known != null && !known.isEmpty()) return known;
+        if (fallback != null && fallback.startsWith("http")) return fallback;
+        String defaultUrl = defaultRedditAvatarUrl(userId);
+        if (defaultUrl != null) return defaultUrl;
+        return fallback;
+    }
+
+    /** Computes Reddit's deterministic default avatar URL (same base-36 mod 8 formula as nuf.a). */
+    static String defaultRedditAvatarUrl(String userId) {
+        if (userId == null || userId.isEmpty()) return null;
+        String local = userId.startsWith("@") ? userId.substring(1) : userId;
+        int colon = local.indexOf(':');
+        if (colon > 0) local = local.substring(0, colon);
+        int underscore = local.lastIndexOf('_');
+        String base36 = underscore >= 0 ? local.substring(underscore + 1) : local;
+        if (base36.isEmpty()) return null;
+        try {
+            long numeric = Long.parseLong(base36, 36);
+            if (numeric < 0) return null;
+            return "https://www.redditstatic.com/avatars/defaults/v2/avatar_default_" + (numeric % 8L) + ".png";
+        } catch (NumberFormatException ignored) {
+            return null;
+        }
+    }
+
+    private static String cleanUrl(String url) {
+        if (url == null || url.isEmpty()) return null;
+        return url.replace("&amp;", "&");
+    }
+
+    static ChatSearchIndex.Message parseEvent(String roomId, String roomName, String eventId, long timestamp,
+                                              String senderId, String senderName, String senderAvatar,
+                                              String eventType, String rawContent, boolean pinned) {
+        if (rawContent == null || rawContent.isEmpty()) return null;
+        try {
+            JSONObject content = new JSONObject(rawContent);
+            if (content.has("m.new_content")) {
+                JSONObject replacement = content.optJSONObject("m.new_content");
+                if (replacement != null) content = replacement;
+            }
+            if (content.optBoolean("removed") || content.optBoolean("redacted")
+                    || content.has("moderation_status")) {
+                return null;
+            }
+            String body = content.optString("body", "");
+            if (isDeletedPlaceholder(body)) return null;
+
+            String msgType = content.optString("msgtype", "");
+            String media = "";
+            String mediaUrl = "";
+            int mediaWidth = 0;
+            int mediaHeight = 0;
+            if ("m.sticker".equals(eventType)) {
+                media = "sticker";
+                mediaUrl = extractMediaUrl(content);
+                JSONObject info = content.optJSONObject("info");
+                if (info != null) {
+                    mediaWidth = info.optInt("w", 0);
+                    mediaHeight = info.optInt("h", 0);
+                }
+            } else if ("m.image".equals(msgType)) {
+                JSONObject info = content.optJSONObject("info");
+                media = info != null && "image/gif".equals(info.optString("mimetype")) ? "gif" : "image";
+                mediaUrl = extractMediaUrl(content);
+                if (info != null) {
+                    mediaWidth = info.optInt("w", 0);
+                    mediaHeight = info.optInt("h", 0);
+                    if (mediaWidth <= 0 || mediaHeight <= 0) {
+                        JSONObject thumbInfo = info.optJSONObject("thumbnail_info");
+                        if (thumbInfo != null) {
+                            mediaWidth = thumbInfo.optInt("w", 0);
+                            mediaHeight = thumbInfo.optInt("h", 0);
+                        }
+                    }
+                }
+            } else if ("m.text".equals(msgType) || "m.emote".equals(msgType) || "m.notice".equals(msgType)) {
+                if (body.isEmpty()) return null;
+            } else {
+                return null;
+            }
+            if (body.isEmpty() && media.isEmpty()) return null;
+
+            String displaySender = (senderName != null && !senderName.isEmpty())
+                    ? senderName : fallbackSenderName(senderId);
+            return new ChatSearchIndex.Message(
+                    eventId, senderId, displaySender, timestamp, body,
+                    senderAvatar, roomId, roomName, media, mediaUrl, mediaWidth, mediaHeight, pinned);
+        } catch (JSONException invalid) {
+            return null;
+        }
+    }
+
+    private static String extractMediaUrl(JSONObject content) {
+        if (content.optBoolean("com.reddit.nsfw_image")) {
+            String blurred = content.optString("com.reddit.blurred_url", "");
+            if (!blurred.isEmpty()) return blurred;
+        }
+        String url = content.optString("url", "");
+        if (!url.isEmpty()) return url;
+        JSONObject info = content.optJSONObject("info");
+        return info != null ? info.optString("thumbnail_url", "") : "";
+    }
+
+    private static void parsePinnedState(String roomId, String contentJson, String unsignedJson,
+                                         Set<String> pinnedKeys, Map<String, JSONObject> embedded) {
+        if (unsignedJson != null && !unsignedJson.isEmpty()) {
+            try {
+                JSONObject unsigned = new JSONObject(unsignedJson);
+                JSONObject relations = unsigned.optJSONObject("m.relations");
+                JSONObject map = relations != null ? relations.optJSONObject("m.room.pinned_events") : null;
+                if (map != null) {
+                    Iterator<String> keys = map.keys();
+                    while (keys.hasNext()) {
+                        String eventId = keys.next();
+                        if (eventId == null || eventId.isEmpty()) continue;
+                        String key = eventKey(roomId, eventId);
+                        pinnedKeys.add(key);
+                        JSONObject ev = map.optJSONObject(eventId);
+                        if (ev != null) embedded.putIfAbsent(key, ev);
+                    }
+                }
+            } catch (JSONException ignored) {}
+        }
+        if (contentJson != null && !contentJson.isEmpty()) {
+            try {
+                JSONObject content = new JSONObject(contentJson);
+                JSONArray array = content.optJSONArray("pinned");
+                if (array != null) {
+                    for (int i = 0; i < array.length(); i++) {
+                        String eventId = array.optString(i, "");
+                        if (!eventId.isEmpty()) pinnedKeys.add(eventKey(roomId, eventId));
+                    }
+                }
+            } catch (JSONException ignored) {}
+        }
+    }
+
+    private static boolean hasReplies(JSONObject unsigned) {
+        JSONObject relations = unsigned == null ? null : unsigned.optJSONObject("m.relations");
+        JSONObject thread = relations == null ? null : relations.optJSONObject("m.thread");
+        return thread != null && thread.optInt("count", 0) > 0;
+    }
+
+    private static void collectThreadParent(Set<String> roots, String room, JSONObject content) {
+        JSONObject relation = content.optJSONObject("m.relates_to");
+        if (relation == null || !"m.thread".equals(relation.optString("rel_type"))) return;
+        String parent = relation.optString("event_id", "");
+        if (!parent.isEmpty()) roots.add(eventKey(room, parent));
+    }
+
+    private static boolean isRedactedUnsigned(String unsignedJson) {
+        if (unsignedJson == null || unsignedJson.isEmpty() || !unsignedJson.contains("redacted_because")) {
+            return false;
+        }
+        try {
+            return new JSONObject(unsignedJson).has("redacted_because");
+        } catch (JSONException ignored) {
+            return true;
+        }
+    }
+
+    private static boolean isDeletedPlaceholder(String body) {
+        return "[removed]".equals(body) || "[deleted]".equals(body);
+    }
+
+    private static String fallbackSenderName(String senderId) {
+        if (senderId == null || senderId.isEmpty()) return "";
+        int colon = senderId.indexOf(':');
+        return colon > 1 ? senderId.substring(1, colon) : senderId;
+    }
+
+    private static String eventKey(String roomId, String eventId) {
+        return roomId + "\0" + eventId;
+    }
+
+    private static String sqlLiteral(String value) {
+        return "'" + value.replace("'", "''") + "'";
+    }
+
+    private static void checkCancelled() throws InterruptedException {
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+    }
+
+    private static List<ChatSearchIndex.VisibleEvent> projectVisible(List<?> source, String roomId)
+            throws InterruptedException {
+        if (source == null || source.isEmpty()) return Collections.emptyList();
+        List<ChatSearchIndex.VisibleEvent> result = new ArrayList<>(source.size());
+        for (Object item : source) {
+            checkCancelled();
+            ChatSearchIndex.VisibleEvent event = ChatSearchIndex.readMessage(item, roomId);
+            if (event != null) result.add(event);
+        }
+        return result;
+    }
+
+    private static Set<String> projectPinnedIds(List<?> source, String roomId) throws InterruptedException {
+        if (source == null || source.isEmpty()) return Collections.emptySet();
+        Set<String> result = new LinkedHashSet<>();
+        for (Object item : source) {
+            checkCancelled();
+            ChatSearchIndex.VisibleEvent event = ChatSearchIndex.readMessage(item, roomId);
+            if (event != null && event.id != null && !event.redacted) {
+                result.add(event.id);
+            }
+        }
+        return result;
+    }
+
+    static String safeCurrentUserId(Object session) {
+        if (session == null) return null;
+        try {
+            return currentUserId(session);
+        } catch (RuntimeException exception) {
+            ChatSearch.logFailure("Could not read current Matrix user ID", exception);
+            return null;
+        }
+    }
+
+    private static Cursor safeQueryUsers(String sql) {
+        try {
+            return queryUsers(sql);
+        } catch (RuntimeException exception) {
+            return null;
+        }
+    }
+
+    // Replaced at patch time with active Matrix session SQLite, MatrixUsersDB & SessionParams bridges.
     private static Cursor query(Object session, String sql) { throw new IllegalStateException(); }
+    private static Cursor queryUsers(String sql) { throw new IllegalStateException(); }
+    private static String currentUserId(Object session) { throw new IllegalStateException(); }
 }

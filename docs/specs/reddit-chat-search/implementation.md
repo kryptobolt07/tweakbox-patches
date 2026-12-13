@@ -19,12 +19,12 @@ R01–R06 and C01 cover the next offline build. C02 requires a separate decision
 
 | ID | Task | Files | Depends on | Verify | Status |
 |---|---|---|---|---|---|
-| R01 | Map Chats home variants, insertion row and session ownership without an open room | Fingerprints.kt, ChatSearchPatch.kt | B01 | One unique match per hook, session and native navigation available from home | todo |
-| R02 | Separate home and room entry, state and return paths | ChatSearch.java, ChatSearchMode.java, ChatPeople.kt | R01 | X10, no room model needed at home | todo |
-| R03 | Give each avatar one image or placeholder and reset on recycle | ChatSearchRows.java, ChatPeople.java, ChatPeople.kt | A05 | X11 with cached, missing and delayed images | todo |
-| R04 | Preserve scrollable content tabs across query changes | ChatSearchMode.java, ChatSearchRows.java, Fingerprints.kt | R02, R03 | X12, direct and group, empty and typed | todo |
-| R05 | Bind anchored menu, pickers and stable IDs to fixed scope | ChatFilters.java, ChatQuery.java, ChatSearchIndex.java | R02 | X13, OR, duplicate names, inclusive dates and filter-only queries | todo |
-| R06 | Check performance and package one user test build | ChatCache.java, verification record | R04, R05, C01 | X14, L0–L2, enabled and default x86_64 | todo |
+| R01 | Map Chats home variants, insertion row and session ownership without an open room | Fingerprints.kt, ChatHome.kt | B01 | One unique match per hook, session and native navigation available from home (`[note:chat-home]`) | done |
+| R02 | Separate home and room entry, state and return paths | ChatSearch.java, ChatSearchMode.java, ChatHome.kt | R01 | X10, no room model needed at home | done |
+| R03 | Give each avatar one image or placeholder and reset on recycle | ChatAvatarView.java, ChatSearchRows.java, ChatPeople.java, ChatPeople.kt | A05 | X11, peeking Snoovatar (`TopCrop` + `FullyRoundedBottom`) and circular profile icons with Glide clear | done |
+| R04 | Preserve scrollable content tabs across query changes | ChatSearchMode.java, ChatSearchRows.java, Fingerprints.kt | R02, R03 | X12, direct and group, empty and typed, 3-col Media grid, Pins, Links, user-selected tab retention | done |
+| R05 | Bind anchored menu, pickers and stable IDs to fixed scope | ChatFilters.java, ChatFilterPills.java, ChatDatePicker.java, ChatQuery.java, ChatSearchIndex.java | R02 | X13, OR, duplicate names, fixed-height calendar + Month/Year screens, scrollable inline filter pills & warnings | done |
+| R06 | Check performance and package one user test build | ChatCache.java, verification record | R04, R05, C01 | X14, L0–L2, latest enabled `20261213-173626-AN4PYd` and default `20261213-154941-Sw3qZh` x86_64 | done |
 | A01 | Trace timeline, paging and session ownership | [Dossier](../../apps/reddit/README.md#chat) | — | Compare the presentation snapshot against the SDK [note:chat-search] | done |
 | A02 | Define stage A and acceptance criteria | [Product](README.md) | A01 | Review X1–X7 | done |
 | A03 | Register the opt-in patch, extension and pin | ChatSearchPatch.kt, Constants.kt, extensions/reddit | A02 | L0–L2 with explicit enable and default control | done |
@@ -37,10 +37,10 @@ R01–R06 and C01 cover the next offline build. C02 requires a separate decision
 | B01 | Read visible joined chats from the active session and open results | ChatCache.java, ChatCache.kt, ChatPeople.kt | A06 | Validate SQL scope and patch bridges | done |
 | B02 | Add filters, phrases, boolean operators and date ranges | ChatQuery.java, ChatFilters.java | B01 | Synthetic query checks | done |
 | B03 | Exercise cache, navigation and filters in one device pass | Verification record below | B01, B02, R06 | X8–X14 on x86_64 first | todo |
-| C01 | Unify local reader and verify room parity | [History](history.md) | R02 | H1, H4 | todo |
+| C01 | Unify local reader and verify room parity | [History](history.md) | R02 | H1, H4 (65/65 offline SQLite & perf checks pass) | done |
 | C02 | Prove account store and safe gap scheduler before opt-in | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5 | todo |
 
-See [Kotlin fingerprints and hooks](hooks.md).
+See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](verification.md).
 
 ### Implementation constraints
 
@@ -49,70 +49,17 @@ See [Kotlin fingerprints and hooks](hooks.md).
 - Measure cold open, warm queries and rapid edits with 20,000 synthetic rows. Verify no cache scan on home render, no SQL, image decoding or message indexing on the UI thread, one cache read per unchanged snapshot and binding only visible rows. Bound edit work too. Check cancellation, recycled rows, cache invalidation and memory after closing.
 
 ## Dead ends
+- `@v2026.49.0` The 44 × 48 dp top crop cut off the torso. Give the portrait 58 dp of height and round the artwork independently of the smaller backdrop.
 
+- `@v2026.49.0` Closing the global search overlay *before* calling `ChatPeople.openFromHome` (or deferring Back return with `post`) flashes native Chats home during async screen transitions, and leaving `displayedKey` blank on restore lets initial `resetScroll` clobber `(scrollIndex, scrollTop)`. Keep the overlay mounted until the destination conversation binds (`SearchButton`), restore synchronously from `RenderedSnapshot`, and apply the scroll anchor after `ListView` layout (now an invariant in `extensions/AGENTS.md`).
+- `@v2026.49.0` Querying only `RoomSessionDatabase.users` misses Snoovatars stored in `MatrixUsersDB` (`matrix-users-db`, `RedditUserEntity`), and `ScaleType.CENTER_CROP` on a non-square `44×48dp` peeking Snoovatar slot causes Glide to pre-crop circular profile icon borders. Read `MatrixUsersDB` first (with read-only file fallback and `room_summary_heroes`) and keep `ChatAvatarView` on `FIT_CENTER` with custom `TopCrop` + `FullyRoundedBottom` / `CIRCLE` drawing `[note:chat-content-avatar]`.
+- `@v2026.49.0` Inserting the global search launcher inside `CreateChatsContent` renders below the V1/V2 tab bar and filter chips, duplicates across Joined and Requests tabs, and is absent on Unread/Threads. Insert as the first child of the top column in both Chats home variants (`ChatHomeScreen` V1 and `ChatV2HomeScreen` V2) instead `[note:chat-home]`.
+- `@v2026.49.0` Setting `default_snoovatar` as a View `background` on `AvatarView` children caused double Snoos behind both `icon_user_fill` on cache miss and transparent loaded PNGs. Furthermore, `AvatarView`'s static loader skips cancellation/reset when `url == null` and horizontally mirrors avatars when bitmask bit `2` is unset. Replaced with a single-slot circular `ImageView` driven by cache-only Glide with explicit `clear`, `placeholder`, and `error` drawables `[note:chat-content-avatar]`.
+- `@v2026.49.0` Querying `edition_of_event` without filtering `editionEventType IS NULL` overwrites unedited message bodies with `com.reddit.url_preview` and moderation rows (timestamp 0), silently dropping messages. Filter to real `m.replace` edits only `[note:chat-content-avatar]`.
+- `@v2026.49.0` Reddit `2026.49.0` has no structured `m.mentions` targets (mentions are regex-parsed from plain text); per spec, the Mentions filter is omitted and typed `mentions:` emits an inline explanation `[note:chat-content-avatar]`.
+- `@v2026.49.0` Reading only `event.content.pinned` for `m.room.pinned_events` misses Reddit's primary pin map in `event.unsignedData["m.relations"]["m.room.pinned_events"]`. Read both sources and overlay the active room's live pinned flow `[note:chat-content-avatar]`.
 - `@v2026.49.0` The design in `6b89d76` assumed a bottom sheet with Apply. The follow-up screenshots show a menu anchored to the sliders button and a scrollable category row. Use a single anchored menu and commit individual choices. The sheet was never built.
-
 - `@v2026.49.0` Build `5fc6d84` buried global search in a room switch and changed scope on media selection. The user requested global entry from Chats home and Discord-style browse and result modes. Retire the permanent filter strip and per-filter popups.
 - `@v2026.49.0` The user reported an overlapping Snoo. The prototype sets fallback backgrounds on multiple avatar children. Verify the exact layer and adjacent button bounds before fixing. Use one exclusive placeholder.
-
 - `@v2026.49.0` The first dialog sheet felt detached from the header. The dropdown prototype proved the motion and jump but lacked room for avatar rows, dates and members. Keep the motion and match bar in the full screen.
 - `@v2026.49.0` Reply quotes provide no jump path in this build. Use the same scroll event as an event deep link. See the [prototype journal](../../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
-
-## Expectations
-
-| ID | Must be true | Level | Evidence | Result |
-|---|---|---|---|---|
-| X1 | Experimental pin and opt-in default | L1–L2 | Compatibility, enabled and default results | Pass |
-| X2 | Header opens the screen in all themes and preserves the draft | L3 | Full screen opened in a signed-in direct chat | Themes and populated draft pending |
-| X3 | Correct highlights, rows, grouping, edits, redactions and session boundaries | L3 | Mixed-case match, no match, clear and retype on emulator | Partial, avatar fallback and boundary cases pending |
-| X4 | Jump, flash, step, reopen with previous query | L3 | Selection, count and reopen on emulator | Partial, offscreen jump and stepping pending |
-| X5 | Members tab in groups, profile opens | L3 | Bridges validated | Group device check pending |
-| X6 | Offline, no persisted messages or search requests | L3 + review | In-memory worker, no network client | Pass for loaded text on emulator |
-| X7 | Applying defaults leaves chat intact | L2–L3 | DEX comparison and stock header | Pass on emulator |
-| X8 | All chats respects joined and hidden state, edits, account and coverage | L3 | Synthetic SQLite fixtures | Pending on device |
-| X9 | Filters combine with text and cross-room navigation opens the right message | L3 | Query tests and bridge validation | Pending on device |
-| X10 | Global starts on Chats home, with a working return path and no room dependency | L3 | Home and cross-room walkthrough | Proposed |
-| X11 | Exactly one avatar or fallback, separate from buttons on recycled rows | L3 | Overlap reported on prototype | Open |
-| X12 | Horizontal tabs reveal selection and preserve content and scroll on type, filter and clear | L3 | Direct and group walkthrough | Proposed |
-| X13 | Anchored menu supports one-step selection, cancel, removal and fixed room scope | Unit + L3 | Filter matrix and walkthrough | Proposed |
-| X14 | No idle scans, stale results or UI-thread indexing | Fixture + L3 | Timings and scroll checks | Proposed |
-
-## Standing checks
-
-| ID | Check | Evidence | Result |
-|---|---|---|---|
-| S1 | Unique fingerprint matches | Enabled run with `--validate` | Pass on universal APKM |
-| S2 | Stable anchors and types | Kotlin and generated references reviewed | Pass |
-| S3 | Disabled has no UI or work | Zero applied patches, identical DEX, stock header | Pass on emulator |
-| S4 | Fail on missing matches | `match()` review and repo checks | Pass |
-| S5 | Extension API 26 floor | `./gradlew buildAndroid check`, Android lint | Pass |
-| S6 | Exception handling and private logs | Hook review and filtered logcat | Pass on tested prototype paths |
-| S7 | Other patches for Reddit in this bundle | First Reddit patch | n/a |
-| S8 | English resources and patch naming | Resource and metadata review | Pass |
-
-## Verification record
-
-- **2026-12-09** — The dropdown prototype ran on the signed-in Android 15 x86_64 emulator. See the [journal](../../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
-- **2026-12-12** — `./gradlew buildAndroid check` passed. Morphe Desktop 2.6.3 validated both builds from the universal `2026.49.0` APKM. Reproduce with the commands below. Evidence lives under `artifacts/patched/original/<run-id>/`.
-
-```bash
-scripts/patch-apk.sh --quiet analysis/com.reddit.frontpage/2026.49.0/original.apkm -- --striplibs=x86_64 -e "Search chat messages"
-scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/original.apkm -- --striplibs=x86_64
-```
-
-| Run ID | Selection | Result |
-|---|---|---|
-| `20261212-203356-0sgaIx` | Default | Stock header on the signed-in emulator, all 11 DEX hashes matched the base |
-| `20261212-203412-ePyYc4` | Enabled | Reproduced an invisible result list after clear and retype |
-| `20261212-203911-2nyOCJ` | Enabled after fix | Requested patch applied, zero failures. Passed the regression sequence online and offline |
-| `20261212-204111-xRjEk4` | Final default | Zero applied, zero failures. All 11 DEX hashes matched the base again |
-
-**L3 regression sequence** — Install with `adb -s emulator-5554 install -r <run-dir>/original-patched.apk` on `tweakbox-api35` (Android 15, x86_64). Open an already-read conversation, search for a visible word with changed case, verify the excerpt, append a nonmatching suffix, clear and retype. Tap the first row and check the selection count, reopen results and close. Repeat offline after loading the chat. Both runs passed with no `TweakboxChatSearch` warnings or crash entries. Connectivity was restored.
-
-- **2026-12-13** — Full screen `20261213-134329-fEEU12` passed the signed-in direct chat sequence through mixed case, no match, clear, retype, select, reopen and clear recents on x86_64. Avatars were missing in manual review.
-- **2026-12-13** — Batch `20261213-135800-v27jRI` passed Gradle check, patch validation, rebuild and signing for x86_64. Local fixtures passed 16 query checks on 20,000 synthetic rows (including a filter across OR and filter-only results) and all three SQL projections against mixed synthetic rooms. These checks exercise logic independently of the app schema.
-- **Next build** — After R06, hand the [single manual pass](screens.md#one-manual-pass) to the user. Record results by run ID. Check visibility and account isolation with synthetic fixtures. Arm64-v8a needs its own build and separate evidence.
-
-## Known limits
-
-Prototype coverage varies by entry. Recheck the schema and Compose keys on every pin change. Verify links and mentions with bubble highlights active [note:chat-highlight]. The excerpt emphasizes the first positive search term. Cached avatars can miss and use the app's default image.

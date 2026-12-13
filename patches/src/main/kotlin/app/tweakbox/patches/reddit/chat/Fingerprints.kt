@@ -6,6 +6,7 @@ import app.morphe.patcher.InstructionLocation.MatchAfterWithin
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
+import app.morphe.patcher.newInstance
 import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.Opcode
 
@@ -18,6 +19,11 @@ internal const val MESSAGE_TYPE = "Lcom/reddit/matrix/domain/model/MessageType;"
 internal const val FUNCTION_1 = "Lkotlin/jvm/functions/Function1;"
 internal const val CHAT_VIEW_MODEL = "Lcom/reddit/matrix/feature/chat/ChatViewModel;"
 internal const val COMPOSITION_VIEW_MODEL = "Lcom/reddit/screen/presentation/CompositionViewModel;"
+internal const val CHAT_HOME_SCREEN = "Lcom/reddit/matrix/feature/home/ChatHomeScreen;"
+internal const val CHAT_V2_HOME_SCREEN = "Lcom/reddit/matrix/feature/home/v2/ChatV2HomeScreen;"
+internal const val CHAT_HOME_VIEW_MODEL = "Lcom/reddit/matrix/feature/home/ChatHomeViewModel;"
+internal const val CHAT_V2_HOME_VIEW_MODEL = "Lcom/reddit/matrix/feature/home/v2/ChatV2HomeViewModel;"
+internal const val CREDENTIALS = "Lorg/matrix/android/sdk/api/auth/data/Credentials;"
 
 // Compose group keys for the pinned build. The first object field read follows the skip branch.
 internal object ChatHeaderActionsFingerprint : Fingerprint(
@@ -36,6 +42,90 @@ internal object ComposeAndroidViewFingerprint : Fingerprint(
     filters = listOf(literal(-0x6a521d79)),
 )
 
+internal object FillMaxWidthFingerprint : Fingerprint(
+    name = "<clinit>",
+    returnType = "V",
+    filters = listOf(
+        fieldAccess(
+            definingClass = "Landroidx/compose/foundation/layout/Direction;",
+            name = "Horizontal",
+            opcode = Opcode.SGET_OBJECT,
+        ),
+        fieldAccess(opcode = Opcode.SPUT_OBJECT, location = MatchAfterWithin(4)),
+    ),
+)
+
+internal object ChatHomeViewStateFingerprint : Fingerprint(
+    strings = listOf("ChatHomeViewState(tabsViewState="),
+)
+
+internal object ChatV2HomeViewStateFingerprint : Fingerprint(
+    strings = listOf("ChatV2HomeViewState(tabsViewState="),
+)
+
+internal object ChatHomeScreenRenderFingerprint : Fingerprint(
+    definingClass = CHAT_HOME_SCREEN,
+    returnType = "V",
+    filters = listOf(
+        literal(-0x2dc86f88),
+        methodCall(definingClass = CHAT_HOME_SCREEN, returnType = CHAT_HOME_VIEW_MODEL),
+    ),
+)
+
+internal object ChatV2HomeScreenRenderFingerprint : Fingerprint(
+    definingClass = CHAT_V2_HOME_SCREEN,
+    returnType = "V",
+    filters = listOf(
+        literal(0x2795f94a),
+        methodCall(definingClass = CHAT_V2_HOME_SCREEN, returnType = CHAT_V2_HOME_VIEW_MODEL),
+    ),
+)
+
+internal object ChatHomeHeaderColumnFingerprint : Fingerprint(
+    returnType = "V",
+    filters = listOf(
+        literal(0x78faf403),
+        methodCall(parameters = listOf("I"), location = MatchAfterImmediately()),
+        fieldAccess(definingClass = "Landroidx/compose/ui/node/d;", name = "d", opcode = Opcode.SGET_OBJECT),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterWithin(4)),
+    ),
+)
+
+internal object ChatV2HomeHeaderColumnFingerprint : Fingerprint(
+    returnType = "V",
+    filters = listOf(
+        literal(0x7247e621),
+        methodCall(parameters = listOf("I"), location = MatchAfterImmediately()),
+        string("chat_inbox_tabs"),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterWithin(5)),
+    ),
+)
+
+internal object HomeSessionChainFingerprint : Fingerprint(
+    definingClass = CHAT_V2_HOME_VIEW_MODEL,
+    filters = listOf(
+        fieldAccess(opcode = Opcode.IGET_OBJECT),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterImmediately()),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterImmediately()),
+        newInstance(
+            "Lcom/reddit/matrix/data/repository/MatrixBadgingRepositoryImpl\$invitesCountFlow\$\$inlined\$flatMapLatest\$1;",
+            location = MatchAfterImmediately(),
+        ),
+    ),
+)
+
+internal object SessionParamsFingerprint : Fingerprint(
+    strings = listOf("SessionParams(credentials="),
+)
+
+internal object CredentialsFingerprint : Fingerprint(
+    definingClass = CREDENTIALS,
+    filters = listOf(
+        string("Credentials(userId="),
+        nextObjectField("Ljava/lang/String;"),
+    ),
+)
+
 internal object ChatViewStateFingerprint : Fingerprint(
     filters = listOf(
         string("ChatViewState(session="), nextObjectField(),
@@ -50,9 +140,11 @@ internal object ScrollToMessageFingerprint : Fingerprint(
     strings = listOf("ScrollToMessage(eventId="),
 )
 
+// R8 batches toString constants so displayName is read immediately after ", directUserId=".
 internal object RoomStateFingerprint : Fingerprint(
     filters = listOf(
         string("RoomSummaryViewState(roomId="), nextObjectField("Ljava/lang/String;"),
+        string(", directUserId="), nextObjectField("Ljava/lang/String;"),
         string(", membership="), nextObjectField(MEMBERSHIP),
         string(", roomType="), nextObjectField(ROOM_TYPE),
     ),
@@ -141,6 +233,16 @@ internal object JoinedMembersFingerprint : Fingerprint(
         fieldAccess(name = "this\$0", opcode = Opcode.IGET_OBJECT),
         fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterImmediately()),
         methodCall(parameters = listOf("Ljava/lang/Object;"), location = MatchAfterImmediately()),
+    ),
+)
+
+internal object PinnedMessagesObserverFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/matrix/data/repository/RoomRepositoryImpl\$setupRoomObservers\$6;",
+    name = "invokeSuspend",
+    filters = listOf(
+        fieldAccess(name = "this\$0", opcode = Opcode.IGET_OBJECT),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterImmediately()),
+        newInstance("Ljava/util/ArrayList;", location = MatchAfterImmediately()),
     ),
 )
 

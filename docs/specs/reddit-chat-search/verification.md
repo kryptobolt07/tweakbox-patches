@@ -1,0 +1,77 @@
+# Reddit — Chat Search verification
+
+- **Parent:** [Chat Search](README.md)
+- **Updated:** `2026-12-13`
+- **Verified:** `2026.49.0`
+- **Summary:** Acceptance expectations (X1–X14), standing checks (S1–S8), offline fixtures, and run-ID verification log.
+
+## Expectations
+
+| ID | Must be true | Level | Evidence | Result |
+|---|---|---|---|---|
+| X1 | Experimental pin and opt-in default | L1–L2 | Compatibility, enabled and default results | Pass |
+| X2 | Header opens the screen in all themes and preserves the draft | L3 | Full screen opened in a signed-in direct chat | Themes and populated draft pending |
+| X3 | Correct highlights, rows, grouping, edits, redactions and session boundaries | L3 | Mixed-case match, no match, clear and retype on emulator | Partial, boundary cases pending |
+| X4 | Jump, flash, step, reopen with previous query | L3 | Selection, count and reopen on emulator | Partial, offscreen jump and stepping pending |
+| X5 | Members tab in groups, profile opens | L3 | Bridges validated | Group device check pending |
+| X6 | Offline, no persisted messages or search requests | L3 + review | In-memory worker, no network client | Pass for loaded text on emulator |
+| X7 | Applying defaults leaves chat intact | L2–L3 | DEX comparison (`11/11` identical) and stock header | Pass on emulator |
+| X8 | All chats respects joined and hidden state, edits, account and coverage | L3 | Real SQLite fixtures (65/65 checks) | Offline pass; device pass pending |
+| X9 | Filters combine with text and cross-room navigation opens the right message | L3 | Query tests and bridge validation | Offline pass; device pass pending |
+| X10 | Global starts on Chats home, with a working return path and no room dependency | L3 | V1 & V2 home hooks validated uniquely; zero-flash overlay handoff & exact Back scroll restore wired | Ready for device pass |
+| X11 | Exactly one avatar or fallback, separate from buttons on recycled rows | L3 | Single-slot `ChatAvatarView` (peeking Snoovatar & circular icon, `FIT_CENTER`) with Glide clear | Ready for device pass |
+| X12 | Horizontal tabs reveal selection and preserve content and scroll on type, filter and clear | L3 | Scrollable tab strip, Media/Pins/Links/Members/Chats/Messages, user-selected tab retention | Ready for device pass |
+| X13 | Anchored menu supports one-step selection, cancel, removal and fixed room scope | Unit + L3 | 65/65 offline SQLite & query checks passed (OR, duplicate IDs, dates, warnings) | Offline pass; device pass pending |
+| X14 | No idle scans, stale results or UI-thread indexing | Fixture + L3 | 20.5k warm p95 `1.42–2.44 ms`, 100k warm p95 `4.16 ms`; lazy home launcher | Offline pass; device pass pending |
+
+## Standing checks
+
+| ID | Check | Evidence | Result |
+|---|---|---|---|
+| S1 | Unique fingerprint matches | Enabled run with `--validate` | Pass on universal APKM |
+| S2 | Stable anchors and types | Kotlin and generated references reviewed | Pass |
+| S3 | Disabled has no UI or work | Zero applied patches, identical DEX, stock header | Pass on emulator |
+| S4 | Fail on missing matches | `match()` review and repo checks | Pass |
+| S5 | Extension API 26 floor | `./gradlew buildAndroid check`, Android lint | Pass |
+| S6 | Exception handling and private logs | Hook review and filtered logcat | Pass on tested prototype paths |
+| S7 | Other patches for Reddit in this bundle | First Reddit patch | n/a |
+| S8 | English resources and patch naming | Resource and metadata review | Pass |
+
+## Verification record
+
+- **2026-12-09** — The dropdown prototype ran on the signed-in Android 15 x86_64 emulator. See the [journal](../../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
+- **2026-12-12** — `./gradlew buildAndroid check` passed. Morphe Desktop 2.6.3 validated both builds from the universal `2026.49.0` APKM. Reproduce with:
+
+```bash
+scripts/patch-apk.sh --quiet analysis/com.reddit.frontpage/2026.49.0/original.apkm -- --striplibs=x86_64 -e "Search chat messages"
+scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/original.apkm -- --striplibs=x86_64
+```
+
+| Run ID | Selection | Result |
+|---|---|---|
+| `20261212-203356-0sgaIx` | Default | Stock header on signed-in emulator, all 11 DEX hashes matched base |
+| `20261212-203412-ePyYc4` | Enabled | Reproduced invisible result list after clear and retype |
+| `20261212-203911-2nyOCJ` | Enabled after fix | Requested patch applied, zero failures; passed online/offline regression |
+| `20261212-204111-xRjEk4` | Final default | Zero applied, zero failures; all 11 DEX hashes matched base |
+| `20261213-134329-fEEU12` | Full screen | Passed direct chat sequence on x86_64; avatars missing in manual review |
+| `20261213-135800-v27jRI` | Prototype filters | Passed Gradle check, patch validation, and 16 synthetic query checks |
+| `20261213-154911-s0vklH` | R01–R06 + C01 enabled | All fingerprints unique (`--validate`), `Search chat messages` applied, zero errors |
+| `20261213-154941-Sw3qZh` | R01–R06 + C01 default | Zero applied patches; `11/11` DEX SHA-256 hashes identical to `base.apk` |
+| `20261213-162318-DfxZks` | Reddit-native polish + calendar | Reddit orange accent (`rdt_ds_color_upvote`), `users` table avatar resolution, always-visible `Messages` tab, uniform tab sizing, compact leading-icon filter menu, unified On/Before/After/Between Reddit calendar, inline non-redundant room tag, match-bar reopen fix |
+| `20261213-164305-jw6Vlj` | MatrixUsersDB avatars + inline filters + bottom-sheet calendar | Reads real Snoovatar/profile icons from `MatrixUsersDB.RedditUserEntity`, fixes media thumbnail Glide loads, Screenshot 1 filter menu (collapsing cleanly), Screenshot 2 inline main-bar `from:`/`in:`/`has:` pickers, bottom-sheet calendar with month/year jump & activity dots, removes Global `Recent` tab, activity-filtered `Chats` tab |
+| `20261213-170136-P5rQ4f` | Chat Snoovatars, media skeletons, standalone `ChatDatePicker`, dividers & empty state | Full-body Snoovatar rendering (`FIT_CENTER`, unclipped) + `matrix-users-db` read-only fallback + `room_summary_heroes`, DM partner avatar + muted `You: ` prefix, aspect-ratio-fitted inline media thumbnails (`fitMediaSize`) + rounded skeletons, standalone `ChatDatePicker` with 3×4 month & 4×3 year grids, centered hairline date dividers, and clean centered icon+title+hint empty state |
+| `20261213-171125-aKwItC` | Native peeking Snoovatars (`ChatAvatarView`), slider icon & fixed-height `ChatDatePicker` | Added `ChatAvatarView` (`TopCrop` + `FullyRoundedBottom` over bottom-aligned `rdt_ds_color_tone5` circle matching native chat Snoovatars), fixed top-right filter icon (`icon_filter_24`), and locked `ChatDatePicker` to a constant-height 6-row stage with dedicated Month/Year sub-screens and Back navigation |
+| `20261213-171436-xxtHs2` | Zero-flash overlay handoff & exact Back scroll restore | Keeps Global Search overlay mounted until destination conversation binds (`SearchButton`), restores Back synchronously from cached `RenderedSnapshot` (including `renderedLimit`, `(scrollIndex, scrollTop)`, `tabScrollX`) without `resetScroll` clobbering, and codifies both invariants in `extensions/AGENTS.md` |
+| `20261213-171749-ci2z8p` | Fix circular avatar Glide pre-crop | Switched `ChatAvatarView` to `FIT_CENTER` in circle mode so Glide never pre-crops square profile icons into the non-square `44×48dp` peeking slot |
+| `20261213-171853-BYZ51E` | Preserve user-selected tab on clear | Any manually selected tab (`Messages`, `Chats`, `Media`, `Pins`, `Links`, `All`) now stays selected when typing or clearing a query/filter instead of snapping back to `All` |
+| `20261213-172739-tdvIeo` | Compact horizontal recent-searches bar | Replaced the vertical `48dp`-per-row recent queries list with a single compact horizontal scrollable pill strip (`34dp` tall) in both Global and Room search |
+| `20261213-173626-AN4PYd` | Scrollable Reddit-orange filter pills & transition-settled handoff | Added `ChatFilterPills` (solid Reddit-orange capsules with white icons, 1-tap edit/remove, Backspace-pop, and auto-scroll right to orange cursor); settled forward handoff on `SearchButton` screen position + 90ms fade, and restored Back immediately in `HomeLauncher.onAttachedToWindow` using `HOME_BINDINGS.getLatest()` + opaque overlay root |
+
+**L3 regression sequence** — Install with `adb -s emulator-5554 install -r <run-dir>/original-patched.apk` on `tweakbox-api35` (Android 15, x86_64). Open an already-read conversation, search for a visible word with changed case, verify the excerpt, append a nonmatching suffix, clear and retype. Tap the first row and check the selection count, reopen results and close. Repeat offline after loading the chat.
+
+- **2026-12-13 (R01–R06 & C01 offline suite)** — `./gradlew check` (Android Lint + AnimalSniffer API 26) passed. Differential and performance suite (H1, X13, H4, X14) against a real SQLite DB matching `RoomSessionDatabase` + `RedditUserEntity` DDL passed **65/65** assertions. Latest timings (`20261213-170136-P5rQ4f`): 20.5k warm plain p50 `0.76 ms` / p95 `1.39 ms`, warm filtered OR p50 `1.35 ms` / p95 `2.20 ms`; 100k index build `37 ms`, uncached warm plain p50 `4.52 ms` / p95 `6.77 ms`.
+- **Next build** — Installed `artifacts/patched/original/20261213-173626-AN4PYd/original-patched.apk` on `emulator-5554` for the [single manual pass](screens.md#one-manual-pass). Record results by run ID. Arm64-v8a needs its own build and separate evidence.
+
+## Known limits
+
+Recheck the schema and Compose keys on every pin change. Verify links and mentions with bubble highlights active `[note:chat-highlight]`. Visible avatars and media thumbnails load through Reddit's authenticated Glide stack and fall back to rounded skeletons or circular icon placeholders when offline/unavailable. Mentions filtering is omitted because Reddit `2026.49.0` lacks structured `m.mentions` targets.

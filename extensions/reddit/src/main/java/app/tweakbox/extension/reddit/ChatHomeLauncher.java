@@ -1,0 +1,148 @@
+package app.tweakbox.extension.reddit;
+
+import static app.tweakbox.extension.reddit.ChatSearchUi.attribute;
+import static app.tweakbox.extension.reddit.ChatSearchUi.color;
+import static app.tweakbox.extension.reddit.ChatSearchUi.dp;
+import static app.tweakbox.extension.reddit.ChatSearchUi.icon;
+import static app.tweakbox.extension.reddit.ChatSearchUi.string;
+import static app.tweakbox.extension.reddit.ChatSearchUi.text;
+
+import static app.tweakbox.extension.reddit.ChatSearch.HOME_STATE;
+import static app.tweakbox.extension.reddit.ChatSearch.logFailure;
+
+import app.tweakbox.extension.reddit.ChatSearch.HomeBinding;
+import app.tweakbox.extension.reddit.ChatSearch.GlobalReturnState;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.lang.ref.WeakReference;
+
+
+/**
+ * Full-width launch target aligned to list gutters. Does zero indexing or keyboard work
+ * until tapped. Restores global results cleanly on Back after a cross-room result jump.
+ */
+final class ChatHomeLauncher extends FrameLayout {
+    static WeakReference<ChatHomeLauncher> active = new WeakReference<>(null);
+    private HomeBinding binding;
+    private ChatSearchMode mode;
+
+    ChatHomeLauncher(Context context) {
+        super(context);
+        setLayoutParams(new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        setPaddingRelative(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 8));
+        setClickable(true);
+        setFocusable(true);
+        CharSequence accessible = context.getText(string(context, "home_description"));
+        setContentDescription(accessible);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+
+        LinearLayout pill = new LinearLayout(context);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setMinimumHeight(dp(context, 44));
+        pill.setPaddingRelative(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(context, 22));
+        bg.setColor(color(context, "rdt_field_color"));
+        pill.setBackground(bg);
+        pill.setForeground(context.getDrawable(attribute(context, android.R.attr.selectableItemBackground)));
+        pill.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+
+        ImageView glass = new ImageView(context);
+        glass.setImageResource(icon(context, "icon_search_24"));
+        glass.setImageTintList(ColorStateList.valueOf(color(context, "rdt_hint_text_color")));
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
+        iconParams.setMarginEnd(dp(context, 10));
+        pill.addView(glass, iconParams);
+
+        TextView label = text(context, "Body");
+        label.setText(string(context, "home_placeholder"));
+        label.setTextColor(color(context, "rdt_hint_text_color"));
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        pill.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        addView(pill, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        setOnClickListener(view -> open(null));
+    }
+
+    void bind(HomeBinding next) {
+        binding = next;
+        Object activeSession = next == null ? null : next.session();
+        if (activeSession != null) {
+            HOME_STATE.syncSession(activeSession);
+        }
+        if (mode != null && !mode.isNavigating() && !mode.isForSession(activeSession)) {
+            mode.close(false);
+        }
+        tryRestoreImmediately();
+    }
+
+    void tryRestoreImmediately() {
+        if (mode != null || !isAttachedToWindow()) return;
+        HomeBinding activeBinding = binding != null ? binding : ChatSearch.latestHomeBinding();
+        if (activeBinding == null) return;
+        Object activeSession = activeBinding.session();
+        if (activeSession == null) return;
+        if (HOME_STATE.pendingReturn == null || !HOME_STATE.pendingReturn.matches(activeSession)) return;
+        binding = activeBinding;
+        GlobalReturnState state = HOME_STATE.consumeReturn(activeSession);
+        if (state != null) {
+            open(state);
+        }
+    }
+
+    private void open(GlobalReturnState restore) {
+        if (binding == null || mode != null || !isAttachedToWindow()) return;
+        Object session = binding.session();
+        Object screen = binding.screen.get();
+        if (session == null || screen == null) return;
+        HOME_STATE.syncSession(session);
+        try {
+            mode = ChatSearchMode.openGlobal(this, session, screen, HOME_STATE, restore, () -> mode = null);
+        } catch (RuntimeException exception) {
+            if (mode != null) mode.close(false);
+            mode = null;
+            logFailure("Could not open global chat search", exception);
+        }
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        active = new WeakReference<>(this);
+        tryRestoreImmediately();
+    }
+
+    @Override
+    protected void onVisibilityChanged(View changedView, int visibility) {
+        super.onVisibilityChanged(changedView, visibility);
+        if (visibility == VISIBLE) {
+            tryRestoreImmediately();
+        }
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        if (mode != null) {
+            if (mode.isNavigating()) {
+                // Hand ownership to navigatingGlobal so the overlay stays up until the chat draws.
+                mode = null;
+            } else {
+                mode.close(false);
+            }
+        }
+        super.onDetachedFromWindow();
+    }
+}

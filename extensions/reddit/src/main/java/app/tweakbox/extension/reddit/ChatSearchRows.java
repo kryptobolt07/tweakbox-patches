@@ -1,17 +1,32 @@
 package app.tweakbox.extension.reddit;
 
-import static app.tweakbox.extension.reddit.ChatSearchUi.*;
+import static app.tweakbox.extension.reddit.ChatSearchUi.accent;
+import static app.tweakbox.extension.reddit.ChatSearchUi.attribute;
+import static app.tweakbox.extension.reddit.ChatSearchUi.color;
+import static app.tweakbox.extension.reddit.ChatSearchUi.dp;
+import static app.tweakbox.extension.reddit.ChatSearchUi.icon;
+import static app.tweakbox.extension.reddit.ChatSearchUi.string;
+import static app.tweakbox.extension.reddit.ChatSearchUi.text;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -20,31 +35,141 @@ import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
-/** Only visible rows need excerpts, formatted times, avatar requests and spans. */
+/**
+ * Multi-category adapter for Chats home and room search (R03, R04).
+ * Uses strictly single-slot ImageViews with ViewHolder-tracked URLs so recycled rows
+ * cancel pending loads and never paint stale or double avatars.
+ */
 final class ChatSearchRows extends BaseAdapter {
+    static final int TYPE_SECTION = 0;
+    static final int TYPE_RECENT_QUERY = 1;
+    static final int TYPE_PERSON = 2;
+    static final int TYPE_MESSAGE = 3;
+    static final int TYPE_MEDIA_ROW = 4;
+    static final int TYPE_PIN = 5;
+    static final int TYPE_LINK = 6;
+    static final int TYPE_ACTION = 7;
+    static final int TYPE_FILTER_OPTION = 8;
+    private static final int VIEW_TYPE_COUNT = 9;
+
+    interface Callback {
+        void onClearRecents();
+        void onRecentClick(String query);
+        void onMediaClick(ChatSearchIndex.Match match);
+        void onActionClick(String actionId);
+    }
+
+    static final class Item {
+        final int type;
+        final String text;
+        final String subtitle;
+        final String iconName;
+        final String actionLabel;
+        final String actionId;
+        final ChatPeople.Member person;
+        final ChatSearchIndex.Match match;
+        final List<ChatSearchIndex.Match> mediaCells;
+        final List<String> recentQueries;
+        final ChatQuery.LinkHit link;
+        final boolean showDayHeading;
+        final boolean showRoomLabel;
+        final boolean selected;
+
+        private Item(int type, String text, String subtitle, String iconName,
+                     String actionLabel, String actionId,
+                     ChatPeople.Member person, ChatSearchIndex.Match match,
+                     List<ChatSearchIndex.Match> mediaCells, List<String> recentQueries,
+                     ChatQuery.LinkHit link,
+                     boolean showDayHeading, boolean showRoomLabel, boolean selected) {
+            this.type = type;
+            this.text = text;
+            this.subtitle = subtitle;
+            this.iconName = iconName;
+            this.actionLabel = actionLabel;
+            this.actionId = actionId;
+            this.person = person;
+            this.match = match;
+            this.mediaCells = mediaCells;
+            this.recentQueries = recentQueries;
+            this.link = link;
+            this.showDayHeading = showDayHeading;
+            this.showRoomLabel = showRoomLabel;
+            this.selected = selected;
+        }
+
+        static Item section(String title, String actionLabel, String actionId) {
+            return new Item(TYPE_SECTION, title, null, null, actionLabel, actionId, null, null, null, null, null, false, false, false);
+        }
+
+        static Item recentStrip(List<String> queries) {
+            return new Item(TYPE_RECENT_QUERY, null, null, null, null, null, null, null, null, queries, null, false, false, false);
+        }
+
+        static Item person(ChatPeople.Member member) {
+            return new Item(TYPE_PERSON, null, null, null, null, null, member, null, null, null, null, false, false, false);
+        }
+
+        static Item person(ChatPeople.Member member, String subtitleOverride, boolean selected) {
+            return new Item(TYPE_PERSON, null, subtitleOverride, null, null, null, member, null, null, null, null, false, false, selected);
+        }
+
+        static Item filterOption(String id, String label, String description, String iconName, boolean selected) {
+            return new Item(TYPE_FILTER_OPTION, label, description, iconName, null, id, null, null, null, null, null, false, false, selected);
+        }
+
+        static Item message(ChatSearchIndex.Match match, boolean showDayHeading, boolean showRoomLabel,
+                            boolean dayGrouped) {
+            return new Item(TYPE_MESSAGE, null, null, null, null, null, null, match, null, null, null,
+                    showDayHeading, showRoomLabel, dayGrouped);
+        }
+
+        static Item mediaRow(List<ChatSearchIndex.Match> cells) {
+            return new Item(TYPE_MEDIA_ROW, null, null, null, null, null, null, null, cells, null, null, false, false, false);
+        }
+
+        static Item pin(ChatSearchIndex.Match match) {
+            return new Item(TYPE_PIN, null, null, null, null, null, null, match, null, null, null, false, false, false);
+        }
+
+        static Item unresolvedPin(String eventId) {
+            return new Item(TYPE_PIN, eventId, null, null, null, null, null, null, null, null, null, false, false, false);
+        }
+
+        static Item link(ChatSearchIndex.Match match, ChatQuery.LinkHit link, boolean showRoomLabel) {
+            return new Item(TYPE_LINK, null, null, null, null, null, null, match, null, null, link, false, showRoomLabel, false);
+        }
+
+        static Item action(String label, String actionId) {
+            return new Item(TYPE_ACTION, label, null, null, null, actionId, null, null, null, null, null, false, false, false);
+        }
+    }
+
     private final Context context;
     private final Object session;
-    private final List<String> recents;
-    private final int body, meta, primary, highlight;
+    private final Callback callback;
+    private final int bodyColor, metaColor, primaryColor, highlightColor, fieldColor, lineColor;
     private final Calendar calendar = Calendar.getInstance();
     private final java.text.DateFormat clock;
     private final SimpleDateFormat weekday, date, fullDate;
     private long today, yesterday, week;
     private int year;
-    private List<ChatSearchIndex.Match> messages = Collections.emptyList();
-    private List<ChatPeople.Member> people = Collections.emptyList();
-    private boolean members, combined, initial;
-    private String query = "";
+    private String currentUserId;
+    private Map<String, ChatPeople.Member> roomById = Collections.emptyMap();
+    private List<Item> items = Collections.emptyList();
+    private List<String> nameHighlightTerms = Collections.emptyList();
 
-    ChatSearchRows(Context context, Object session, List<String> recents) {
+    ChatSearchRows(Context context, Object session, Callback callback) {
         this.context = context;
         this.session = session;
-        this.recents = recents;
-        body = color(context, "rdt_body_text_color");
-        meta = color(context, "rdt_meta_text_color");
-        primary = color(context, "rdt_ds_color_primary");
-        highlight = ChatSearchHighlight.color(context, false);
+        this.callback = callback;
+        bodyColor = color(context, "rdt_body_text_color");
+        metaColor = color(context, "rdt_meta_text_color");
+        primaryColor = accent(context);
+        fieldColor = color(context, "rdt_field_color");
+        lineColor = color(context, "rdt_line_color");
+        highlightColor = ChatSearchHighlight.color(context, false);
         Locale locale = context.getResources().getConfiguration().getLocales().get(0);
         clock = DateFormat.getTimeFormat(context);
         weekday = new SimpleDateFormat("EEEE", locale);
@@ -52,14 +177,14 @@ final class ChatSearchRows extends BaseAdapter {
         fullDate = new SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "yMMMd"), locale);
     }
 
-    void update(List<ChatSearchIndex.Match> matches, List<ChatPeople.Member> people,
-                boolean members, boolean combined, boolean initial, String term) {
-        this.messages = matches;
-        this.people = people;
-        this.members = members;
-        this.combined = combined;
-        this.initial = initial;
-        query = ChatSearchIndex.fold(term);
+    void setIdentityContext(String userId, Map<String, ChatPeople.Member> rooms) {
+        this.currentUserId = userId;
+        this.roomById = rooms == null ? Collections.emptyMap() : rooms;
+    }
+
+    void update(List<Item> nextItems, List<String> nameTerms) {
+        this.items = nextItems == null ? Collections.emptyList() : nextItems;
+        this.nameHighlightTerms = nameTerms == null ? Collections.emptyList() : nameTerms;
         calendar.setTimeInMillis(System.currentTimeMillis());
         year = calendar.get(Calendar.YEAR);
         calendar.set(Calendar.HOUR_OF_DAY, 0);
@@ -74,142 +199,778 @@ final class ChatSearchRows extends BaseAdapter {
         notifyDataSetChanged();
     }
 
-    @Override public int getCount() {
-        if (members) return people.size();
-        return initial ? recents.size() : messages.size() + peoplePrefix();
-    }
-
-    private int peoplePrefix() {
-        return combined && !initial ? people.size() : 0;
-    }
-
-    int messageIndex(int position) {
-        return position - peoplePrefix();
-    }
-
-    boolean isPerson(int position) {
-        return members || position < peoplePrefix();
-    }
-
-    @Override public Object getItem(int position) {
-        if (isPerson(position)) return people.get(position);
-        return initial ? recents.get(position) : messages.get(messageIndex(position));
-    }
-
+    @Override public int getCount() { return items.size(); }
+    @Override public Item getItem(int position) { return items.get(position); }
     @Override public long getItemId(int position) { return position; }
-    @Override public int getViewTypeCount() { return 2; }
-    @Override public int getItemViewType(int position) { return !members && initial ? 0 : 1; }
+    @Override public int getViewTypeCount() { return VIEW_TYPE_COUNT; }
+    @Override public int getItemViewType(int position) { return items.get(position).type; }
+
+    @Override
+    public boolean isEnabled(int position) {
+        int type = items.get(position).type;
+        if (type == TYPE_SECTION || type == TYPE_RECENT_QUERY || type == TYPE_MEDIA_ROW) return false;
+        if (type == TYPE_PIN && items.get(position).match == null) return false;
+        return true;
+    }
+
+    private String formatDayHeading(long stamp) {
+        if (stamp >= today) return context.getString(string(context, "today"));
+        if (stamp >= yesterday) return context.getString(string(context, "yesterday"));
+        if (stamp >= week) return weekday.format(stamp);
+        calendar.setTimeInMillis(stamp);
+        return calendar.get(Calendar.YEAR) == year ? date.format(stamp) : fullDate.format(stamp);
+    }
+
+    private String formatClockTime(long stamp) {
+        return stamp <= 0 ? "" : clock.format(stamp);
+    }
+
+    private String formatCompactTime(long stamp) {
+        if (stamp <= 0) return "";
+        if (stamp >= today) return clock.format(stamp);
+        if (stamp >= week) return weekday.format(stamp) + " " + clock.format(stamp);
+        calendar.setTimeInMillis(stamp);
+        return calendar.get(Calendar.YEAR) == year ? date.format(stamp) : fullDate.format(stamp);
+    }
 
     @Override
     public View getView(int position, View recycled, ViewGroup parent) {
-        if (getItemViewType(position) == 0) {
-            TextView recent = (TextView) recycled;
-            if (recent == null) {
-                recent = text(context, "Body");
-                recent.setTextColor(body);
-                recent.setSingleLine();
-                recent.setEllipsize(TextUtils.TruncateAt.END);
-                recent.setGravity(Gravity.CENTER_VERTICAL);
-                recent.setMinHeight(dp(context, 52));
-                recent.setPaddingRelative(dp(context, 16), 0, dp(context, 16), 0);
-                recent.setCompoundDrawablePadding(dp(context, 16));
-                recent.setCompoundDrawablesRelativeWithIntrinsicBounds(icon(context, "icon_clock"), 0, 0, 0);
-                recent.setCompoundDrawableTintList(ColorStateList.valueOf(meta));
+        Item item = items.get(position);
+        switch (item.type) {
+            case TYPE_SECTION: {
+                SectionRow row = recycled == null ? new SectionRow(context) : (SectionRow) recycled;
+                row.bind(item);
+                return row;
             }
-            recent.setText(recents.get(position));
-            return recent;
-        }
-        Row row = recycled == null ? new Row(context) : (Row) recycled;
-        if (isPerson(position)) {
-            ChatPeople.Member person = people.get(position);
-            row.heading.setVisibility(View.GONE);
-            row.bind(true, person.name, person.avatar, person.host ? context.getString(string(context, "host")) : "",
-                    person.room ? context.getString(string(context, "open_chat")) : context.getString(string(context, "username"), person.username));
-        } else {
-            position = messageIndex(position);
-            ChatSearchIndex.Match match = messages.get(position);
-            long stamp = match.message.timestamp;
-            calendar.setTimeInMillis(stamp);
-            String day = calendar.get(Calendar.YEAR) == year ? date.format(stamp) : fullDate.format(stamp);
-            String time = stamp >= today ? clock.format(stamp) : day;
-            if (stamp < today && stamp >= week) time = weekday.format(stamp) + " " + clock.format(stamp);
-            if (stamp >= today) day = context.getString(string(context, "today"));
-            else if (stamp >= yesterday) day = context.getString(string(context, "yesterday"));
-            else if (stamp >= week) day = weekday.format(stamp);
-            int dayOfYear = calendar.get(Calendar.DAY_OF_YEAR);
-            int messageYear = calendar.get(Calendar.YEAR);
-            if (position > 0) calendar.setTimeInMillis(messages.get(position - 1).message.timestamp);
-            boolean first = position == 0 || calendar.get(Calendar.DAY_OF_YEAR) != dayOfYear
-                    || calendar.get(Calendar.YEAR) != messageYear;
-            row.heading.setVisibility(first ? View.VISIBLE : View.GONE);
-            if (first) row.heading.setText(day);
-            String sender = match.message.sender;
-            if (!match.message.roomName.isEmpty() && !match.message.roomName.equals(sender)) {
-                sender = TextUtils.isEmpty(sender) ? match.message.roomName : sender + " · " + match.message.roomName;
+            case TYPE_RECENT_QUERY: {
+                HorizontalScrollView scroller = (HorizontalScrollView) recycled;
+                LinearLayout strip;
+                if (scroller == null) {
+                    scroller = new HorizontalScrollView(context);
+                    scroller.setHorizontalScrollBarEnabled(false);
+                    scroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                    strip = new LinearLayout(context);
+                    strip.setOrientation(LinearLayout.HORIZONTAL);
+                    strip.setPaddingRelative(dp(context, 16), dp(context, 2), dp(context, 16), dp(context, 8));
+                    scroller.addView(strip, new ViewGroup.LayoutParams(-2, -2));
+                } else {
+                    strip = (LinearLayout) scroller.getChildAt(0);
+                    strip.removeAllViews();
+                }
+                List<String> queries = item.recentQueries;
+                if (queries != null) {
+                    int clockIcon = icon(context, "icon_clock");
+                    for (int i = 0; i < queries.size(); i++) {
+                        final String q = queries.get(i);
+                        LinearLayout chip = new LinearLayout(context);
+                        chip.setOrientation(LinearLayout.HORIZONTAL);
+                        chip.setGravity(Gravity.CENTER_VERTICAL);
+                        chip.setMinimumHeight(dp(context, 34));
+                        chip.setPaddingRelative(dp(context, 10), dp(context, 6), dp(context, 12), dp(context, 6));
+                        GradientDrawable bg = new GradientDrawable();
+                        bg.setColor(fieldColor);
+                        bg.setCornerRadius(dp(context, 17));
+                        chip.setBackground(bg);
+                        chip.setForeground(context.getDrawable(attribute(context, android.R.attr.selectableItemBackground)));
+
+                        ImageView clockView = new ImageView(context);
+                        clockView.setImageResource(clockIcon);
+                        clockView.setImageTintList(ColorStateList.valueOf(metaColor));
+                        clockView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(context, 14), dp(context, 14));
+                        ip.setMarginEnd(dp(context, 6));
+                        chip.addView(clockView, ip);
+
+                        TextView label = text(context, "Body.Small");
+                        label.setText(q);
+                        label.setTextColor(bodyColor);
+                        label.setSingleLine(true);
+                        label.setMaxWidth(dp(context, 180));
+                        label.setEllipsize(TextUtils.TruncateAt.END);
+                        chip.addView(label);
+
+                        chip.setOnClickListener(v -> callback.onRecentClick(q));
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, dp(context, 34));
+                        if (i > 0) lp.setMarginStart(dp(context, 8));
+                        strip.addView(chip, lp);
+                    }
+                }
+                return scroller;
             }
-            row.bind(false, sender, match.message.avatar, time, match.excerpt());
+            case TYPE_PERSON: {
+                PersonRow row = recycled == null ? new PersonRow(context) : (PersonRow) recycled;
+                row.bind(item);
+                return row;
+            }
+            case TYPE_FILTER_OPTION: {
+                FilterOptionRow row = recycled == null ? new FilterOptionRow(context) : (FilterOptionRow) recycled;
+                row.bind(item);
+                return row;
+            }
+            case TYPE_MESSAGE: {
+                MessageRow row = recycled == null ? new MessageRow(context) : (MessageRow) recycled;
+                row.bind(item);
+                return row;
+            }
+            case TYPE_MEDIA_ROW: {
+                MediaGridRow row = recycled == null ? new MediaGridRow(context) : (MediaGridRow) recycled;
+                row.bind(item.mediaCells);
+                return row;
+            }
+            case TYPE_PIN: {
+                PinRow row = recycled == null ? new PinRow(context) : (PinRow) recycled;
+                row.bind(item);
+                return row;
+            }
+            case TYPE_LINK: {
+                LinkRow row = recycled == null ? new LinkRow(context) : (LinkRow) recycled;
+                row.bind(item);
+                return row;
+            }
+            case TYPE_ACTION:
+            default: {
+                TextView action = (TextView) recycled;
+                if (action == null) {
+                    action = text(context, "Body.Small");
+                    action.setTextColor(primaryColor);
+                    action.setTypeface(action.getTypeface(), Typeface.BOLD);
+                    action.setGravity(Gravity.CENTER_VERTICAL);
+                    action.setMinHeight(dp(context, 48));
+                    action.setPaddingRelative(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8));
+                }
+                action.setText(item.text);
+                return action;
+            }
         }
-        return row;
     }
 
-    private final class Row extends LinearLayout {
-        final TextView heading, sender, time, excerpt;
-        final View avatar;
+    // ---- Row ViewHolders ----------------------------------------------------------------------
 
-        Row(Context context) {
+    private final class SectionRow extends LinearLayout {
+        final TextView title;
+        final TextView action;
+
+        SectionRow(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPaddingRelative(dp(context, 16), dp(context, 10), dp(context, 8), dp(context, 4));
+            title = text(context, "Body.Small");
+            title.setTypeface(title.getTypeface(), Typeface.BOLD);
+            title.setTextColor(metaColor);
+            if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+            addView(title, new LayoutParams(0, -2, 1));
+
+            action = text(context, "Body.Small");
+            action.setTextColor(primaryColor);
+            action.setTypeface(action.getTypeface(), Typeface.BOLD);
+            action.setGravity(Gravity.CENTER);
+            action.setMinHeight(dp(context, 44));
+            action.setPaddingRelative(dp(context, 12), 0, dp(context, 12), 0);
+            action.setBackgroundResource(attribute(context, android.R.attr.selectableItemBackground));
+            addView(action);
+        }
+
+        void bind(Item item) {
+            title.setText(item.text);
+            if (item.actionLabel != null && !item.actionLabel.isEmpty()) {
+                action.setVisibility(View.VISIBLE);
+                action.setText(item.actionLabel);
+                action.setOnClickListener(v -> {
+                    if ("clear_recents".equals(item.actionId)) callback.onClearRecents();
+                    else if (item.actionId != null) callback.onActionClick(item.actionId);
+                });
+            } else {
+                action.setVisibility(View.GONE);
+                action.setOnClickListener(null);
+            }
+        }
+    }
+
+    private final class PersonRow extends LinearLayout {
+        private static final String UNBOUND = "\0UNBOUND";
+        final ChatAvatarView avatar;
+        final TextView name;
+        final TextView subtitle;
+        final TextView badge;
+        final ImageView check;
+        String boundAvatar = UNBOUND;
+
+        PersonRow(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setMinimumHeight(dp(context, 58));
+            setPaddingRelative(dp(context, 14), 0, dp(context, 16), dp(context, 2));
+
+            avatar = ChatPeople.createAvatarView(context);
+            LayoutParams ap = new LayoutParams(dp(context, ChatAvatarView.ROW_WIDTH_DP), dp(context, ChatAvatarView.ROW_HEIGHT_DP));
+            ap.setMarginEnd(dp(context, 10));
+            addView(avatar, ap);
+
+            LinearLayout col = new LinearLayout(context);
+            col.setOrientation(VERTICAL);
+            col.setPadding(0, dp(context, 6), 0, 0);
+            name = text(context, "Body");
+            name.setTypeface(name.getTypeface(), Typeface.BOLD);
+            name.setTextColor(bodyColor);
+            name.setSingleLine();
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(name);
+
+            subtitle = text(context, "Body.Small");
+            subtitle.setTextColor(metaColor);
+            subtitle.setSingleLine();
+            subtitle.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(subtitle);
+            addView(col, new LayoutParams(0, -2, 1));
+
+            badge = text(context, "Meta");
+            badge.setTypeface(badge.getTypeface(), Typeface.BOLD);
+            badge.setTextColor(primaryColor);
+            badge.setPaddingRelative(dp(context, 8), 0, 0, 0);
+            addView(badge);
+
+            check = new ImageView(context);
+            check.setImageResource(icon(context, "icon_checkmark"));
+            check.setImageTintList(ColorStateList.valueOf(primaryColor));
+            check.setVisibility(View.GONE);
+            LayoutParams cp = new LayoutParams(dp(context, 20), dp(context, 20));
+            cp.setMarginStart(dp(context, 8));
+            addView(check, cp);
+        }
+
+        void bind(Item item) {
+            ChatPeople.Member person = item.person;
+            String nextUrl = person.avatar == null ? "" : person.avatar;
+            String bindKey = (person.group ? "G:" : "U:") + nextUrl;
+            if (boundAvatar == UNBOUND || !boundAvatar.equals(bindKey)) {
+                boundAvatar = bindKey;
+                ChatPeople.bindAvatar(avatar, session, nextUrl, person.group);
+            }
+            name.setText(ChatSearchHighlight.markAll(person.name, nameHighlightTerms, highlightColor));
+            String sub;
+            if (item.subtitle != null) {
+                sub = item.subtitle;
+            } else if (person.room) {
+                sub = person.group ? context.getString(string(context, "group"))
+                        : context.getString(string(context, "username"), person.username);
+            } else {
+                String handle = context.getString(string(context, "username"), person.username);
+                sub = handle.equalsIgnoreCase(person.name) ? "" : handle;
+            }
+            subtitle.setText(sub);
+            subtitle.setVisibility(sub.isEmpty() ? View.GONE : View.VISIBLE);
+            badge.setText(person.host ? context.getString(string(context, "host")) : "");
+            badge.setVisibility(person.host ? View.VISIBLE : View.GONE);
+            check.setVisibility(item.selected ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    /** Clean full-screen suggestion row for inline `has:` picking (Screenshot 2 pattern adapted to Reddit). */
+    private final class FilterOptionRow extends LinearLayout {
+        final ImageView optionIcon;
+        final TextView title;
+        final TextView desc;
+        final ImageView check;
+
+        FilterOptionRow(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setMinimumHeight(dp(context, 56));
+            setPaddingRelative(dp(context, 20), dp(context, 10), dp(context, 20), dp(context, 10));
+
+            optionIcon = new ImageView(context);
+            optionIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LayoutParams ip = new LayoutParams(dp(context, 22), dp(context, 22));
+            ip.setMarginEnd(dp(context, 18));
+            addView(optionIcon, ip);
+
+            LinearLayout col = new LinearLayout(context);
+            col.setOrientation(VERTICAL);
+            title = text(context, "Body");
+            title.setTextColor(bodyColor);
+            title.setTypeface(title.getTypeface(), Typeface.BOLD);
+            title.setSingleLine();
+            col.addView(title);
+
+            desc = text(context, "Meta");
+            desc.setTextColor(metaColor);
+            desc.setSingleLine();
+            desc.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(desc);
+            addView(col, new LayoutParams(0, -2, 1));
+
+            check = new ImageView(context);
+            check.setImageResource(icon(context, "icon_checkmark"));
+            check.setImageTintList(ColorStateList.valueOf(primaryColor));
+            check.setVisibility(View.GONE);
+            addView(check, new LayoutParams(dp(context, 20), dp(context, 20)));
+        }
+
+        void bind(Item item) {
+            optionIcon.setImageResource(icon(context, item.iconName));
+            optionIcon.setImageTintList(ColorStateList.valueOf(item.selected ? primaryColor : bodyColor));
+            title.setText(item.text);
+            title.setTextColor(item.selected ? primaryColor : bodyColor);
+            desc.setText(item.subtitle == null ? "" : item.subtitle);
+            desc.setVisibility(item.subtitle == null || item.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+            check.setVisibility(item.selected ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private static boolean sameIdentity(String a, String b) {
+        if (a == null || b == null) return false;
+        String na = stripHandle(a);
+        String nb = stripHandle(b);
+        return !na.isEmpty() && na.equalsIgnoreCase(nb);
+    }
+
+    private static String stripHandle(String value) {
+        String s = value.trim();
+        if (s.regionMatches(true, 0, "u/", 0, 2)) s = s.substring(2);
+        return s;
+    }
+
+    private final class MessageRow extends LinearLayout {
+        private static final String UNBOUND = "\0UNBOUND";
+        final LinearLayout dividerRow;
+        final TextView heading;
+        final ChatAvatarView avatar;
+        final TextView sender;
+        final TextView time;
+        final TextView excerpt;
+        final FrameLayout mediaFrame;
+        final ImageView mediaThumb;
+        final TextView mediaBadge;
+        String boundAvatar = UNBOUND;
+        String boundMediaUrl = UNBOUND;
+
+        MessageRow(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            int gap = dp(context, 12);
-            setPaddingRelative(dp(context, 16), gap, dp(context, 16), gap);
+            setPaddingRelative(dp(context, 14), dp(context, 4), dp(context, 16), dp(context, 8));
+
+            // Centered date divider with hairline rules on both sides: ────  Nov 28  ────
+            dividerRow = new LinearLayout(context);
+            dividerRow.setOrientation(HORIZONTAL);
+            dividerRow.setGravity(Gravity.CENTER_VERTICAL);
+            dividerRow.setPadding(dp(context, 2), dp(context, 6), 0, dp(context, 8));
+            int ruleH = Math.max(1, dp(context, 1) / 2);
+            View leftRule = new View(context);
+            leftRule.setBackgroundColor(lineColor);
+            dividerRow.addView(leftRule, new LayoutParams(0, ruleH, 1f));
+
             heading = text(context, "Body.Small");
             heading.setTypeface(heading.getTypeface(), Typeface.BOLD);
-            heading.setTextColor(meta);
-            heading.setPadding(0, 0, 0, gap);
+            heading.setTextColor(metaColor);
+            heading.setPadding(dp(context, 12), 0, dp(context, 12), 0);
             if (Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-            addView(heading);
+            dividerRow.addView(heading, new LayoutParams(-2, -2));
+
+            View rightRule = new View(context);
+            rightRule.setBackgroundColor(lineColor);
+            dividerRow.addView(rightRule, new LayoutParams(0, ruleH, 1f));
+            addView(dividerRow, new LayoutParams(-1, -2));
+
             LinearLayout line = new LinearLayout(context);
+            line.setOrientation(HORIZONTAL);
             addView(line, -1, -2);
-            avatar = ChatPeople.avatar(context);
-            // AvatarView paints its own backing circle above the View background.
-            // Put the fallback inside its image layers so cache misses still show a Snoo.
-            ViewGroup images = (ViewGroup) avatar;
-            int fallback = icon(context, "default_snoovatar");
-            for (int i = 0; i < images.getChildCount(); i++) {
-                View child = images.getChildAt(i);
-                if (child instanceof android.widget.ImageView) child.setBackgroundResource(fallback);
-            }
-            avatar.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            avatar.setClickable(false);
-            line.addView(avatar, dp(context, 40), dp(context, 40));
+
+            avatar = ChatPeople.createAvatarView(context);
+            line.addView(avatar, new LayoutParams(dp(context, ChatAvatarView.ROW_WIDTH_DP), dp(context, ChatAvatarView.ROW_HEIGHT_DP)));
+
             LinearLayout column = new LinearLayout(context);
             column.setOrientation(VERTICAL);
-            column.setPaddingRelative(gap, 0, 0, 0);
+            column.setPaddingRelative(dp(context, 10), dp(context, 6), 0, 0);
             line.addView(column, new LayoutParams(0, -2, 1));
+
             LinearLayout byline = new LinearLayout(context);
             byline.setGravity(Gravity.CENTER_VERTICAL);
             column.addView(byline, -1, -2);
-            sender = text(context, "Body.Small");
+
+            sender = text(context, "Body");
             sender.setTypeface(sender.getTypeface(), Typeface.BOLD);
-            sender.setTextColor(body);
+            sender.setTextColor(bodyColor);
             sender.setSingleLine();
             sender.setEllipsize(TextUtils.TruncateAt.END);
             byline.addView(sender, new LayoutParams(0, -2, 1));
+
             time = text(context, "Meta");
+            time.setTextColor(metaColor);
+            time.setPaddingRelative(dp(context, 8), 0, 0, 0);
             byline.addView(time);
+
             excerpt = text(context, "Body");
+            excerpt.setTextColor(bodyColor);
             excerpt.setMaxLines(3);
             excerpt.setEllipsize(TextUtils.TruncateAt.END);
-            excerpt.setPadding(0, dp(context, 3), 0, 0);
+            excerpt.setPadding(0, dp(context, 2), 0, 0);
             column.addView(excerpt);
+
+            // Inline media preview container (aspect-ratio sized, rounded skeleton backing)
+            mediaFrame = new FrameLayout(context);
+            mediaFrame.setBackground(ChatPeople.createMediaSkeleton(context, 6));
+            mediaFrame.setClipToOutline(true);
+            mediaFrame.setVisibility(View.GONE);
+            mediaThumb = new ImageView(context);
+            mediaThumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            mediaFrame.addView(mediaThumb, new FrameLayout.LayoutParams(-1, -1));
+
+            mediaBadge = text(context, "Meta");
+            mediaBadge.setTextColor(Color.WHITE);
+            mediaBadge.setTypeface(mediaBadge.getTypeface(), Typeface.BOLD);
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(Color.argb(0xB8, 0, 0, 0));
+            pill.setCornerRadius(dp(context, 4));
+            mediaBadge.setBackground(pill);
+            mediaBadge.setPadding(dp(context, 5), dp(context, 1), dp(context, 5), dp(context, 1));
+            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+            bp.setMargins(dp(context, 5), dp(context, 5), dp(context, 5), dp(context, 5));
+            mediaFrame.addView(mediaBadge, bp);
+
+            LayoutParams mp = new LayoutParams(dp(context, 96), dp(context, 64));
+            mp.topMargin = dp(context, 5);
+            column.addView(mediaFrame, mp);
         }
 
-        void bind(boolean person, String name, String url, String stamp, String content) {
-            ChatPeople.bindAvatar(avatar, session, url);
-            sender.setText(person ? ChatSearchHighlight.mark(name, query, highlight) : name);
-            time.setTextColor(person ? primary : meta);
-            time.setText(stamp);
-            excerpt.setTextColor(person ? meta : body);
-            excerpt.setText(ChatSearchHighlight.mark(content, query, highlight));
+        void bind(Item item) {
+            ChatSearchIndex.Match match = item.match;
+            ChatSearchIndex.Message msg = match.message;
+            dividerRow.setVisibility(item.showDayHeading ? View.VISIBLE : View.GONE);
+            if (item.showDayHeading) heading.setText(formatDayHeading(msg.timestamp));
+
+            boolean isSelf = msg.isSelf(currentUserId);
+            ChatPeople.Member roomMeta = msg.roomId == null ? null : roomById.get(msg.roomId);
+            boolean globalDirect = item.showRoomLabel && roomMeta != null && !roomMeta.group;
+            boolean globalGroup = item.showRoomLabel && roomMeta != null && roomMeta.group;
+
+            // In Global DMs sent by You, show the DM partner's avatar & name with muted "You: " prefix.
+            String avatarUrl;
+            boolean isGroupAvatar = false;
+            if (globalDirect) {
+                avatarUrl = roomMeta.avatar != null && !roomMeta.avatar.isEmpty() ? roomMeta.avatar : msg.avatar;
+            } else if (globalGroup && isSelf) {
+                avatarUrl = roomMeta.avatar != null ? roomMeta.avatar : "";
+                isGroupAvatar = true;
+            } else {
+                avatarUrl = msg.avatar == null ? "" : msg.avatar;
+            }
+            if (avatarUrl == null) avatarUrl = "";
+            String avatarKey = (isGroupAvatar ? "G:" : "U:") + avatarUrl;
+            if (boundAvatar == UNBOUND || !boundAvatar.equals(avatarKey)) {
+                boundAvatar = avatarKey;
+                ChatPeople.bindAvatar(avatar, session, avatarUrl, isGroupAvatar);
+            }
+
+            boolean showYouPrefix = false;
+            if (globalDirect) {
+                sender.setText(roomMeta.name);
+                showYouPrefix = isSelf;
+            } else if (globalGroup) {
+                String primaryName = isSelf ? roomMeta.name : msg.sender;
+                showYouPrefix = isSelf;
+                if (!isSelf && !msg.roomName.isEmpty() && !sameIdentity(msg.roomName, msg.sender)) {
+                    SpannableStringBuilder sb = new SpannableStringBuilder(primaryName);
+                    int sepStart = sb.length();
+                    sb.append(" · ").append(msg.roomName);
+                    sb.setSpan(new ForegroundColorSpan(metaColor), sepStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sb.setSpan(new StyleSpan(Typeface.NORMAL), sepStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sender.setText(sb);
+                } else {
+                    sender.setText(primaryName);
+                }
+            } else {
+                boolean appendRoom = item.showRoomLabel && !msg.roomName.isEmpty()
+                        && !sameIdentity(msg.roomName, msg.sender);
+                if (appendRoom) {
+                    SpannableStringBuilder sb = new SpannableStringBuilder(msg.sender);
+                    int sepStart = sb.length();
+                    sb.append(" · ").append(msg.roomName);
+                    sb.setSpan(new ForegroundColorSpan(metaColor), sepStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sb.setSpan(new StyleSpan(Typeface.NORMAL), sepStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sender.setText(sb);
+                } else {
+                    sender.setText(isSelf ? context.getString(string(context, "you")) : msg.sender);
+                }
+            }
+
+            time.setText(item.selected ? formatClockTime(msg.timestamp) : formatCompactTime(msg.timestamp));
+
+            if (msg.isMedia()) {
+                if (showYouPrefix) {
+                    excerpt.setVisibility(View.VISIBLE);
+                    excerpt.setTextColor(metaColor);
+                    excerpt.setText(context.getString(string(context, "you_label")));
+                } else if (!match.matchedTerms.isEmpty() && !msg.body.isEmpty()) {
+                    excerpt.setVisibility(View.VISIBLE);
+                    excerpt.setTextColor(bodyColor);
+                    excerpt.setText(ChatSearchHighlight.markAll(match.excerpt(), match.matchedTerms, highlightColor));
+                } else {
+                    excerpt.setVisibility(View.GONE);
+                }
+
+                int[] dims = ChatPeople.fitMediaSize(context, msg.mediaWidth, msg.mediaHeight, 140, 128);
+                LayoutParams mp = (LayoutParams) mediaFrame.getLayoutParams();
+                if (mp.width != dims[0] || mp.height != dims[1]) {
+                    mp.width = dims[0];
+                    mp.height = dims[1];
+                    mediaFrame.setLayoutParams(mp);
+                }
+                mediaFrame.setVisibility(View.VISIBLE);
+
+                String url = msg.mediaUrl == null ? "" : msg.mediaUrl;
+                if (msg.isGif()) {
+                    mediaBadge.setText(string(context, "gif_badge"));
+                    mediaBadge.setVisibility(View.VISIBLE);
+                } else if ("sticker".equals(msg.media) && url.isEmpty()) {
+                    mediaBadge.setText(string(context, "sticker_badge"));
+                    mediaBadge.setVisibility(View.VISIBLE);
+                } else if (url.isEmpty()) {
+                    mediaBadge.setText(string(context, "image_badge"));
+                    mediaBadge.setVisibility(View.VISIBLE);
+                } else {
+                    mediaBadge.setVisibility(View.GONE);
+                }
+
+                if (boundMediaUrl == UNBOUND || !boundMediaUrl.equals(url)) {
+                    boundMediaUrl = url;
+                    ChatPeople.bindMedia(mediaThumb, session, url, Math.max(dims[0], dims[1]),
+                            ImageView.ScaleType.FIT_CENTER);
+                }
+            } else {
+                mediaFrame.setVisibility(View.GONE);
+                if (boundMediaUrl != UNBOUND && !boundMediaUrl.isEmpty()) {
+                    boundMediaUrl = "";
+                    ChatPeople.cancelImage(mediaThumb);
+                    mediaThumb.setImageDrawable(null);
+                }
+                excerpt.setVisibility(View.VISIBLE);
+                excerpt.setTextColor(bodyColor);
+                String snippet = match.excerpt();
+                CharSequence highlighted = ChatSearchHighlight.markAll(snippet, match.matchedTerms, highlightColor);
+                if (showYouPrefix) {
+                    String prefix = context.getString(string(context, "you_prefix"));
+                    SpannableStringBuilder sb = new SpannableStringBuilder(prefix);
+                    sb.setSpan(new ForegroundColorSpan(metaColor), 0, prefix.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    sb.append(highlighted);
+                    excerpt.setText(sb);
+                } else {
+                    excerpt.setText(highlighted);
+                }
+            }
+        }
+    }
+
+    /** Three-column media grid row with rounded skeleton tiles and subtle type badges. */
+    private final class MediaGridRow extends LinearLayout {
+        private static final String UNBOUND = "\0UNBOUND";
+        final FrameLayout[] tiles = new FrameLayout[3];
+        final ImageView[] images = new ImageView[3];
+        final TextView[] badges = new TextView[3];
+        final String[] boundUrls = new String[]{UNBOUND, UNBOUND, UNBOUND};
+
+        MediaGridRow(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            int pad = dp(context, 12);
+            int gap = dp(context, 4);
+            setPaddingRelative(pad, dp(context, 2), pad, dp(context, 2));
+            for (int i = 0; i < 3; i++) {
+                FrameLayout tile = new SquareFrameLayout(context);
+                tile.setBackground(ChatPeople.createMediaSkeleton(context, 6));
+                tile.setClipToOutline(true);
+                tile.setForeground(context.getDrawable(attribute(context, android.R.attr.selectableItemBackground)));
+
+                ImageView img = new ImageView(context);
+                img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                tile.addView(img, new FrameLayout.LayoutParams(-1, -1));
+
+                TextView gif = text(context, "Meta");
+                gif.setText(string(context, "gif_badge"));
+                gif.setTextColor(Color.WHITE);
+                gif.setTypeface(gif.getTypeface(), Typeface.BOLD);
+                GradientDrawable pill = new GradientDrawable();
+                pill.setColor(Color.argb(0xB8, 0, 0, 0));
+                pill.setCornerRadius(dp(context, 4));
+                gif.setBackground(pill);
+                gif.setPadding(dp(context, 5), dp(context, 1), dp(context, 5), dp(context, 1));
+                FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+                bp.setMargins(dp(context, 6), dp(context, 6), dp(context, 6), dp(context, 6));
+                tile.addView(gif, bp);
+
+                LayoutParams lp = new LayoutParams(0, -2, 1);
+                lp.setMargins(i == 0 ? 0 : gap, 0, i == 2 ? 0 : gap, 0);
+                addView(tile, lp);
+                tiles[i] = tile;
+                images[i] = img;
+                badges[i] = gif;
+            }
+        }
+
+        void bind(List<ChatSearchIndex.Match> cells) {
+            int sizePx = dp(context, 160);
+            for (int i = 0; i < 3; i++) {
+                if (cells != null && i < cells.size()) {
+                    ChatSearchIndex.Match match = cells.get(i);
+                    ChatSearchIndex.Message msg = match.message;
+                    tiles[i].setVisibility(View.VISIBLE);
+                    tiles[i].setOnClickListener(v -> callback.onMediaClick(match));
+                    tiles[i].setContentDescription(
+                            (msg.isGif() ? context.getString(string(context, "gif"))
+                                    : context.getString(string(context, "image")))
+                                    + (msg.sender.isEmpty() ? "" : ", " + msg.sender));
+                    String url = msg.mediaUrl == null ? "" : msg.mediaUrl;
+                    if (msg.isGif()) {
+                        badges[i].setText(string(context, "gif_badge"));
+                        badges[i].setVisibility(View.VISIBLE);
+                    } else if ("sticker".equals(msg.media) && url.isEmpty()) {
+                        badges[i].setText(string(context, "sticker_badge"));
+                        badges[i].setVisibility(View.VISIBLE);
+                    } else if (url.isEmpty()) {
+                        badges[i].setText(string(context, "image_badge"));
+                        badges[i].setVisibility(View.VISIBLE);
+                    } else {
+                        badges[i].setVisibility(View.GONE);
+                    }
+                    if (boundUrls[i] == UNBOUND || !boundUrls[i].equals(url)) {
+                        boundUrls[i] = url;
+                        ChatPeople.bindMedia(images[i], session, url, sizePx, ImageView.ScaleType.CENTER_CROP);
+                    }
+                } else {
+                    tiles[i].setVisibility(View.INVISIBLE);
+                    tiles[i].setOnClickListener(null);
+                    if (boundUrls[i] != UNBOUND && !boundUrls[i].isEmpty()) {
+                        boundUrls[i] = "";
+                        ChatPeople.cancelImage(images[i]);
+                        images[i].setImageDrawable(null);
+                    }
+                }
+            }
+        }
+    }
+
+    private static final class SquareFrameLayout extends FrameLayout {
+        SquareFrameLayout(Context context) {
+            super(context);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, widthMeasureSpec);
+        }
+    }
+
+    private final class PinRow extends LinearLayout {
+        final ImageView pinIcon;
+        final TextView body;
+        final TextView meta;
+
+        PinRow(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.TOP);
+            setMinimumHeight(dp(context, 56));
+            setPaddingRelative(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10));
+
+            pinIcon = new ImageView(context);
+            pinIcon.setImageResource(icon(context, "icon_pin"));
+            pinIcon.setImageTintList(ColorStateList.valueOf(metaColor));
+            LayoutParams ip = new LayoutParams(dp(context, 20), dp(context, 20));
+            ip.topMargin = dp(context, 2);
+            ip.setMarginEnd(dp(context, 12));
+            addView(pinIcon, ip);
+
+            LinearLayout col = new LinearLayout(context);
+            col.setOrientation(VERTICAL);
+            body = text(context, "Body");
+            body.setMaxLines(3);
+            body.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(body);
+
+            meta = text(context, "Body.Small");
+            meta.setTextColor(metaColor);
+            meta.setPadding(0, dp(context, 3), 0, 0);
+            meta.setSingleLine();
+            meta.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(meta);
+            addView(col, new LayoutParams(0, -2, 1));
+        }
+
+        void bind(Item item) {
+            if (item.match == null) {
+                body.setTextColor(metaColor);
+                body.setText(string(context, "pin_unavailable"));
+                meta.setVisibility(View.GONE);
+                return;
+            }
+            ChatSearchIndex.Message msg = item.match.message;
+            body.setTextColor(bodyColor);
+            String snippet = item.match.excerpt();
+            if (snippet.isEmpty() && msg.isMedia()) {
+                snippet = msg.isGif() ? context.getString(string(context, "gif"))
+                        : context.getString(string(context, "image"));
+            }
+            body.setText(ChatSearchHighlight.markAll(snippet, item.match.matchedTerms, highlightColor));
+            String stamp = formatCompactTime(msg.timestamp);
+            meta.setText(msg.sender.isEmpty() ? stamp : msg.sender + " · " + stamp);
+            meta.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private final class LinkRow extends LinearLayout {
+        final TextView domain;
+        final TextView url;
+        final TextView meta;
+
+        LinkRow(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.TOP);
+            setMinimumHeight(dp(context, 56));
+            setPaddingRelative(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10));
+
+            ImageView linkIcon = new ImageView(context);
+            linkIcon.setImageResource(icon(context, "icon_link"));
+            linkIcon.setImageTintList(ColorStateList.valueOf(metaColor));
+            LayoutParams ip = new LayoutParams(dp(context, 20), dp(context, 20));
+            ip.topMargin = dp(context, 2);
+            ip.setMarginEnd(dp(context, 12));
+            addView(linkIcon, ip);
+
+            LinearLayout col = new LinearLayout(context);
+            col.setOrientation(VERTICAL);
+            domain = text(context, "Body.Small");
+            domain.setTypeface(domain.getTypeface(), Typeface.BOLD);
+            domain.setTextColor(bodyColor);
+            domain.setSingleLine();
+            domain.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(domain);
+
+            url = text(context, "Body");
+            url.setTextColor(primaryColor);
+            url.setMaxLines(2);
+            url.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(url);
+
+            meta = text(context, "Meta");
+            meta.setTextColor(metaColor);
+            meta.setPadding(0, dp(context, 2), 0, 0);
+            meta.setSingleLine();
+            meta.setEllipsize(TextUtils.TruncateAt.END);
+            col.addView(meta);
+            addView(col, new LayoutParams(0, -2, 1));
+        }
+
+        void bind(Item item) {
+            ChatSearchIndex.Message msg = item.match.message;
+            domain.setText(item.link.domain);
+            url.setText(ChatSearchHighlight.markAll(item.link.display, item.match.matchedTerms, highlightColor));
+            String stamp = formatCompactTime(msg.timestamp);
+            String prefix = !msg.roomName.isEmpty() && item.showRoomLabel
+                    ? msg.roomName + " · " + msg.sender : msg.sender;
+            meta.setText(prefix.isEmpty() ? stamp : prefix + " · " + stamp);
         }
     }
 }

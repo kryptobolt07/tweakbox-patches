@@ -12,4 +12,4 @@ The previous branch (`d4fd0d7`) passed 20 tooling tests. Its separate plan made 
 
 Running the newer extractor on the actual patch exposed two missing hook calls, signed literals truncated to zero and string lists omitted from the generated reference. The corrected extraction covers both injection sites. Raw anchor counts are a diagnostic. The enabled patch run tests the combined fingerprints.
 
-A successful default run can apply zero patches. The helper now checks named selections and individual step results and preserves each run separately. The signed-in comparison also exposed a clear-and-retype regression. See the [verification record](../specs/reddit-chat-search/implementation.md#verification-record) for commands and outcomes.
+A successful default run can apply zero patches. The helper now checks named selections and individual step results and preserves each run separately. The signed-in comparison also exposed a clear-and-retype regression. See the [verification record](../specs/reddit-chat-search/verification.md#verification-record) for commands and outcomes.

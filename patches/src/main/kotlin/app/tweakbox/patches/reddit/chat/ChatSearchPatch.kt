@@ -21,14 +21,14 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 private const val SEARCH = "Lapp/tweakbox/extension/reddit/ChatSearch;"
 private const val SNAPSHOT = "Lapp/tweakbox/extension/reddit/ChatSearch\$Snapshot;"
 private const val SEARCH_INDEX = "Lapp/tweakbox/extension/reddit/ChatSearchIndex;"
-private const val MESSAGE = "Lapp/tweakbox/extension/reddit/ChatSearchIndex\$Message;"
+private const val VISIBLE_EVENT = "Lapp/tweakbox/extension/reddit/ChatSearchIndex\$VisibleEvent;"
 
 private object SearchResources
 
 @Suppress("unused")
 val chatSearchPatch = patch(
     name = "Search chat messages",
-    description = "Adds a search action to Reddit conversations that finds loaded messages and jumps to them.",
+    description = "Adds scoped search on Chats home and inside Reddit conversations.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
@@ -74,9 +74,10 @@ val chatSearchPatch = patch(
         val roomState = chat[3].fieldReference
         val content = chat[5].fieldReference
         val roomId = room[1].fieldReference
-        val membership = room[3].fieldReference
-        val roomType = room[5].fieldReference
-        replaceBridge(SEARCH, "readSnapshot", locals = 5) {
+        val roomName = room[3].fieldReference
+        val membership = room[5].fieldReference
+        val roomType = room[7].fieldReference
+        replaceBridge(SEARCH, "readSnapshot", locals = 6) {
             """
                 check-cast p0, ${session.definingClass}
                 iget-object v1, p0, $session
@@ -86,7 +87,7 @@ val chatSearchPatch = patch(
                 iget-object v2, v0, $membership
                 sget-object v3, $MEMBERSHIP->JOIN:$MEMBERSHIP
                 if-ne v2, v3, :unsupported
-                const/4 v4, 0x0
+                const/4 v5, 0x0
                 iget-object v2, v0, $roomType
                 sget-object v3, $ROOM_TYPE->DIRECT:$ROOM_TYPE
                 if-eq v2, v3, :supported_room
@@ -94,15 +95,16 @@ val chatSearchPatch = patch(
                 if-eq v2, v3, :supported_room
                 sget-object v3, $ROOM_TYPE->GROUP:$ROOM_TYPE
                 if-ne v2, v3, :unsupported
-                const/4 v4, 0x1
+                const/4 v5, 0x1
                 :supported_room
                 iget-object v2, v0, $roomId
                 if-eqz v2, :unsupported
-                iget-object v3, p0, $content
-                if-eqz v3, :unsupported
-                iget-object v3, v3, $messages
+                iget-object v3, v0, $roomName
+                iget-object v4, p0, $content
+                if-eqz v4, :unsupported
+                iget-object v4, v4, $messages
                 new-instance v0, $SNAPSHOT
-                invoke-direct {v0, v1, v2, v3, v4}, $SNAPSHOT-><init>(Ljava/lang/Object;Ljava/lang/String;Ljava/util/List;Z)V
+                invoke-direct/range {v0 .. v5}, $SNAPSHOT-><init>(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)V
                 return-object v0
                 :unsupported
                 const/4 v0, 0x0
@@ -149,8 +151,10 @@ val chatSearchPatch = patch(
         val message = VisibleMessageFingerprint.match().instructionMatches
         val timeline = TimelineEventFingerprint.match().instructionMatches
         val event = EventMetadataFingerprint.match().instructionMatches
-        val senderName = SenderInfoFingerprint.match().instructionMatches[2].fieldReference
-        val avatar = SenderInfoFingerprint.match().instructionMatches[3].fieldReference
+        val senderMatches = SenderInfoFingerprint.match().instructionMatches
+        val senderId = senderMatches[1].fieldReference
+        val senderName = senderMatches[2].fieldReference
+        val avatar = senderMatches[3].fieldReference
         val timelineEvent = message[1].fieldReference
         val redacted = message[3].fieldReference
         val body = MessageBodyFingerprint.match().instructionMatches[1].fieldReference
@@ -160,39 +164,69 @@ val chatSearchPatch = patch(
         val senderInfo = timeline[5].fieldReference
         val timestamp = event[1].fieldReference
         val eventRoomId = event[4].fieldReference
-        replaceBridge(SEARCH_INDEX, "readMessage", locals = 7) {
+        replaceBridge(SEARCH_INDEX, "readMessage", locals = 10) {
             """
                 instance-of v0, p0, ${timelineEvent.definingClass}
                 if-eqz v0, :skip
                 check-cast p0, ${timelineEvent.definingClass}
-                iget-boolean v0, p0, $redacted
-                if-nez v0, :skip
-                iget-object v4, p0, $body
-                if-eqz v4, :skip
-                invoke-virtual {p0}, $kind
-                move-result-object v0
-                sget-object v5, $MESSAGE_TYPE->TEXT:$MESSAGE_TYPE
-                if-ne v0, v5, :skip
-                iget-object v0, p0, $timelineEvent
-                iget-object v1, v0, $eventId
+                iget-object v9, p0, $timelineEvent
+                if-eqz v9, :skip
+                iget-object v1, v9, $eventId
                 if-eqz v1, :skip
-                iget-object v5, v0, $rootEvent
-                iget-object v3, v5, $timestamp
-                iget-object v5, v5, $eventRoomId
-                if-eqz v5, :read_sender
-                invoke-virtual {p1, v5}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
-                move-result v5
-                if-eqz v5, :skip
+                iget-object v2, v9, $rootEvent
+                if-eqz v2, :skip
+                iget-object v4, v2, $timestamp
+                iget-object v2, v2, $eventRoomId
+                if-eqz v2, :check_redacted
+                invoke-virtual {p1, v2}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                move-result v2
+                if-eqz v2, :skip
+                :check_redacted
+                iget-boolean v8, p0, $redacted
+                if-eqz v8, :read_kind
+                const/4 v2, 0x0
+                const/4 v3, 0x0
+                const-string v5, ""
+                const/4 v6, 0x0
+                const-string v7, ""
+                goto :create
+                :read_kind
+                invoke-virtual {p0}, $kind
+                move-result-object v2
+                const-string v7, ""
+                sget-object v3, $MESSAGE_TYPE->TEXT:$MESSAGE_TYPE
+                if-ne v2, v3, :check_image
+                goto :read_body
+                :check_image
+                sget-object v3, $MESSAGE_TYPE->IMAGE:$MESSAGE_TYPE
+                if-ne v2, v3, :check_gif
+                const-string v7, "image"
+                goto :read_body
+                :check_gif
+                sget-object v3, $MESSAGE_TYPE->GIF:$MESSAGE_TYPE
+                if-ne v2, v3, :check_sticker
+                const-string v7, "gif"
+                goto :read_body
+                :check_sticker
+                sget-object v3, $MESSAGE_TYPE->STICKER:$MESSAGE_TYPE
+                if-ne v2, v3, :skip
+                const-string v7, "sticker"
+                :read_body
+                iget-object v5, p0, $body
+                if-nez v5, :read_sender
+                const-string v5, ""
                 :read_sender
                 const/4 v2, 0x0
-                const/4 v5, 0x0
-                iget-object v6, v0, $senderInfo
-                if-eqz v6, :create
-                iget-object v2, v6, $senderName
-                iget-object v5, v6, $avatar
+                const/4 v3, 0x0
+                const/4 v6, 0x0
+                iget-object v9, v9, $senderInfo
+                if-eqz v9, :create
+                iget-object v2, v9, $senderId
+                iget-object v3, v9, $senderName
+                iget-object v6, v9, $avatar
                 :create
-                new-instance v0, $MESSAGE
-                invoke-direct/range {v0 .. v5}, $MESSAGE-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;)V
+                new-instance v0, $VISIBLE_EVENT
+                invoke-direct/range {v0 .. v8}, $VISIBLE_EVENT-><init>(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
                 return-object v0
                 :skip
                 const/4 v0, 0x0
@@ -200,7 +234,8 @@ val chatSearchPatch = patch(
             """
         }
 
-        installChatPeople(builder.classDef.fields, session.type)
+        val navigator = installChatPeople(builder.classDef.fields, session.type)
+        installHomeSearch(androidView, composerType, navigator.navigatorType, navigator.route)
         installHighlights(timelineEvent, eventId)
         header.method.addInstruction(
             firstStateRead.index,

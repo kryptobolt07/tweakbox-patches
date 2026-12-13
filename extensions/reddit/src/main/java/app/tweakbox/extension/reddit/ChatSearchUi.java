@@ -46,4 +46,9 @@ final class ChatSearchUi {
         }
         return value.resourceId == 0 ? value.data : context.getColor(value.resourceId);
     }
+
+    /** Reddit's native orange-red brand accent (#FF4500 across light, dark, and AMOLED themes). */
+    static int accent(Context context) {
+        return color(context, "rdt_ds_color_upvote");
+    }
 }
