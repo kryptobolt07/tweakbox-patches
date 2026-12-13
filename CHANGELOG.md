@@ -1,3 +1,22 @@
+## [1.1.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.0.0...v1.1.0-dev.1) (2026-12-13)
+
+### ✨ New Features
+
+* Implement scoped Reddit chat search redesign and global launcher ([c8f76e5](https://github.com/kryptobolt07/tweakbox-patches/commit/c8f76e5f29914b179bb660856e38beee6a80aea8))
+* Merge Reddit chat search redesign into dev ([24066a0](https://github.com/kryptobolt07/tweakbox-patches/commit/24066a0968605efe41896870ef845bb09f9c810d))
+* Prepare experimental Reddit chat search ([f5c9973](https://github.com/kryptobolt07/tweakbox-patches/commit/f5c9973d20f39cc19d1de4e5c7542b704bca4fa6))
+* Review documentation size and mixed extension responsibilities without hard caps ([34c8dff](https://github.com/kryptobolt07/tweakbox-patches/commit/34c8dfff19ef9e5493212ecbd5f25c1ea1d3046b))
+* Search loaded and cached Reddit chats with filters ([5fc6d84](https://github.com/kryptobolt07/tweakbox-patches/commit/5fc6d84f6d70e06f6eaeca93658ce2d630fae84d))
+* Share agent skills and review responsibilities across the repository ([91474dd](https://github.com/kryptobolt07/tweakbox-patches/commit/91474ddf682d6d483881b7998e1fcb3c8b2439be))
+* Specify scoped chat filters and shared gap-aware history search ([dda6e03](https://github.com/kryptobolt07/tweakbox-patches/commit/dda6e0366dec547e8527d10930b0b418ab84158a))
+
+### 🐛 Bug Fixes
+
+* Align the chat prototype with the shared verification checks on dev ([99804b5](https://github.com/kryptobolt07/tweakbox-patches/commit/99804b543783c2e5bbcb5c19ae554d0a95bb5a9e))
+* Restore chat results after clearing search and migrate verification to the shared workflow ([89e63ae](https://github.com/kryptobolt07/tweakbox-patches/commit/89e63aef720ab62e79143525fa4b496a5d24d44d))
+* Separate Chats home search from conversation browsing in the Reddit spec ([6b89d76](https://github.com/kryptobolt07/tweakbox-patches/commit/6b89d769bcbb1daff7225277267b13c7c79156b5))
+* Verify selected patches and keep documentation, test results and logs in sync ([ff1a9b2](https://github.com/kryptobolt07/tweakbox-patches/commit/ff1a9b23d5f9dd7f8076950ef9004efc62dd9b2d))
+
 ## 1.0.0 (2026-12-09)
 
 ### ✨ New Features
