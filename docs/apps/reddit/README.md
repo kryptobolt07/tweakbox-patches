@@ -31,6 +31,7 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 6 | P2 | Removal detection | 4 / L | brief (needs ADR) | [reddit-removal-detection](../../specs/reddit-removal-detection.md) | — |
 | 7 | P4 | Reverse image search (quick win) | 3 / S | brief | [reddit-reverse-image-search](../../specs/reddit-reverse-image-search.md) | — |
 | 8 | C3 | Chat details | 3 / M | proposed | [reddit-chat-details](../../specs/reddit-chat-details.md) | — |
+| 9 | P7 | Signed-out view (automatic) | 4 / M | in-progress (POC) | [reddit-signed-out-view](../../specs/reddit-signed-out-view.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/*.kt`, `patches/src/main/resources/reddit/signedout/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/SignedOut*.java` |
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 
@@ -67,6 +68,10 @@ Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/
 - Open choices: the history source ([ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md)), shared index & gap tracking ([ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md)), and the UI technology for new screens ([ADR 0009](../../decisions/0009-reddit-screens-as-themed-views.md)).
 
 These findings apply to `@v2026.49.0`. See `[note:chat-info]`, `[note:chat-jump]`, `[note:chat-home]`, and `[note:chat-content-avatar]`.
+
+### Signed-out Post Detail
+
+Reddit has separate anonymous and signed-in sessions. See [ADR 0013](../../decisions/0013-reddit-signed-out-api-path.md) for the transport and [Signed-Out View](../../specs/reddit-signed-out-view.md) for Compose states, lifecycle and overflow-menu findings. `@v2026.49.0` `[note:signed-out-view]`
 
 ## Data & protocol
 

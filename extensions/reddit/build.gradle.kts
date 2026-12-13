@@ -8,3 +8,8 @@ android {
         minSdk = 26
     }
 }
+
+// Compile against the stable API. Reddit supplies OkHttp at runtime.
+dependencies {
+    compileOnly("com.squareup.okhttp3:okhttp:4.12.0")
+}

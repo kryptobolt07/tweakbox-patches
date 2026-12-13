@@ -17,4 +17,5 @@ One living spec per feature, `docs/specs/<app>-<feature>.md` (or split into `doc
 | [Reddit — Restore Deleted Content](reddit-restore-deleted.md) | com.reddit.frontpage | brief | Opt-in lookup of deleted or moderator-removed comments and posts via a public archive, clearly marked as restored. |
 | [Reddit — Reverse Image Search](reddit-reverse-image-search.md) | com.reddit.frontpage | brief | Quick-win media-menu action opening image posts and gallery slides in Google Lens, Bing, Yandex, or TinEye via Custom Tab. |
 | [Reddit — Search Saved & Lists](reddit-saved-search.md) | com.reddit.frontpage | brief | Search inside your Saved, Upvoted, Downvoted, Hidden, and History lists on-device, starting with Saved. |
+| [Reddit — Signed-Out View](reddit-signed-out-view.md) | com.reddit.frontpage | in-progress | Open mature posts automatically in Reddit's own native Post Detail screen using a fresh anonymous OAuth token, without leaving your signed-in session and without the client-side mature overlay. |
 <!-- index:end -->
