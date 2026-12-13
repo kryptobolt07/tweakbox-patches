@@ -1,0 +1,190 @@
+package app.tweakbox.extension.reddit;
+
+import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.widget.ImageView;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/** Member, pin, navigation, and single-slot Glide avatar & media helpers. */
+final class ChatPeople {
+    private ChatPeople() {}
+
+    static final class Member {
+        final String id;
+        final String name;
+        final String username;
+        final String avatar;
+        final boolean host;
+        final boolean room;
+        final boolean group;
+        final String searchable;
+
+        Member(String id, String displayName, String avatar, int level) {
+            this(id, displayName, avatar, level, false, false);
+        }
+
+        Member(String id, String displayName, String avatar, int level, boolean room, boolean group) {
+            this.room = room;
+            this.group = group;
+            this.id = id;
+            int colon = id.indexOf(':');
+            String local = colon > 1 ? id.substring(1, colon) : id;
+            name = displayName == null || displayName.isEmpty() ? local : displayName;
+            username = name.startsWith("u/") ? name.substring(2) : name;
+            this.avatar = avatar;
+            host = level >= 100;
+            searchable = ChatSearchIndex.fold(name + "\nu/" + username + "\n" + local);
+        }
+    }
+
+    static List<Member> read(Object model, List<?> source) throws InterruptedException {
+        if (model == null || source == null) return Collections.emptyList();
+        Object power = levels(model);
+        List<Member> people = new ArrayList<>(source.size());
+        for (Object item : source) {
+            if (Thread.interrupted()) throw new InterruptedException();
+            Member member = member(item, power);
+            if (member != null) people.add(member);
+        }
+        people.sort((a, b) -> {
+            if (a.host != b.host) return a.host ? -1 : 1;
+            return a.name.compareToIgnoreCase(b.name);
+        });
+        return people;
+    }
+
+    static List<?> readPinned(Object model) {
+        if (model == null) return null;
+        try {
+            return pinned(model);
+        } catch (RuntimeException exception) {
+            ChatSearch.logFailure("Could not read pinned messages", exception);
+            return null;
+        }
+    }
+
+    static void openProfile(Object model, String roomId, Member member) {
+        try {
+            if (model != null && roomId != null && member != null) {
+                profile(model, roomId, member.id);
+            }
+        } catch (RuntimeException exception) {
+            ChatSearch.logFailure("Could not open chat profile", exception);
+        }
+    }
+
+    static void openFromHome(Object homeScreen, String roomId, String eventId) {
+        try {
+            if (homeScreen != null && roomId != null) {
+                homeConversation(homeScreen, roomId, eventId);
+            }
+        } catch (RuntimeException exception) {
+            ChatSearch.logFailure("Could not open chat result from home", exception);
+        }
+    }
+
+    /** Creates a single-slot native peeking-Snoovatar / circular avatar view. */
+    static ChatAvatarView createAvatarView(Context context) {
+        return new ChatAvatarView(context);
+    }
+
+    /**
+     * Cancels any in-flight Glide request on {@code view} and renders using Reddit's native chat style:
+     * - Peeking Snoovatar ({@code /snoovatar/} without {@code -headshot}): {@code TopCrop} +
+     *   {@code FullyRoundedBottom} over a bottom-aligned {@code rdt_ds_color_tone5} circle
+     * - Circular profile/default avatar: bottom-aligned 40dp circle
+     * - Clean circular placeholder icon when unavailable.
+     */
+    static void bindAvatar(ChatAvatarView view, Object session, String url, boolean group) {
+        try {
+            clearImage(view);
+        } catch (RuntimeException exception) {
+            ChatSearch.logFailure("Could not cancel previous avatar load", exception);
+        }
+        Context ctx = view.getContext();
+        if (url == null || url.isEmpty()) {
+            view.setPlaceholderMode(group);
+            return;
+        }
+        boolean snoovatar = ChatCache.isSnoovatarUrl(url);
+        if (snoovatar) {
+            view.setPeekingSnoovatarMode();
+        } else {
+            view.setCircleMode();
+        }
+        try {
+            int sizePx = ChatSearchUi.dp(ctx, snoovatar ? 72 : 48);
+            loadImage(view, session, url, sizePx, 0, false);
+        } catch (RuntimeException exception) {
+            view.setPlaceholderMode(group);
+            ChatSearch.logFailure("Could not bind chat avatar", exception);
+        }
+    }
+
+    /** Creates a clean rounded skeleton surface matching Reddit's theme for unloaded/missing media. */
+    static GradientDrawable createMediaSkeleton(Context ctx, int cornerDp) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(ChatSearchUi.color(ctx, "rdt_field_color"));
+        bg.setCornerRadius(ChatSearchUi.dp(ctx, cornerDp));
+        bg.setStroke(Math.max(1, ChatSearchUi.dp(ctx, 1) / 2), ChatSearchUi.color(ctx, "rdt_line_color"));
+        return bg;
+    }
+
+    /**
+     * Aspect-ratio-preserving thumbnail sizing adapted from the web extension's {@code fitSize}:
+     * defaults to 96×64dp when dimensions are unknown, otherwise scales down inside {@code maxWdp × maxHdp}.
+     */
+    static int[] fitMediaSize(Context ctx, int width, int height, int maxWdp, int maxHdp) {
+        if (width <= 0 || height <= 0 || width > 100000 || height > 100000) {
+            return new int[]{
+                    ChatSearchUi.dp(ctx, Math.min(96, maxWdp)),
+                    ChatSearchUi.dp(ctx, Math.min(64, maxHdp))
+            };
+        }
+        float scale = Math.min(Math.min((float) maxWdp / width, (float) maxHdp / height), 1f);
+        int wDp = Math.max(24, Math.round(width * scale));
+        int hDp = Math.max(24, Math.round(height * scale));
+        return new int[]{ChatSearchUi.dp(ctx, wDp), ChatSearchUi.dp(ctx, hDp)};
+    }
+
+    /** Loads a chat media thumbnail into {@code view}, leaving the parent rounded skeleton cleanly visible if absent. */
+    static void bindMedia(ImageView view, Object session, String url, int sizePx, ImageView.ScaleType scaleType) {
+        try {
+            clearImage(view);
+        } catch (RuntimeException exception) {
+            ChatSearch.logFailure("Could not cancel previous media load", exception);
+        }
+        view.setImageDrawable(null);
+        view.setImageTintList(null);
+        view.setScaleType(scaleType);
+        if (url == null || url.isEmpty()) {
+            return;
+        }
+        try {
+            loadImage(view, session, url, sizePx, 0, false);
+        } catch (RuntimeException exception) {
+            view.setImageDrawable(null);
+            ChatSearch.logFailure("Could not bind media thumbnail", exception);
+        }
+    }
+
+    static void cancelImage(ImageView view) {
+        try {
+            clearImage(view);
+        } catch (RuntimeException ignored) {}
+    }
+
+    // Replaced at patch time with the app's room state, navigation, and Glide image bridges.
+    static List<?> joined(Object model) { throw new IllegalStateException(); }
+    private static List<?> pinned(Object model) { throw new IllegalStateException(); }
+    private static Object levels(Object model) { throw new IllegalStateException(); }
+    private static Member member(Object summary, Object power) { throw new IllegalStateException(); }
+    private static void profile(Object model, String room, String user) { throw new IllegalStateException(); }
+    private static void homeConversation(Object screen, String room, String event) { throw new IllegalStateException(); }
+    private static void clearImage(ImageView view) { throw new IllegalStateException(); }
+    private static void loadImage(ImageView view, Object session, String url, int pixels,
+                                  int fallbackResId, boolean circle) { throw new IllegalStateException(); }
+}

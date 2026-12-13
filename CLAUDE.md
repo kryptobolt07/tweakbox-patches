@@ -1,3 +1,5 @@
-# Claude Code Instructions
+# Claude Code
 
-Read and follow [AGENTS.md](AGENTS.md) for all repository guardrails, follow-up tracking rules, guide routing, and standard commands. For any patch work, use the `verify-loop` skill (`.claude/skills/verify-loop/SKILL.md`).
+Follow [AGENTS.md](AGENTS.md) and the relevant domain instructions it links to. Read skills from [.agents/skills](.agents/skills). The local skills directory is a compatibility link to that shared source.
+
+For patch work use [Verify loop](.agents/skills/verify-loop/SKILL.md). For a Reddit feature spec use [Reddit feature spec](.agents/skills/reddit-feature-spec/SKILL.md).

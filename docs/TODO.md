@@ -1,13 +1,14 @@
 # Active Backlog & Next Steps (`TODO.md`)
 
-The single active backlog and "what's next" list (hard cap 120 lines). Ids (`T-NNN`) are never reused (`npm run check` rejects duplicates). Flip `- [ ]` → `- [x]` in the commit that finishes an item; prune completed items once ~15 accumulate.
+The single active backlog and "what's next" list (review at 120 lines). Ids (`T-NNN`) are never reused (`npm run check` rejects duplicates). Flip `- [ ]` → `- [x]` in the commit that finishes an item; prune completed items once ~15 accumulate.
 
 ---
 
 ## Active — Reddit Foundation & First Patches
 
 - [ ] **T-001** `[patches]` Replace template example patch with the first real Tweakbox patch, then delete `patches/src/main/kotlin/app/tweakbox/patches/example/`, `extensions/extension/`, `docs/apps/example/`, and `COMPATIBILITY_EXAMPLE*` — *Done when:* first real patch passes L0–L2 and no example code remains.
-- [ ] **T-007** `[reddit]` Ship Chat Search v1 (C1, stage A: in-conversation search + message jump) — bring `poc/reddit-chat-search` onto `docs/specs/reddit-chat-search.md`, pin `COMPATIBILITY_REDDIT` on `2026.49.0`, confirm conversation-header Compose hook & `event_id` jump, validate L2 + L3 on emulator & arm64 phone — *Spec:* [reddit-chat-search](specs/reddit-chat-search.md), [ADR 0005](decisions/0005-reddit-chat-search-history-source.md).
+- [ ] **T-007** `[reddit]` Check thread roots, stacked sender avatars, expanded pill removal, multiple chats, content types and calendar days, portrait Snoovatar framing against native chat and 20 dp pill sizing, calendar selectors, centered adaptive tab underlines and filter scroll on return.  Implement the [Chat Search redesign](specs/reddit-chat-search/README.md) for direct and group chats (R01–R06 & C01 built, polished, and offline-verified 65/65 in `20261213-173626-AN4PYd`; pending final user device sign-off and arm64 check).
+- [ ] **T-012** `[reddit]` Add independent global search on Chats home (V1 & V2 hooks, unified reader, zero-flash transitions, exact Back scroll restore, and H1/H4 offline checks done in `20261213-173626-AN4PYd`; pending device pass with T-007 and ADR 0010 decision before enabling optional storage with T-013).
 - [ ] **T-009** `[reddit]` ADR for Tweakbox Reddit settings home (S1): own row next to Morphe's Settings row (`2026.30.0+`), join Morphe's screen, or sidebar entry — *Output:* `docs/decisions/NNNN-reddit-settings-home.md` + shared settings helper in `extensions/reddit`.
 - [ ] **T-011** `[reddit]` Ship Reverse Image Search (P4, quick win: S effort) — prove media-menu hook with 4-engine chooser (Lens, Bing, Yandex, TinEye) — *Spec:* [reddit-reverse-image-search](specs/reddit-reverse-image-search.md) (*Depends on:* `T-009`).
 - [ ] **T-008** `[reddit]` Grow top non-chat briefs into `proposed` Part A specs (via `reddit-feature-spec`), in rank order: K1 [new-comment-tracking](specs/reddit-new-comment-tracking.md), F1 [muting-rules](specs/reddit-muting-rules.md), P5 [saved-search](specs/reddit-saved-search.md), then P1/P2 with their privacy/background ADRs.
@@ -19,11 +20,13 @@ The single active backlog and "what's next" list (hard cap 120 lines). Ids (`T-N
 
 ## Next Up (After First 2–3 Patches)
 
-- [ ] **T-012** `[reddit]` Chat Search stages B & C (C1): cross-room SDK cache search (`from:`, `has:`, dates) after ADR 0005, then opt-in full-history backfill into S2 per-account store — *Spec:* [reddit-chat-search](specs/reddit-chat-search.md).
+- [ ] **T-015** `[reddit]` Ship [Chat Details](specs/reddit-chat-details.md) (C3, formerly W18) after stage A and acceptance of [ADR 0009](decisions/0009-reddit-screens-as-themed-views.md). Verify on the emulator and arm64 phone.
 - [ ] **T-013** `[reddit]` Shared per-account local store (S2) + ship K1 New-comment tracking, F1 Muting rules, and P5 Saved search — *Specs:* `docs/specs/reddit-*.md`.
 - [ ] **T-014** `[reddit]` ADR-gated features: P1 Restore deleted content (external archive + privacy ADR) and P2 Removal detection (signed-out path S4 + background budget ADR).
 
 ## Repo Hygiene & Release Setup
+
+- [x] **T-016** `[repo]` Share agent skills, route Claude to the common source and extend responsibility review across the repository ([ADR 0012](decisions/0012-shared-agent-workflows-and-review-scope.md)).
 
 - [ ] **T-003** `[release]` Decide on release signing: `./gradlew generateSigningKey`, commit `morphe-signing.pub`, store `MORPHE_SIGNING_KEY` secret (or close as unsigned).
 - [ ] **T-004** `[repo]` Add `patches-bundle.png` icon for Morphe Manager; add `OPENROUTER_API_KEY` secret or disable `.github/workflows/issue_triage.yml`.

@@ -1,6 +1,6 @@
 # Reddit Feature Spec — Reference Guide
 
-Loaded on demand by `.claude/skills/reddit-feature-spec/SKILL.md` when drafting or reviewing Part A of a Reddit spec.
+Loaded on demand by [Reddit feature spec](../SKILL.md) when drafting or reviewing Part A of a Reddit spec.
 
 ## Context Budget: Reading `../redditchat` Narrowly
 

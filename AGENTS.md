@@ -9,6 +9,10 @@ Third-party patch source for Morphe (never use "Morphe" in project branding). Fo
 - **Device testing:** User's emulator/device only, read-only (no credentials, CAPTCHAs, posting, or account changes).
 - **Session wrap-up:** Update the feature spec (`docs/specs/<app>-<feature>.md`) and `docs/TODO.md`, then run `npm run verify`. If an approach was rejected, record it in the spec's `## Dead ends` (dossier `## Pitfalls` for app-level) with `@v<version>`.
 
+## Responsibilities across the repository
+
+Keep each file focused on one job, including patch hooks, extensions, tools, build scripts, tests, documentation and skills. Before adding a behaviour, ask what owns the state, what can be tested separately and what changes for a different reason. Extract independent work behind a small interface. Keep closely related helpers together. There is no line cap. Review `code-focus` and `doc-budget` prompts during verification. See [review guidance](docs/README.md#review-prompts).
+
 ## Loops
 
 - **Start:** `npm run brief [feature]` (<30-line status brief).
@@ -16,6 +20,8 @@ Third-party patch source for Morphe (never use "Morphe" in project branding). Fo
 - **Commit gate:** `npm run verify` regenerates documentation, runs strict checks and tests the tooling.
 
 ## Routing
+
+Use [.agents/skills](.agents/skills) for shared workflows. Read the relevant `SKILL.md` directly if your tool does not discover it. Keep harness-specific entry points as pointers. The nearest domain instructions below refine the repository rules.
 
 | Need | Path |
 |---|---|
@@ -26,6 +32,6 @@ Third-party patch source for Morphe (never use "Morphe" in project branding). Fo
 | Feature brief → living spec | `docs/specs/README.md` |
 | Active backlog | `docs/TODO.md` |
 | Architecture decisions (ADRs) | `docs/decisions/README.md` |
-| Build & verify workflow | `docs/guides/verify-loop.md` |
-| Spec a Reddit Tweaks feature | `.claude/skills/reddit-feature-spec/SKILL.md` |
+| Build & verify workflow | [Verify loop](.agents/skills/verify-loop/SKILL.md) · [Full guide](docs/guides/verify-loop.md) |
+| Spec a Reddit Tweaks feature | [Reddit feature spec](.agents/skills/reddit-feature-spec/SKILL.md) |
 | RE, toolchain & release guides | `docs/guides/{reverse-engineering,development,release-process}.md` |

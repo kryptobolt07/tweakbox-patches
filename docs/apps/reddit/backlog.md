@@ -1,9 +1,9 @@
 # Reddit — Backlog, Shared Infrastructure & Excluded Features
 
 - **Parent:** [README](README.md)
-- **Updated:** `2026-12-09`
+- **Updated:** `2026-12-12`
 - **Verified:** `2026.49.0`
-- **Summary:** Shared Reddit infrastructure (S1–S4), parked lower-priority feature ideas (ranks 8–15), and features intentionally excluded because Reddit or Morphe already covers them.
+- **Summary:** Shared Reddit infrastructure (S1–S4), parked lower-priority feature ideas (ranks 9–16), and features intentionally excluded because Reddit or Morphe already covers them.
 
 Child part of [Reddit](README.md). Check [Not in the backlog](#not-in-the-backlog) before speccing any Reddit Tweaks feature so we never duplicate Reddit or Morphe.
 
@@ -16,18 +16,18 @@ Child part of [Reddit](README.md). Check [Not in the backlog](#not-in-the-backlo
 | S3 | Export/import of settings & mute rules | F1 | Later (also RES rule import) |
 | S4 | Signed-out request path | P2 | Public vs signed-in comparison; paced budget in P2 spec |
 
-## Parked feature ideas (ranks 8–15)
+## Parked feature ideas (ranks 9–16)
 
 Promote any row to `docs/specs/reddit-<feature>.md` once higher-ranked patches ship.
 
-- **8 · V1 Video & sound control** (3 / M): volume memory (never auto-unmute or unmute at 0), sound-on-direct-open, hold right 40% (~350 ms) for 2×, tap action, loop policy (all/never/<30 s), keep position feed→post. Defaults = Reddit's behaviour. Confirm volume memory (`T-010`).
-- **9 · P3 Extended viewed history** (3 / M–L): record full post opens per account beyond Reddit's ~10-item cap (limits 100–5,000/unlimited), optional NSFW (off by default), date/type/community filters. Shares S2 store. Confirm native History injection vs own list (`T-010`).
-- **10 · A2 Bulk redaction** (3 / L): filter old posts/comments (type, age, communities, min score), mandatory preview + typed confirmation, JSON backup, 1.1 s pacing, stop after 3 failures, optional overwrite-before-delete. Destructive; requires safeguards ADR.
-- **11 · P6 Advanced search syntax** (3 / L, slice S–M): rewrite `r/`, `u/`, `site:`, `flair:`, phrases, uppercase `AND`/`OR`/`NOT` into Reddit server syntax first; reject unsupported fields visibly; defer local result filtering.
-- **12 · K2 Comment navigation gaps** (2 / S): back-to-top, previous top-level & next sibling jumps (left/right), highlight own comments. All off by default. Confirm native jump button (`T-010`).
-- **13 · F4 Stop auto-translation** (2 / S–M): force original language everywhere if native toggle (`auto_translate_label`) leaks translated feed/search titles (`T-010`).
-- **14 · F2 Feed filter gaps** (2 / M): multi post-type filter, community/custom-feed filters, profile date/community filter; pause pagination after 2 empty pages with "Load more". Revisit after F1.
-- **15 · A3 Raffles** (1 / M): random commenter picker with eligibility rules. Niche; park unless requested.
+- **9 · V1 Video & sound control** (3 / M): volume memory (never auto-unmute or unmute at 0), sound-on-direct-open, hold right 40% (~350 ms) for 2×, tap action, loop policy (all/never/<30 s), keep position feed→post. Defaults = Reddit's behaviour. Confirm volume memory (`T-010`).
+- **10 · P3 Extended viewed history** (3 / M–L): record full post opens per account beyond Reddit's ~10-item cap (limits 100–5,000/unlimited), optional NSFW (off by default), date/type/community filters. Shares S2 store. Confirm native History injection vs own list (`T-010`).
+- **11 · A2 Bulk redaction** (3 / L): filter old posts/comments (type, age, communities, min score), mandatory preview + typed confirmation, JSON backup, 1.1 s pacing, stop after 3 failures, optional overwrite-before-delete. Destructive; requires safeguards ADR.
+- **12 · P6 Advanced search syntax** (3 / L, slice S–M): rewrite `r/`, `u/`, `site:`, `flair:`, phrases, uppercase `AND`/`OR`/`NOT` into Reddit server syntax first; reject unsupported fields visibly; defer local result filtering.
+- **13 · K2 Comment navigation gaps** (2 / S): back-to-top, previous top-level & next sibling jumps (left/right), highlight own comments. All off by default. Confirm native jump button (`T-010`).
+- **14 · F4 Stop auto-translation** (2 / S–M): force original language everywhere if native toggle (`auto_translate_label`) leaks translated feed/search titles (`T-010`).
+- **15 · F2 Feed filter gaps** (2 / M): multi post-type filter, community/custom-feed filters, profile date/community filter; pause pagination after 2 empty pages with "Load more". Revisit after F1.
+- **16 · A3 Raffles** (1 / M): random commenter picker with eligibility rules. Niche; park unless requested.
 
 ## Not in the backlog
 

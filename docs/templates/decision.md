@@ -7,7 +7,7 @@
 - **Superseded by:** [NNNN](NNNN-slug.md) (only when Status is `superseded`)
 - **Related:** [spec](../specs/<app>-<feature>.md), [journal](../journal/YYYY-MM-DD-slug.md), `T-NNN`
 
-Write once. If the decision changes, write a new ADR. Then set this one to `superseded`, fill **Superseded by** and change nothing else. Keep it under ~6 KB.
+Write once. If the decision changes, write a new ADR. Then set this one to `superseded`, fill **Superseded by** and change nothing else. Keep each record focused on a single decision.
 
 ## Context
 

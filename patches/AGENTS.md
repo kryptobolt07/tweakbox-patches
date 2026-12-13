@@ -20,7 +20,7 @@ Loaded when editing Kotlin patches, fingerprints, or `Constants.kt`. Full refere
 
 ## Smali Hooks
 
-- Keep patch hooks thin: delegate logic to one static method in `extensions/<app>/`.
+- Follow the [repository responsibility rule](../AGENTS.md#responsibilities-across-the-repository). Keep hooks thin and delegate runtime logic to one static method in `extensions/<app>/`. Keep fingerprint definitions separate from unrelated patch behaviour.
 - Use `instructionMatches[i].getMethodCalled()` / `getFieldAccessed()`, never `mutableClassDefBy(...)`.
 - Use patcher register helpers (`p0Register`, `registersUsed[n]`, `findFreeRegister`, `cloneParameters()`), never hand-computed register indices.
 - Prefer an inline label on a trailing `nop` over `ExternalLabel`.
