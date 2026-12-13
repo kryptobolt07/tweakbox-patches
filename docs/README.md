@@ -7,8 +7,8 @@ Minimal, 5-bucket knowledge base built for **progressive disclosure** and **two-
 | Bucket | Path | Role | Lifecycle |
 |---|---|---|---|
 | **Specs** | `docs/specs/<app>-<feature>.md` (or `<app>-<feature>/README.md` + `Parent:` parts) | Starts as a 5-line `brief` and grows into the code-synced patch + `.mpe` spec | Living. `brief` → `proposed` → `in-progress` → `shipped` (or `retired`) |
-| **App dossiers** | `docs/apps/<app>/README.md` (+ optional `<topic>.md` parts) | App-level RE facts, obfuscation pitfalls, and the single feature/patch source table | Living hub. Split deep topics via `Parent:` when > 12 KB |
-| **Backlog** | `docs/TODO.md` | The only active backlog and "what's next" checklist (`T-NNN`) | Rolling, hard cap 120 lines |
+| **App dossiers** | `docs/apps/<app>/README.md` (+ optional `<topic>.md` parts) | App-level RE facts, obfuscation pitfalls, and the single feature/patch source table | Living hub. Split independently useful topics via `Parent:` |
+| **Backlog** | `docs/TODO.md` | The only active backlog and "what's next" checklist (`T-NNN`) | Rolling, review at 120 lines |
 | **Decisions (ADRs)** | `docs/decisions/NNNN-<slug>.md` | Permanent architectural and repo decisions | Write once; supersede via a new ADR |
 | **Journal (optional)** | `docs/journal/YYYY-MM-DD-<slug>.md` | Scratchpad for messy multi-session RE; distill durable facts into the spec/dossier | Append-only; bidirectional `Corrects:` / `Corrected by:` |
 
@@ -20,8 +20,15 @@ Minimal, 5-bucket knowledge base built for **progressive disclosure** and **two-
 
 - **Code-first specs:** Kotlin (`Fingerprints.kt`, `*Patch.kt`) owns all anchors and extension bridge calls. `npm run docs:index` updates `<!-- code-ref:start -->` blocks in specs; `npm run check` (`spec-code-sync`) catches drift. Export JSON on demand with `npm run anchors -- --json`.
 - **Freshness & evidence:** Tag version-sensitive facts with `@v<version>` (and `- **Verified:** \`<version>\``) so `npm run docs:find -- --stale` lists what needs re-checking on a pin bump. Point back to local decompile notes with `[note:<topic>]` (`analysis/<pkg>/<ver>/notes/<topic>.md`).
-- **Hard budgets (`npm run check` → `doc-budget` error):** dossier hub/part 12 KB, spec/part 12 KB, journal 8 KB, ADR 6 KB, `TODO.md` 120 lines. Split cohesive topics via `- **Parent:** [README](README.md)` (`docs/templates/doc-part.md`) instead of compressing detail.
 - **No vendor code in Git ([ADR 0002](decisions/0002-sanitized-research-in-git.md)):** Never commit decompiled Java/Kotlin, smali, smali member refs, obfuscated identifiers, or `jadx/`/`apktool/` paths.
+
+## Review prompts
+
+`npm run check` and `npm run verify` display review prompts separately from blocking checks. [ADR 0011](decisions/0011-review-responsibilities-and-document-size.md) explains the policy.
+
+- `doc-budget` flags authored content above 12 KB for specs, dossiers and their parts, 8 KB for journals and 6 KB for ADRs. Generated parts and Kotlin reference tables do not count. Review the backlog above 120 lines.
+- Split when a topic has its own audience or update cycle. Keep related evidence together, including any detail needed to reproduce a check. Use [a child part](templates/doc-part.md) and run `npm run docs:index` after a split.
+- `extension-focus` points to [Java responsibilities](guides/patch-conventions.md#extension-responsibilities) that may change independently.
 
 ## Commands
 

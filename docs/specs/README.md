@@ -1,6 +1,6 @@
 # Specs
 
-One living spec per feature, `docs/specs/<app>-<feature>.md` (or split into `docs/specs/<app>-<feature>/README.md` + `Parent:` child parts when over 12 KB) from `docs/templates/spec.md`. Starts as a 5-line `brief` and grows in place into the full product + Kotlin-synced patch/extension spec.
+One living spec per feature, `docs/specs/<app>-<feature>.md` (or split into `docs/specs/<app>-<feature>/README.md` + `Parent:` child parts for independently maintained topics) from `docs/templates/spec.md`. Starts as a 5-line `brief` and grows in place into the full product + Kotlin-synced patch/extension spec.
 
 - Status flow: `brief` → `proposed` → `in-progress` → `shipped` (or `retired`).
 - `in-progress` and `shipped` specs must be listed in their app's `docs/apps/<app>/README.md`, name existing patch paths, and keep their Kotlin `code-ref` block synced (`npm run docs:index`). A `shipped` spec must name every version its `Compatibility` pins.

@@ -1,6 +1,6 @@
 # Active Backlog & Next Steps (`TODO.md`)
 
-The single active backlog and "what's next" list (hard cap 120 lines). Ids (`T-NNN`) are never reused (`npm run check` rejects duplicates). Flip `- [ ]` → `- [x]` in the commit that finishes an item; prune completed items once ~15 accumulate.
+The single active backlog and "what's next" list (review at 120 lines). Ids (`T-NNN`) are never reused (`npm run check` rejects duplicates). Flip `- [ ]` → `- [x]` in the commit that finishes an item; prune completed items once ~15 accumulate.
 
 ---
 

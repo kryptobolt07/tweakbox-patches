@@ -13,7 +13,7 @@
  *  7. fail-silent          no matchOrNull()/methodOrNull-style lookups in patches (opt out: `// fail-silent: <reason>`)
  *  8. patch-description    patch descriptions end with a period
  *  9. doc-meta             ADRs, journal entries, specs, dossiers and child parts carry valid header bullets
- * 10. doc-budget           every document stays within its size budget (split via `Parent:` instead of compressing)
+ * 10. doc-meta             child documents have a valid Parent field
  * 11. doc-index            generated README index tables and hub `parts` tables are current (`npm run docs:index`)
  * 12. doc-hierarchy        child parts point to valid hubs, hubs list their children, no orphan split folders
  * 13. doc-links            relative markdown links AND `#heading-slug` anchors in docs/ and AGENTS.md files resolve
@@ -25,6 +25,8 @@
  * 19. adr-number/adr-ref   unique 4-digit ADR prefixes (file & title), valid ADR refs, bidirectional Supersedes
  * 20. dead-ends-empty      `## Dead ends` in specs/specParts must be non-empty when present
  * 21. exec-plan-*          `## Execution plan` integrity (IDs, deps, verify, status, shipped-open, spec-only scope)
+ *
+ * Review prompts (always non-blocking): doc-budget, extension-focus.
  *
  * Warnings (exit 0 unless --strict):
  *  - custom-block          `custom = {` fingerprint blocks (allowed only when unavoidable)
@@ -40,6 +42,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { authoredBytes, reviewJava } from './review-boundaries.mjs';
 import { extractCodeRef, renderCodeRefMarkdown, resolveKotlinSources } from './anchors-lib.mjs';
 import {
   applyCodeRef,
@@ -150,11 +153,12 @@ function optedOut(lines, line, tag) {
  * Run every check.
  * @param {string} root
  * @param {{ trackedFiles?: string[] }} [opts]
- * @returns {{ errors: string[], warnings: string[] }}
+ * @returns {{ errors: string[], warnings: string[], reviews: string[] }}
  */
 export function runChecks(root = DEFAULT_ROOT, opts = {}) {
   /** @type {string[]} */ const errors = [];
   /** @type {string[]} */ const warnings = [];
+  /** @type {string[]} */ const reviews = [];
 
   // 1-2. App dossier source mapping (replaces docs/FEATURE-MAP.md)
   const dossierFiles = walk(root, 'docs/apps').filter((f) => /^docs\/apps\/[a-z0-9-]+\/[a-z0-9-]+\.md$/i.test(f));
@@ -178,6 +182,7 @@ export function runChecks(root = DEFAULT_ROOT, opts = {}) {
     }
   }
   for (const f of appSourceFiles(root)) {
+    if (f.startsWith('extensions/') && f.endsWith('.java')) reviews.push(...reviewJava(f, read(root, f)));
     if (!mappedPaths.includes(f) && !mappedGlobs.some((g) => g.test(f))) {
       errors.push(`dossier-map-coverage: ${f} is not listed in any app dossier under docs/apps/<app>/`);
     }
@@ -254,8 +259,8 @@ export function runChecks(root = DEFAULT_ROOT, opts = {}) {
     }
   }
 
-  checkKnowledgeBase(root, errors, warnings);
-  return { errors, warnings };
+  checkKnowledgeBase(root, errors, warnings, reviews);
+  return { errors, warnings, reviews };
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -321,13 +326,13 @@ function lastCommit(root, paths) {
 
 /**
  * Checks 10-20: the docs knowledge base (docs/README.md).
- * @param {string} root @param {string[]} errors @param {string[]} warnings
+ * @param {string} root @param {string[]} errors @param {string[]} warnings @param {string[]} reviews
  */
-function checkKnowledgeBase(root, errors, warnings) {
+function checkKnowledgeBase(root, errors, warnings, reviews) {
   const docs = collectDocs(root);
   const byRel = new Map(docs.map((d) => [d.rel, d]));
 
-  // 10-11. Header metadata, ADR uniqueness/refs, and hard size budgets
+  // 10-11. Header metadata, ADR uniqueness/refs, and advisory size targets
   const decisions = docs.filter((d) => d.kind === 'decision');
   const adrNumbers = new Set(decisions.map((d) => d.name.slice(0, 4)));
   /** @type {Map<string, typeof decisions[number]>} */
@@ -418,13 +423,12 @@ function checkKnowledgeBase(root, errors, warnings) {
         }
       }
     }
-    const bytes = Buffer.byteLength(d.text);
+    const bytes = authoredBytes(d.text);
     if (bytes > def.budget) {
-      const advice =
-        d.kind === 'dossier' || d.kind === 'dossierPart' || d.kind === 'spec' || d.kind === 'specPart'
-          ? 'split a topic into a child doc with "- **Parent:** [README](README.md)" instead of compressing detail'
-          : 'split into a follow-up or link instead of repeating';
-      errors.push(`doc-budget: ${d.rel} is ${bytes} bytes (budget ${def.budget}); ${advice}`);
+      const guidance = d.kind === 'decision' || d.kind === 'journal'
+        ? 'Keep one decision or investigation together. Link distinct follow-ups.'
+        : 'Split independently useful topics via Parent: where helpful. Keep related evidence together.';
+      reviews.push(`doc-budget: ${d.rel} has ${bytes} authored bytes (target ${def.budget}). ${guidance}`);
     }
   }
 
@@ -448,8 +452,8 @@ function checkKnowledgeBase(root, errors, warnings) {
       }
     }
   }
-  if (exists(root, 'docs/TODO.md') && read(root, 'docs/TODO.md').split('\n').length > 120) {
-    errors.push('doc-budget: docs/TODO.md is over 120 lines; prune done items or move details into a spec under docs/specs/');
+  if (exists(root, 'docs/TODO.md') && read(root, 'docs/TODO.md').trimEnd().split('\n').length > 120) {
+    reviews.push('doc-budget: docs/TODO.md exceeds 120 lines. Review completed items and move feature details to specs.');
   }
 
   // 12. Generated top-level README indexes and hub parts tables
@@ -763,7 +767,8 @@ function main() {
   const strict = args.includes('--strict');
   const rootIdx = args.indexOf('--root');
   const root = rootIdx >= 0 ? path.resolve(args[rootIdx + 1]) : DEFAULT_ROOT;
-  const { errors, warnings } = runChecks(root);
+  const { errors, warnings, reviews } = runChecks(root);
+  for (const review of reviews) console.log(`review  ${review}`);
   for (const w of warnings) console.warn(`warn  ${w}`);
   for (const e of errors) console.error(`error ${e}`);
   const failed = errors.length > 0 || (strict && warnings.length > 0);

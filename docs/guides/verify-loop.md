@@ -10,6 +10,8 @@ The workflow for building, fixing and verifying a patch, written for any agent o
 
 ## Two loops: Inner Loop vs Commit Gate
 
+`review` lines suggest places to inspect for [document scope](../README.md#review-prompts) or [extension responsibilities](patch-conventions.md#extension-responsibilities). Even in strict mode these are informational. Errors still fail the check and strict mode still fails on warnings.
+
 Keep edit-build-patch iterations fast and focused, and defer full repo/doc hygiene until commit or PR time:
 
 | Loop | When | Commands | Signal returned |

@@ -11,7 +11,7 @@
 - **Compatibility:** `COMPATIBILITY_<APP>` | not pinned yet
 - **Decisions:** [ADR NNNN](../decisions/NNNN-slug.md) | none
 
-Starts as a 5-line `brief` and grows in place into the full living spec (stay under 12 KB; split into `docs/specs/<app>-<feature>/README.md` + `Parent:` child parts via `docs/templates/doc-part.md` instead of compressing detail). Tag version-sensitive claims with `@v<version>` and local research trails with `[note:<topic>]`. `in-progress` and `shipped` specs must be linked from `docs/apps/<app>/README.md` and name existing patch paths.
+Starts as a 5-line `brief` and grows in place into the full living spec (split distinct topics into `docs/specs/<app>-<feature>/README.md` + `Parent:` child parts via `docs/templates/doc-part.md` instead of compressing detail). Tag version-sensitive claims with `@v<version>` and local research trails with `[note:<topic>]`. `in-progress` and `shipped` specs must be linked from `docs/apps/<app>/README.md` and name existing patch paths.
 
 ---
 

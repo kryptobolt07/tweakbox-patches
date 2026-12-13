@@ -1,5 +1,7 @@
 // Tests for scripts/check-repo-health.mjs against synthetic fixture repos.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { authoredBytes, reviewJava } from '../../scripts/review-boundaries.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -131,7 +133,7 @@ const check = (root, trackedFiles = []) => runChecks(root, { trackedFiles });
 const has = (list, prefix) => list.some((m) => m.startsWith(prefix));
 
 test('a clean fixture passes with no errors or warnings', (t) => {
-  assert.deepEqual(check(fixture(t)), { errors: [], warnings: [] });
+  assert.deepEqual(check(fixture(t)), { errors: [], warnings: [], reviews: [] });
 });
 
 test('this repository passes its own checks', () => {
@@ -220,7 +222,7 @@ test('doc metadata: required bullets, enums (including brief spec), dates and su
   assert.ok(!errors.some((e) => e.includes('demo-idea.md')));
 });
 
-test('doc-budget is enforced as a hard error with split guidance', (t) => {
+test('doc-budget gives non-blocking guidance even in strict mode', (t) => {
   const bigDossier = DOSSIER(
     `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Notes\n\n${'é'.repeat(6000)}\n`,
   );
@@ -229,9 +231,64 @@ test('doc-budget is enforced as a hard error with split guidance', (t) => {
     'docs/apps/demo/README.md': bigDossier,
     'docs/TODO.md': bigTodo,
   });
-  const { errors } = check(root);
-  assert.ok(errors.some((e) => e.startsWith(`doc-budget: docs/apps/demo/README.md is ${Buffer.byteLength(bigDossier)} bytes`) && e.includes('Parent:')));
-  assert.ok(errors.some((e) => e.startsWith('doc-budget: docs/TODO.md is over 120 lines')));
+  const { errors, warnings, reviews } = check(root);
+  assert.deepEqual([...errors, ...warnings], []);
+  assert.ok(reviews.some(r => r.includes(Buffer.byteLength(bigDossier) + ' authored bytes') && r.includes('Parent:')));
+  assert.ok(has(reviews, 'doc-budget: docs/TODO.md'));
+  const cli = path.join(DEFAULT_ROOT, 'scripts/check-repo-health.mjs');
+  const result = spawnSync(process.execPath, [cli, '--root', root, '--strict'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /review  doc-budget:/);
+
+  // A normal warning in the same fixture must still block strict verification.
+  fs.appendFileSync(path.join(root, PATCH_DIR, 'demo/Fingerprints.kt'), '\nval example = custom = { true }\n');
+  const strict = spawnSync(process.execPath, [cli, '--root', root, '--strict'], { encoding: 'utf8' });
+  assert.equal(strict.status, 1);
+  assert.match(strict.stderr, /warn  custom-block:/);
+});
+
+test('measure authored UTF-8 text only, without hiding stale generated blocks', t => {
+  const padding = 'x'.repeat(15000);
+  assert.equal(authoredBytes('é' + PARTS_START + padding + PARTS_END + CODE_REF_START + padding + CODE_REF_END + '!'), 3);
+  assert.ok(authoredBytes(PARTS_START + padding) > 12000);
+  const root = fixture(t);
+  const spec = path.join(root, 'docs/specs/demo-thing.md');
+  fs.writeFileSync(spec, applyCodeRef(fs.readFileSync(spec, 'utf8'), padding));
+  const { errors, reviews } = check(root);
+  assert.ok(has(errors, 'spec-code-sync:'));
+  assert.deepEqual(reviews, []);
+});
+
+test('short production Java can mix responsibilities, and strict checks still flag actual errors', t => {
+  const file = 'extensions/demo/src/main/java/Demo.java';
+  const src = 'class Demo extends View {\n  void load() { db.rawQuery("x", null); }\n}';
+  const { errors, reviews, warnings } = check(fixture(t, {
+    [file]: src,
+    'extensions/demo/src/test/java/Fake.java': src,
+  }));
+  assert.ok(has(errors, 'dossier-map-coverage:'));
+  assert.deepEqual(warnings, []);
+  assert.equal(reviews.length, 1);
+  assert.ok(reviews[0].includes(file + ':2 combines UI + storage'));
+});
+
+test('extension review distinguishes owning work from using helpers', () => {
+  const file = 'Example.java';
+  const focused = [
+    'import android.database.sqlite.SQLiteDatabase;',
+    'class ListView extends FrameLayout {',
+    '  // Executors.newSingleThreadExecutor()',
+    '  /* class Fake extends View {} */',
+    '  String example = "new Thread().start()";',
+    '  String data = """\n client.newCall() \n""";',
+    '  void refresh() { repository.load(); }',
+    '  static class RowData {}',
+    '}',
+  ].join('\n');
+  assert.deepEqual(reviewJava(file, focused + '\n'.repeat(3000)), []);
+  assert.match(reviewJava(file, 'class Panel extends View { Object worker = Executors.newFixedThreadPool(2); }')[0], /UI \+ worker lifecycle/);
+  assert.match(reviewJava(file, 'class Store { void sync() { db.rawQuery(); client.newCall(); } }')[0], /storage \+ network/);
+  assert.match(reviewJava(file, 'class Picker extends FrameLayout {}\nclass Preview extends ImageView {}')[0], /:2 defines Picker, Preview/);
 });
 
 test('superseded ADRs must pair Supersedes <-> Superseded by bidirectionally', (t) => {
@@ -330,7 +387,7 @@ test('parent-child splits work for dossiers and specs, and orphan parts fail', (
     'docs/specs/demo-thing/implementation.md':
       `# Demo — Thing Implementation\n\n- **Parent:** [README](README.md)\n- **Updated:** \`2026-01-01\`\n- **Summary:** Code sync and verification.\n\n## Fingerprints & hooks\n\n${CODE_REF}\nValidated on 1.2.3.\n`,
   });
-  assert.deepEqual(check(splitRepo), { errors: [], warnings: [] });
+  assert.deepEqual(check(splitRepo), { errors: [], warnings: [], reviews: [] });
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/apps/README.md'), 'utf8'), /\*\(1 part\)\*/);
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/specs/demo-thing/implementation.md'), 'utf8'), /ThingFingerprint/);
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/specs/demo-thing/implementation.md'), 'utf8'), /ThingPatch\.shouldHide\(\)Z/);
@@ -343,7 +400,7 @@ test('parent-child splits work for dossiers and specs, and orphan parts fail', (
 
 test('spec-code-sync fails when Kotlin fingerprints drift from or are missing from spec code-ref', (t) => {
   const root = fixture(t);
-  assert.deepEqual(check(root), { errors: [], warnings: [] });
+  assert.deepEqual(check(root), { errors: [], warnings: [], reviews: [] });
 
   fs.writeFileSync(
     path.join(root, `${PATCH_DIR}/demo/Fingerprints.kt`),
@@ -467,7 +524,7 @@ test('M3: ## Dead ends passes when absent or @v-tagged, errors when comment-only
     'docs/specs/demo-thing.md':
       SPEC('shipped', '', '\nValidated on 1.2.3.\n\n## Dead ends\n\n- Do not hook View.onDraw: triggers every frame @v1.2.3.\n'),
   });
-  assert.deepEqual(check(populated), { errors: [], warnings: [] });
+  assert.deepEqual(check(populated), { errors: [], warnings: [], reviews: [] });
 
   // Copying docs/templates/spec.md verbatim (with valid metadata dates/links) must not trigger dead-ends-empty
   const tpl = fs
@@ -501,7 +558,7 @@ test('execution plan IDs and dependencies are scoped to a whole split spec', (t)
     'docs/specs/demo-thing/impl.md':
       `# Demo implementation\n\n- **Parent:** [README](README.md)\n- **Updated:** \`2026-01-01\`\n- **Summary:** Implementation.\n${header}| ${stepId} | Test | Test.kt | ${dependsOn} | run tests | todo |\n`,
   });
-  assert.deepEqual(check(split('A02', 'A01')), { errors: [], warnings: [] });
+  assert.deepEqual(check(split('A02', 'A01')), { errors: [], warnings: [], reviews: [] });
   assert.ok(has(check(split('A01', '—')).errors, 'exec-plan-ids: docs/specs/demo-thing/impl.md has duplicate'));
   assert.ok(has(check(split('A02', 'A02')).errors, 'exec-plan-deps: docs/specs/demo-thing/impl.md row A02 depends on itself'));
 });
@@ -555,5 +612,5 @@ test('M4-M5: execution plan validates IDs, deps, verify, status, pipe-in-backtic
       '\nValidated on 1.2.3.\n\n## Dead ends\n\n- Do not hook constructor: runs before DI initializes @v1.2.3.\n\n## Execution plan\n\n| ID | Task | Files | Depends on | Verify | Status |\n|---|---|---|---|---|---|\n| A01 | Add fingerprint | `Fingerprints.kt` | — | `npm run anchors | grep Thing` | done |\n| A02 | Wire extension hook | `DemoPatch.kt` | A01 | `scripts/patch-apk.sh --quiet demo.apk` | done |\n| A03 | Optional toggle | `DemoPatch.kt` | A02 | `adb logcat | grep Demo` | dropped |\n',
     ),
   });
-  assert.deepEqual(check(goodFull), { errors: [], warnings: [] });
+  assert.deepEqual(check(goodFull), { errors: [], warnings: [], reviews: [] });
 });

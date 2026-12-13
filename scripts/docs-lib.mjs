@@ -30,7 +30,7 @@ export function walk(root, rel) {
 
 /**
  * Document kinds. `files` picks a kind's documents from a list of repo paths.
- * `budget` is a hard size limit in bytes (split into child docs with `Parent:` instead of compressing).
+ * `budget` is an advisory target for authored UTF-8 bytes.
  */
 export const KINDS = {
   decision: {

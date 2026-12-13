@@ -7,7 +7,7 @@
 - **Related:** [spec](../specs/<app>-<feature>.md), [ADR](../decisions/NNNN-slug.md), `T-NNN`, branch `<name>`
 - **Corrects:** [older entry](YYYY-MM-DD-older-slug.md) *(optional; also add `- **Corrected by:**` to that older entry's header)*
 
-Optional, append-only scratchpad for messy multi-session RE. Once a finding is understood, distil it into the spec or app dossier and link via `#heading` instead of duplicating it here. Never include decompiled code, smali, or obfuscated names (keep those in `analysis/<pkg>/<ver>/notes/<topic>.md` and point to `[note:<topic>]`). Stay under the 8 KB hard budget.
+Optional, append-only scratchpad for messy multi-session RE. Once a finding is understood, distil it into the spec or app dossier and link via `#heading` instead of duplicating it here. Never include decompiled code, smali, or obfuscated names (keep those in `analysis/<pkg>/<ver>/notes/<topic>.md` and point to `[note:<topic>]`). Keep each entry focused on a single investigation.
 
 ## Goal
 

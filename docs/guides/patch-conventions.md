@@ -16,6 +16,14 @@ extensions/<app>/src/main/java/app/tweakbox/extension/<app>/...   Java that runs
 - One extension module per app (`extensions/<app>/`), registered with `extendWith("extensions/<app>.mpe")`. Shared helpers go in a shared module only once two apps need them.
 - Add every new patch, extension and spec to the app's dossier (`docs/apps/<app>/README.md`) in the same commit **(checked)**. Quick summaries of these rules also live in `patches/AGENTS.md` and `extensions/AGENTS.md`.
 
+## Extension responsibilities
+
+Start with who owns the state and what would make the code change. A screen owns input and rendering. A query engine can be tested on ordinary data. A repository owns data access. A worker that outlives a screen needs a clear owner for cancellation and cleanup.
+
+Before adding a responsibility, ask whether it can be tested, replaced or released independently. If it can, move that behaviour and its state together behind a small API. For example, changing pagination should not require editing the button layout. A private row holder used only by its adapter can stay there. Avoid creating generic helper files or splitting a class solely to reduce line count.
+
+`npm run check` prints `review  extension-focus` with a file, line and the evidence it found in production Java. It looks for direct work in multiple areas (UI, storage, networking, worker creation) or several named UI subclasses. This is a heuristic. Review the seam it points to, keep related pieces together and check other responsibilities during normal review. Neither a prompt nor its absence establishes whether a design is cohesive.
+
 ## Naming & metadata
 
 - Name a patch after what it does, in title case: `Remove ads`, `Hide shorts button`.
