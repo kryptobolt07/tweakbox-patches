@@ -320,17 +320,18 @@ export function compatibilityPins(root) {
   return { byConstant, byPackage };
 }
 
-/** Latest commit (ISO time and day) touching `paths`, or null outside git or for uncommitted paths. */
+/** Latest commit (epoch milliseconds and UTC day) touching `paths`, or null outside git or for uncommitted paths. */
 function lastCommit(root, paths) {
   try {
-    const out = execFileSync('git', ['log', '-1', '--format=%cI %cs', '--', ...paths], {
+    const out = execFileSync('git', ['log', '-1', '--format=%cI', '--', ...paths], {
       cwd: root,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
     if (!out) return null;
-    const [time, day] = out.split(' ');
-    return { time: Date.parse(time), day };
+    // Use the same UTC day boundary as today(), including commits made after local midnight.
+    const time = Date.parse(out);
+    return { time, day: new Date(time).toISOString().slice(0, 10) };
   } catch {
     return null;
   }
