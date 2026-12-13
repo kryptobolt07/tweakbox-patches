@@ -3,7 +3,7 @@
 - **Parent:** [Chat Search](README.md)
 - **Updated:** `2026-12-13`
 - **Verified:** `2026.49.0`
-- **Summary:** Loaded and cached search, offline checks and the remaining device tests.
+- **Summary:** Redesign tasks, prototype evidence, offline checks and remaining device tests.
 
 # Part B — Implementation
 
@@ -15,24 +15,41 @@
 
 ## Execution plan
 
+R01–R06 describe the proposed replacement. A and B record prototype work. A completed prototype task does not establish acceptance of the new screens.
+
 | ID | Task | Files | Depends on | Verify | Status |
 |---|---|---|---|---|---|
+| R01 | Map Chats home variants, insertion row and session ownership without an open room | Fingerprints.kt, ChatSearchPatch.kt | B01 | One unique match per hook, session and native navigation available from home | todo |
+| R02 | Separate home and room entry, state and return paths | ChatSearch.java, ChatSearchMode.java, ChatPeople.kt | R01 | X10, no room model needed at home | todo |
+| R03 | Give each avatar one image or placeholder and reset on recycle | ChatSearchRows.java, ChatPeople.java, ChatPeople.kt | A05 | X11 with cached, missing and delayed images | todo |
+| R04 | Switch browse tabs to scoped results on input | ChatSearchMode.java, ChatSearchRows.java, Fingerprints.kt | R02, R03 | X12, direct and group, empty and typed | todo |
+| R05 | Bind sheet, stable IDs, tokens and predicates to immutable scope | ChatFilters.java, ChatQuery.java, ChatSearchIndex.java | R02 | X13, OR, duplicate names, inclusive dates and filter-only queries | todo |
+| R06 | Check performance and package one user test build | ChatCache.java, verification record | R04, R05 | X14, L0–L2, enabled and default x86_64 | todo |
 | A01 | Trace timeline, paging and session ownership | [Dossier](../../apps/reddit/README.md#chat) | — | Compare the presentation snapshot against the SDK [note:chat-search] | done |
 | A02 | Define stage A and acceptance criteria | [Product](README.md) | A01 | Review X1–X7 | done |
 | A03 | Register the opt-in patch, extension and pin | ChatSearchPatch.kt, Constants.kt, extensions/reddit | A02 | L0–L2 with explicit enable and default control | done |
-| A04 | Validate text, sender, time, IDs and session boundaries | ChatSearchIndex.java, ChatSearchPatch.kt | A03 | L2, edited and removed messages, room and account isolation | doing |
+| A04 | Validate text, sender, time, IDs and session boundaries | ChatSearchIndex.java, ChatSearchPatch.kt | A03 | L2, edited and removed messages, room and account isolation | todo |
 | A05 | Replace dropdown with full screen, recents, coverage, day headings and avatars | ChatSearchMode.java, ChatSearchUi.java, strings.xml | A04 | X2, X3, X6 with rapid typing and large snapshots | done |
 | A06 | Connect result jump, match navigation and reopen to the new screen | ChatSearch.java, ChatSearchMode.java | A05 | X4 with a result outside the viewport | done |
 | A07 | Add the group Members tab, Host badges and profile navigation | Fingerprints.kt, ChatSearchPatch.kt, ChatSearchMode.java | A05 | X5 in a joined group and a direct chat | done |
 | A08 | Highlight matches in bubbles and cache spans while active | ChatSearchHighlight.java, Fingerprints.kt | A06 | Preserve links and mentions, clear highlights on close | done |
-| A09 | Verify enabled and default builds on both ABIs | Verification record below | A06, A07, A08 | L3 on emulator and phone, record X1–X7 and S1–S8 | todo |
+| A09 | Verify enabled and default builds on both ABIs | Verification record below | A06, A07, A08, R06 | L3 on emulator and phone, record X1–X7 and S1–S8 | todo |
 | B01 | Read visible joined chats from the active session and open results | ChatCache.java, ChatCache.kt, ChatPeople.kt | A06 | Validate SQL scope and patch bridges | done |
 | B02 | Add filters, phrases, boolean operators and date ranges | ChatQuery.java, ChatFilters.java | B01 | Synthetic query checks | done |
-| B03 | Exercise cache, navigation and filters in one device pass | Verification record below | B01, B02 | X8–X9 on x86_64 first | todo |
+| B03 | Exercise cache, navigation and filters in one device pass | Verification record below | B01, B02, R06 | X8–X14 on x86_64 first | todo |
 
 See [Kotlin fingerprints and hooks](hooks.md).
 
+### Implementation constraints
+
+- Confirm the active Chats list in both home variants and its lifecycle. Use a real layout slot. If a variant lacks a reliable hook, record the gap before implementing. Leave native list controls and empty states accessible.
+- Snapshot scope once at entry. Keep account, optional room, query, applied filters, draft filters, tab and scroll anchor distinct. Key work by session and revision. Drop late results and clear views on detach.
+- Measure cold open, warm queries and rapid edits with 20,000 synthetic rows. Verify no cache scan on home render, no SQL, image decoding or message indexing on the UI thread, one cache read per unchanged snapshot and binding only visible rows. Bound edit work too. Check cancellation, recycled rows, cache invalidation and memory after closing.
+
 ## Dead ends
+
+- `@v2026.49.0` Build `5fc6d84` buried global search in a room switch and changed scope on media selection. The user requested global entry from Chats home and Discord-style browse and result modes. Retire the permanent filter strip and per-filter popups.
+- `@v2026.49.0` The user reported an overlapping Snoo. The prototype sets fallback backgrounds on multiple avatar children. Verify the exact layer and adjacent button bounds before fixing. Use one exclusive placeholder.
 
 - `@v2026.49.0` The first dialog sheet felt detached from the header. The dropdown prototype proved the motion and jump but lacked room for avatar rows, dates and members. Keep the motion and match bar in the full screen.
 - `@v2026.49.0` Reply quotes provide no jump path in this build. Use the same scroll event as an event deep link. See the [prototype journal](../../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
@@ -50,6 +67,11 @@ See [Kotlin fingerprints and hooks](hooks.md).
 | X7 | Applying defaults leaves chat intact | L2–L3 | DEX comparison and stock header | Pass on emulator |
 | X8 | All chats respects joined and hidden state, edits, account and coverage | L3 | Synthetic SQLite fixtures | Pending on device |
 | X9 | Filters combine with text and cross-room navigation opens the right message | L3 | Query tests and bridge validation | Pending on device |
+| X10 | Global starts on Chats home, with a working return path and no room dependency | L3 | Home and cross-room walkthrough | Proposed |
+| X11 | Exactly one avatar or fallback, separate from buttons on recycled rows | L3 | Overlap reported on prototype | Open |
+| X12 | Browse, type and clear restore correct tabs, counts and position for each entry | L3 | Direct and group walkthrough | Proposed |
+| X13 | Sheet commits only on Apply and cannot expand room scope | Unit + L3 | Filter matrix and walkthrough | Proposed |
+| X14 | No idle scans, stale results or UI-thread indexing | Fixture + L3 | Timings and scroll checks | Proposed |
 
 ## Standing checks
 
@@ -85,7 +107,7 @@ scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/
 
 - **2026-12-13** — Full screen `20261213-134329-fEEU12` passed the signed-in direct chat sequence through mixed case, no match, clear, retype, select, reopen and clear recents on x86_64. Avatars were missing in manual review.
 - **2026-12-13** — Batch `20261213-135800-v27jRI` passed Gradle check, patch validation, rebuild and signing for x86_64. Local fixtures passed 16 query checks on 20,000 synthetic rows (including a filter across OR and filter-only results) and all three SQL projections against mixed synthetic rooms. These checks exercise logic independently of the app schema.
-- **Manual batch pending** — In a read conversation check cached avatars and the Snoo fallback, select All chats, try From, Has and Date alone and with words, then open a known message in a different read chat. Check People and group Members separately. Verify offline coverage and visibility boundaries. Arm64-v8a remains untested.
+- **Next build** — After R06, hand the [single manual pass](screens.md#one-manual-pass) to the user. Record results by run ID. Check visibility and account isolation with synthetic fixtures. Arm64-v8a needs its own build and separate evidence.
 
 ## Known limits
 

@@ -4,15 +4,15 @@
 - **Updated:** `2026-12-13`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
-- **Summary:** Opt-in full-screen search for loaded messages or cached chats, with sender, attachment and date filters, day headings, group members and jumps to messages.
-- **Reference:** Reddit Tweaks Chat Search (`docs/specs/chat-history-search-spec.md`, `docs/specs/search-syntax.md` in the extension repo)
+- **Summary:** Search all cached chats from Chats home or browse and search one conversation from its header. Each entry keeps its scope, filters and return path.
+- **Reference:** Discord mobile browse and results screenshots supplied 2026-12-13, Reddit Tweaks Chat Search (`docs/specs/chat-history-search-spec.md` and `docs/specs/search-syntax.md`)
 - **Patch(es):** `Search chat messages` (`patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/`)
 - **Extension:** `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/`
 - **Compatibility:** `COMPATIBILITY_REDDIT`
 - **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (loaded timeline and session cache)
 - **Backlog:** [T-007 and T-012](../../TODO.md)
 
-The full screen supports loaded messages and a bounded search of cached chats. See the [execution plan](implementation.md#execution-plan) and [verification record](implementation.md#verification-record) for tested behaviour.
+**Proposed redesign, 13 December 2026.** The patch is in progress. Build `5fc6d84` still opens global search inside a conversation. This document describes the replacement. See the [screen sketches](screens.md), [execution plan](implementation.md#execution-plan) and [tested behaviour](implementation.md#verification-record).
 
 ## Parts
 
@@ -20,99 +20,81 @@ The full screen supports loaded messages and a bounded search of cached chats. S
 | Part | Updated | Summary |
 |---|---|---|
 | [Reddit — Chat Search hooks](hooks.md) | 2026-12-13 | Kotlin fingerprints, UI hooks, navigation and the read-only session cache bridge. |
-| [Reddit — Chat Search implementation and verification](implementation.md) | 2026-12-13 | Loaded and cached search, offline checks and the remaining device tests. |
+| [Reddit — Chat Search implementation and verification](implementation.md) | 2026-12-13 | Redesign tasks, prototype evidence, offline checks and remaining device tests. |
+| [Reddit — Chat Search screen sketches](screens.md) | 2026-12-13 | Proposed mobile layouts, how they adapt the Discord references, and one manual walkthrough for the next build. |
 <!-- parts:end -->
 
 # Part A — Product
 
 ## Summary
 
-The Android app has no way to find an old message in a chat: its only chat search looks up usernames for a new chat. This feature adds a search screen to every direct and group conversation. The header grows into a search field. Matches appear as rows with the sender's avatar, name, time and a highlighted excerpt, grouped by day. Tapping a row takes the user to the message in the conversation.
+Start where the question arises. “Who sent me the itinerary?” starts on the Chats list. “What did we share in this group?” starts inside that group. The entry point determines which messages can appear. Changing a tab, picking a filter, typing an operator or clearing the field can never expand that boundary.
 
-## Philosophy
+## Entry points
 
-- **Native:** the app's icons, colours, type and avatars, with motion tied to the header.
-- **Keep the user's place:** the draft survives, only a chosen result scrolls, and results reopen without retyping.
-- **Honest coverage:** it always says what was searched.
-- **Local and private:** no requests and no stored message text.
-- **Opt-in:** it does nothing unless applied.
+| Start | Entry and scope | Back after closing search |
+|---|---|---|
+| Chats home | A full-width **Search chats and messages** field below the Chats title and actions, above the existing list filters and first conversation. Opens global search across eligible cached chats. | Restore the same home list, selected filters and scroll position. |
+| Direct or titled direct chat | Header magnifier opens search in this conversation only. | Restore the conversation and draft. |
+| Private group | Same magnifier, locked to this group, with member browsing. | Restore the group and draft. |
+| [Chat Details](../reddit-chat-details.md), when available | Search action opens the same room search. | Return to details, unless a result was selected. |
+
+The home field occupies a real row, aligned to list gutters. Keep it available on an empty list. Leave New chat, requests, discovery, app-wide search and Reddit's list filters intact. The field is a launch target with one accessible name. It does no indexing or keyboard work until tapped. Home filters continue to organize the underlying list. The global field explicitly says it searches all eligible chats.
+
+In a room, keep the existing header action and reveal motion. The field has a fixed, compact room label such as `in: Weekend plans` or `in: u/alex`. Use the app's conversation title if a username is unavailable. Ellipsize the label first and expose its full name to TalkBack. No scope switch, removable room token or automatic switch for attachments.
 
 ## Behaviour
 
-**Must (stage A, loaded messages of the open conversation):**
+### Browse, then search
 
-- **Entry:** a search icon in the header of joined direct, titled-direct and group chats, and the Search action in [chat details](../reddit-chat-details.md). Other room types get none.
-- **Opening:** the header becomes the search bar:
-  - Its background is revealed in a circle from the icon.
-  - A rounded field grows from the icon, and a back arrow appears.
-  - The results area rises over the conversation and the keyboard opens.
-  - It takes about 300 ms with an emphasized ease and follows the animation scale.
-- **Before typing:** a scope line ("Search loaded messages in this chat") and this session's recent searches for the room, with Clear.
-- **Matching:** a trimmed query matches text bodies by case-insensitive substring, about 120 ms after the last keystroke.
-- **Status line:** "12 matches · loaded messages".
-- **Rows:**
-  - The sender's avatar (40 dp, as the chat shows it), then the name and the time.
-  - Up to three lines of excerpt around the first match, with every occurrence highlighted.
-  - Time format: time only today; weekday and time within six days; "Oct 5" this year; "Oct 5, 2025" in other years.
-  - Rows are newest first under day headings ("Today", "Yesterday", weekday, date), and each message appears once.
-- **Groups:** "Messages" and "Members" tabs with counts. Members matches display names and usernames. Each member row shows the avatar, the name, `u/username` and a Host badge, and tapping it opens the app's profile. Direct chats have no tabs.
-- **Jump:** tapping a row reverses the motion, scrolls the conversation to the message and gives it the app's highlight flash. Matched words stay highlighted in visible bubbles while search is active.
-- **Match bar:** after a jump, a slim bar over the composer shows "2 of 12" with older and newer arrows. A results button reopens the screen with the same query and position, and a close button ends search. Ending search restores the composer and draft.
-- **Scope:** only loaded, visible messages are searched. Edits show their latest text. Redacted, removed and non-text messages are skipped. The list ends with "Searched 240 loaded messages".
-- **States:**
-  - No match: "No messages match", with "Try another word. Only loaded messages are searched."
-  - Failure: "Couldn't search this chat". The log never includes text or queries.
-  - No loading state is needed.
-- **Live updates:** new messages refresh the results in place. A room or account switch closes search and drops its query, results and recents.
-- **Back:** first closes the keyboard, then the screen. From the match bar, back ends search.
+| Context | Empty field, no filters | Text entered | Message filters active |
+|---|---|---|---|
+| Global | Recent searches, then recent visible chats | **All**, Chats (n), Messages (n) | Messages with selected filters |
+| Direct | **Media**, Pins, Links | Messages (n) | Messages with selected filters |
+| Group | **Members**, Media, Pins, Links | Members (n), **Messages (n)** | Messages with selected filters |
 
-**Should:**
+Bold marks the default tab. A single result category uses a heading and count, without a one-item tab strip. On the first query select Messages in a group, even when browsing Members. Keep explicit tab selection during edits. Keep zero-count tabs stable. On clearing the last criterion, restore the previous browse tab and its scroll position. Preserve text and list position per tab while open.
 
-- Media rows with a thumbnail and a type label when a caption matches.
-- A long press on a row shows the app's message actions.
+- **Global** focuses the field on entry. All shows up to three matching chats with a See all action when needed, then matching messages. Chats matches existing direct chat identities and group titles. A chat row opens its conversation. The Messages tab searches message bodies. Each hit identifies the conversation as well as the sender.
+- **In a room** open with the keyboard down so the first tab is usable immediately. Tap the field to type. Focus alone keeps browse content available. Show up to six room-local recent queries with Clear when the empty editor is focused. Dismiss the keyboard to resume browsing.
+- **Members** lists joined members, hosts first, then alphabetical. Match display name and available Reddit username. Show one avatar, display name, distinct username and Reddit's Host badge where applicable. Tap for the native profile. Direct chats have no member directory.
+- **Media** uses a three-column grid of cached thumbnails with GIF badges. **Pins** lists pinned messages with excerpt, sender and date. **Links** shows domain, shortened URL, sender and date. Selecting any of these in search jumps to its source message. Show a neutral unavailable state for unresolved pins and never recover deleted text. Include Pins only where Reddit exposes pin state. A supported empty tab has a specific empty state.
+- **Message rows** show a single 40 dp avatar, sender and compact time above up to three lines around the hit. Highlight the matching positive terms, including the matching branch of an alternative. Preserve emoji boundaries. Sort newest first, one row per event. Use day headings in one room. In global results use a small conversation label above each hit instead of repeating day and room headers.
 
-**Stage B, cached chats and filters**
+### Filters
 
-- Tap **This chat** to switch to **All chats**. All combines conversations and messages. People searches cached conversation names. Messages lists hits by date. A cross-room result opens the native conversation at the event.
-- From filters by sender. Has supports links and cached images, GIFs, video, audio and files. Choosing media switches to All chats. Date selects a local day, before it or after it. Combine before and after for an exclusive range.
-- Words must all match within one message. Use quotes for phrases, `OR` for alternatives and `NOT` or a leading minus to exclude. Selected chips apply across alternatives. Typed fields include `from:`, `has:`, `in:` (cached chat title), `on:`, `before:` and `after:`. Dates use `YYYY-MM-DD`.
-- All chats reads the current session's named, joined, visible direct and private group chats. The worker indexes newest messages first up to 20,000 messages or 4,000,000 body characters. A partial coverage label indicates truncation. Search never fetches older events.
+A sliders button beside the field opens a Reddit-themed bottom sheet. Keep the area under the field for tabs. Only applied choices appear as removable tokens in the field. Long selections collapse to a labelled count with an accessible summary. A badge on the sliders button counts applied filters, excluding the locked room label.
+
+| Choice | Behaviour |
+|---|---|
+| In chat | Global only. Search eligible conversation names and select one to narrow message results. Clearing it returns to global. |
+| From | Direct chat offers You and the other participant. Groups offer a searchable member picker. Global offers senders from eligible chats, narrowed by In chat. Show identities with avatars and disambiguate duplicates. Bind choices by stable ID. |
+| Has | Link, Image and GIF where the source supports them. Only offer a type if it can be searched correctly in the current scope. |
+| Date | On, Before, After or Between with a local calendar. Between includes both dates. Before and After exclude the selected day. Reject reversed ranges inline. |
+
+Stage changes until **Apply**. Back or dragging down discards pending edits. **Reset** clears the draft selections. A chip tap edits that choice, its remove action clears only that filter. The field's clear button clears text. With filters alone show matching messages immediately. Keep focus and scroll stable when opening or closing the sheet. Explain incompatible choices before applying. Never silently drop a sender or broaden the search.
+
+Keep phrases, implicit AND, `OR`, `NOT`, minus exclusions and typed `from:`, `has:`, `on:`, `before:`, `after:` dates in ISO format. Global also accepts `in:` for chat titles. A conflicting room or unsupported field gets an inline explanation. Sheet filters constrain every alternative. Text stays editable when filters change.
+
+### Navigation and feedback
+
+- In a room, selecting a message invokes Reddit's scroll and flash and collapses to the existing match bar. Older, newer and reopen retain the query, filters, position and count. Close restores the draft. Highlight visible bubbles only during active search and preserve link and mention actions.
+- Global opens a chat at the selected event through Reddit's navigation. Back returns to global results at the selected row. There is no cross-room match bar. An unavailable event leaves the user a path back to results.
+- Back dismisses the topmost picker, sheet or keyboard first, then the search surface. Support predictive Back. Preserve state on rotation within the same session. Clear it on process death, account change or unrelated room change. An intentional result jump keeps only the return state owned by its originating screen.
+- Distinguish loading, no matches, unavailable cache and limited coverage. Show the count for the selected category and the scope searched. Keep the field usable on failure. Offer Retry on read errors and Clear filters when filters eliminate all hits.
 
 ## Native integration
 
-| Concern | Decision |
-|---|---|
-| Entry point(s) | The header icon (the app's `icon_search_24`) and Search in chat details |
-| Native components reused | The app's icons, `rdt_*` colours, `RedditBase` text styles, its primary colour for highlights, and `AvatarView` for avatars. The header colour is sampled so the reveal matches every theme |
-| Navigation & state | An overlay above the conversation, which keeps its state. The jump uses the app's scroll-to-message event (its `event_id` deep-link path). The query and list position survive between the screen and the match bar |
-| Theming & accessibility | Light, dark and AMOLED. Targets are 48 dp or larger, with descriptions. Day headings are TalkBack headings and the status line is a live region. Font scale and animation scale apply |
-| Settings | Patch-time (`default = false`). No runtime toggle until `T-009` |
-| Built with | Themed Android Views ([ADR 0009](../../decisions/0009-reddit-screens-as-themed-views.md)) |
+Reuse Reddit's search icon, title spacing, `rdt_*` theme colours, `RedditBase` text appearances, active tab underline and avatar treatment. Match the host's bottom sheets and text fields. Confirm the precise home insertion point and available components before coding. Themed Views remain proposed in [ADR 0009](../../decisions/0009-reddit-screens-as-themed-views.md). The patch remains off by default and has no known overlap with Morphe.
 
-Morphe has no chat search, so the two do not overlap.
+Use a single avatar slot with exclusive loading, image and fallback states. Reset recycled rows and cancel previous loads. A late response cannot paint a different sender. Keep the back button, avatar and header actions in separate bounds. Support light, dark and AMOLED, reduced motion, large fonts, 48 dp controls and TalkBack names, tab selection and settled count announcements.
 
 ## Data, protocol & privacy
 
-- **Source:** the conversation's presentation snapshot (edits, redactions, visibility; event ID, sender, time, room). Members and power levels come from the room repository state the chat view model already holds; the group-members screen reads the same state, so no extra query is needed. The app resolves Matrix avatar URLs. Cache misses use its Snoo drawable.
-- **Storage:** memory only. The index goes when search closes, and recents go on a room or account change or at process end.
-- **Work and network:** one background worker per open search. Fold and deduplicate once per loaded snapshot, narrow prefix extensions against prior matches, cancel stale work and render excerpts on demand. There are no requests; avatars come from the app's image cache.
-- **Accounts:** a session or room change closes search.
+[ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) governs coverage. Room search uses visible loaded messages plus room state for members and pins. Global uses the active session's cached, named, joined and visible direct and private group chats. Exclude requests, hidden or left rooms, unsupported room types, removed and redacted events. Use the latest visible edit. Show loaded or cached coverage and flag truncation at 20,000 messages or 4,000,000 body characters.
 
-## Adaptation from the reference
-
-The in-room result list, jump, status line and coverage line are kept, with the app's own flash and a screen grown from the header. People lists conversations across rooms. Members lists participants in the open group.
+Keep search offline and in memory. No message copies on disk, query logs, avatar fetches or background backfill. Keep recents separate for home and each room, clearable and session-only. Opening a native destination can use Reddit's normal loading behaviour. See [implementation limits](implementation.md#known-limits).
 
 ## Acceptance
 
-1. Off by default, and it targets the pinned version only.
-2. The icon opens the screen with the header motion in all themes. Back keeps the draft.
-3. Rows, day headings and highlights are correct. Edited and redacted messages, no-match, and room or account switches behave as described.
-4. Tapping a row jumps to the message and flashes it. The match bar steps through matches and reopens the results.
-5. The Members tab works in groups.
-6. Search works offline with no stored data.
-7. Not applied means the app is unchanged.
-8. Cached search respects room visibility, account and coverage. Filters work alone and with text. A result from another room opens the right event.
-
-## Out of scope / later
-
-Track device validation and older history in `T-012`, and the settings home in `T-009`. Grouped expressions, relevance sort and quick date ranges remain open. Stage C requires a storage and deletion decision before opt-in per-account backfill.
+Use [X1–X14](implementation.md#expectations) and the [manual walkthrough](screens.md#one-manual-pass). The screenshots describe the interaction pattern. Reddit supplies the identity, visual language and supported content.

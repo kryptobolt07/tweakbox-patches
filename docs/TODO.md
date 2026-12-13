@@ -7,7 +7,8 @@ The single active backlog and "what's next" list (hard cap 120 lines). Ids (`T-N
 ## Active — Reddit Foundation & First Patches
 
 - [ ] **T-001** `[patches]` Replace template example patch with the first real Tweakbox patch, then delete `patches/src/main/kotlin/app/tweakbox/patches/example/`, `extensions/extension/`, `docs/apps/example/`, and `COMPATIBILITY_EXAMPLE*` — *Done when:* first real patch passes L0–L2 and no example code remains.
-- [ ] **T-007** `[reddit]` Ship [Chat Search v1](specs/reddit-chat-search/README.md) (C1, stage A). Check full-screen avatars, groups, highlights, drafts and visibility boundaries in the [device pass](specs/reddit-chat-search/implementation.md#verification-record). Repeat enabled and default checks on arm64-v8a.
+- [ ] **T-007** `[reddit]` Implement the [Chat Search redesign](specs/reddit-chat-search/README.md) for direct and group chats. Separate browse and result tabs, replace the filter strip with a sheet, and fix avatar overlap. Follow [R01–R06](specs/reddit-chat-search/implementation.md#execution-plan).
+- [ ] **T-012** `[reddit]` Add independent global search on Chats home. Check cached coverage, session isolation and cross-room return. Batch with T-007 for [one user test pass](specs/reddit-chat-search/screens.md#one-manual-pass). Defer backfill pending a storage decision under [ADR 0005](decisions/0005-reddit-chat-search-history-source.md).
 - [ ] **T-009** `[reddit]` ADR for Tweakbox Reddit settings home (S1): own row next to Morphe's Settings row (`2026.30.0+`), join Morphe's screen, or sidebar entry — *Output:* `docs/decisions/NNNN-reddit-settings-home.md` + shared settings helper in `extensions/reddit`.
 - [ ] **T-011** `[reddit]` Ship Reverse Image Search (P4, quick win: S effort) — prove media-menu hook with 4-engine chooser (Lens, Bing, Yandex, TinEye) — *Spec:* [reddit-reverse-image-search](specs/reddit-reverse-image-search.md) (*Depends on:* `T-009`).
 - [ ] **T-008** `[reddit]` Grow top non-chat briefs into `proposed` Part A specs (via `reddit-feature-spec`), in rank order: K1 [new-comment-tracking](specs/reddit-new-comment-tracking.md), F1 [muting-rules](specs/reddit-muting-rules.md), P5 [saved-search](specs/reddit-saved-search.md), then P1/P2 with their privacy/background ADRs.
@@ -19,7 +20,6 @@ The single active backlog and "what's next" list (hard cap 120 lines). Ids (`T-N
 
 ## Next Up (After First 2–3 Patches)
 
-- [ ] **T-012** `[reddit]` Verify [All chats](specs/reddit-chat-search/README.md) offline, filters, cross-room jumps, account isolation and incomplete coverage. Decide storage and deletion before opt-in backfill ([ADR 0005](decisions/0005-reddit-chat-search-history-source.md), stage C).
 - [ ] **T-015** `[reddit]` Ship [Chat Details](specs/reddit-chat-details.md) (C3, formerly W18) after stage A and acceptance of [ADR 0009](decisions/0009-reddit-screens-as-themed-views.md). Verify on the emulator and arm64 phone.
 - [ ] **T-013** `[reddit]` Shared per-account local store (S2) + ship K1 New-comment tracking, F1 Muting rules, and P5 Saved search — *Specs:* `docs/specs/reddit-*.md`.
 - [ ] **T-014** `[reddit]` ADR-gated features: P1 Restore deleted content (external archive + privacy ADR) and P2 Removal detection (signed-out path S4 + background budget ADR).

@@ -1,7 +1,7 @@
 # Reddit — Chat Details
 
 - **Status:** `proposed`
-- **Updated:** `2026-12-12`
+- **Updated:** `2026-12-13`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Tapping a chat's name opens a details screen with a large avatar, quick actions (Search, Members, Profile, Settings) and tabs for members, media, links and pinned messages.
 - **Reference:** none. Reddit Tweaks has no conversation info panel; the layout takes cues from Discord's DM and group profile pages
@@ -11,7 +11,7 @@
 - **Decisions:** [ADR 0009](../decisions/0009-reddit-screens-as-themed-views.md) (themed Views)
 - **Backlog:** `T-015`
 
-This proposal depends on stage A of [chat search](reddit-chat-search/README.md), which supplies its Search action and the jump to a message.
+This proposal uses [room search](reddit-chat-search/README.md#entry-points) for its Search action and message jumps. Details owns identity and management actions. It can share the Members, Media, Pins and Links views with search. Room search must work with Details disabled.
 
 ---
 
