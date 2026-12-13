@@ -1,3 +1,9 @@
+## [1.1.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.2...v1.1.0-dev.3) (2026-12-13)
+
+### ✨ New Features
+
+* Load withheld Reddit posts signed out in place and disable their reply bar ([59e4b2e](https://github.com/kryptobolt07/tweakbox-patches/commit/59e4b2e9ae5e7034ec458f6720173aa5f171a5eb))
+
 ## [1.1.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.1...v1.1.0-dev.2) (2026-12-13)
 
 ### ✨ New Features

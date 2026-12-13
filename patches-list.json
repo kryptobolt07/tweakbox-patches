@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.1.0-dev.2",
+  "version": "1.1.0-dev.3",
   "patches": [
     {
       "name": "Example Patch",
@@ -67,7 +67,7 @@
     },
     {
       "name": "View posts signed out",
-      "description": "Opens mature posts in Reddit's signed-out view with an anonymous token, without the mature overlay, and allows commenting with the signed-in account.",
+      "description": "Loads mature posts this account cannot open from Reddit's public signed-out view, view only and inside the normal post screen, and hides the mature banner.",
       "default": false,
       "category": null,
       "compatiblePackages": [
