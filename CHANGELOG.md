@@ -1,3 +1,9 @@
+## [1.1.0-dev.11](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.10...v1.1.0-dev.11) (2026-12-14)
+
+### ✨ New Features
+
+* **reddit:** save the chat messages Reddit has cached, so they stay searchable after Reddit removes them ([a4222c1](https://github.com/kryptobolt07/tweakbox-patches/commit/a4222c1e75ce077864eb72e57c44dac8cb791e3a))
+
 ## [1.1.0-dev.10](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.9...v1.1.0-dev.10) (2026-12-14)
 
 ### 🐛 Bug Fixes
