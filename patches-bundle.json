@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-14T22:08:51",
-  "description": "## [1.1.0-dev.10](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.9...v1.1.0-dev.10) (2026-12-14)\n\n### 🐛 Bug Fixes\n\n* **reddit:** no refetching of cached chat messages, chats open loaded, native avatar proportions and a shorter status ([7a974db](https://github.com/kryptobolt07/tweakbox-patches/commit/7a974dbba3b72a458a616f5af9c28088cbaa5067))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.10/patches-1.1.0-dev.10.mpp",
+  "created_at": "2026-12-14T22:21:06",
+  "description": "## [1.1.0-dev.11](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.10...v1.1.0-dev.11) (2026-12-14)\n\n### ✨ New Features\n\n* **reddit:** save the chat messages Reddit has cached, so they stay searchable after Reddit removes them ([a4222c1](https://github.com/kryptobolt07/tweakbox-patches/commit/a4222c1e75ce077864eb72e57c44dac8cb791e3a))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.11/patches-1.1.0-dev.11.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.10"
+  "version": "1.1.0-dev.11"
 }
