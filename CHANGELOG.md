@@ -1,3 +1,9 @@
+## [1.1.0-dev.8](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.7...v1.1.0-dev.8) (2026-12-14)
+
+### ✨ New Features
+
+* **reddit:** on-demand chat history, storage limits, deleted search and transitions ([d2a2130](https://github.com/kryptobolt07/tweakbox-patches/commit/d2a2130059aa42e29c2e40ec01b382cc535efb83))
+
 ## [1.1.0-dev.7](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.6...v1.1.0-dev.7) (2026-12-14)
 
 ### ✨ New Features
