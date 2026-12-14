@@ -154,6 +154,7 @@
     <string name="tweakbox_reddit_chat_search_progress_recent">Recent messages only</string>
     <string name="tweakbox_reddit_chat_search_searched_to">Searched back to %s</string>
     <string name="tweakbox_reddit_chat_search_keep_searching">Keep searching</string>
+    <string name="tweakbox_reddit_chat_search_search_older">Search older messages</string>
     <string name="tweakbox_reddit_chat_search_empty_so_far">Nothing found yet</string>
     <string name="tweakbox_reddit_chat_search_settings_section">Chat search</string>
     <string name="tweakbox_reddit_chat_search_keep_saved">Save on this device</string>

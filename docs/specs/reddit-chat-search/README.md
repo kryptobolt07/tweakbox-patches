@@ -12,7 +12,7 @@
 - **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (index and coverage), [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) (saved by default), [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md) (on-demand fetching and storage limits)
 - **Backlog:** [T-007 and T-012](../../TODO.md)
 
-**Build `20261215-021859-xuE84b`, 14 Dec 2026.** On-demand history fetching, optional size/age storage limits, deleted-account search & filter, and smooth search/chat transitions are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
+**Build `20261215-030457-3aeJMV`, 14 Dec 2026.** Native chat avatar precedence, sticky date headers, pulsing skeletons, transparent stickers, scroll-gated fetching when local hits exist, `next_batch: null` room-list completion, full Back interception, and refresh-rate-adaptive transitions are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
 
 ## Parts
 
@@ -64,8 +64,8 @@ Bold marks the default. Typing preserves a manual tab choice. Applying a message
 - **Global** focuses the field on entry. All shows recent queries as a compact horizontal chip bar when empty, up to three chats with a See all action, and matching messages. Chats stays visible even when date/sender/has filters are active (listing chats with matching activity). Media and Links narrow the same hits.
 - **In a room** open with the keyboard down so the first tab is usable immediately. Focus on the empty editor shows up to six room-local recent queries in a compact horizontal chip bar with Clear.
 - **Members** lists joined members, hosts first, then alphabetical, with Reddit's Host badge and native profile navigation. Direct chats have no member directory.
-- **Media** uses a three-column grid of rounded skeleton tiles and thumbnails with GIF/Sticker badges. **Pins** lists pinned messages with a neutral unavailable state for unresolved pins. **Links** shows domain, shortened URL, sender and date.
-- **Message rows** group under centered hairline date dividers, show a 44 × 58 dp peeking Snoovatar or 40 dp circular avatar, bold sender/partner name, compact time, and up to three lines of highlighted excerpt (with muted `You: ` prefix on Global DM self messages and aspect-ratio-fitted inline media thumbnails). Empty states show a centered muted icon, bold title, concise hint and optional action pill.
+- **Media** uses a three-column grid of rounded shimmer tiles and thumbnails with GIF/Sticker badges (stickers render with a transparent background and no box/border, matching native chat). **Pins** lists pinned messages with a neutral unavailable state for unresolved pins. **Links** shows domain, shortened URL, sender and date.
+- **Message rows** group under centered hairline date dividers with a sticky top day header (`ChatStickyDate`) while scrolling, show a 44 × 58 dp peeking Snoovatar or 40 dp circular avatar, bold sender/partner name, compact time, and up to three lines of highlighted excerpt (with muted `You: ` prefix on Global DM self messages and aspect-ratio-fitted inline media thumbnails). Pulsing native-themed skeletons (`ChatSkeletons`) show during initial room population, uncovered message ranges, and media loads. Empty states show a centered muted icon, bold title, concise hint and optional action pill.
 
 ### Filters
 

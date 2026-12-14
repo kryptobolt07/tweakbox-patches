@@ -320,7 +320,8 @@ final class ChatRooms {
         String portrait = state.portraits.get(room.partner);
         room.name(direct && blank(state.name) ? person
                 : blank(state.name) ? state.everyone() : state.name, !room.has(SDK));
-        room.avatar(direct && portrait != null ? portrait : state.avatar, true);
+        room.avatar(direct && portrait != null ? portrait : state.avatar,
+                !direct || !room.has(SDK) || ChatCache.isSnoovatarUrl(portrait));
         room.active(state.active);
         return room;
     }
@@ -345,7 +346,13 @@ final class ChatRooms {
             }
             if (room.partner.isEmpty() || room.type() != Type.DIRECT) continue;
             if (room.unnamed()) room.name(names.get(room.partner), false);
-            if (weakAvatar(room.avatar)) room.avatar(ChatCache.resolveAvatarUrl(avatars, room.partner, null), false);
+            // Authoritative native user avatar (Snoovatar/NSFW rules) heals stale persisted direct avatars too.
+            String authoritative = ChatCache.lookupUserAvatar(avatars, room.partner);
+            if (authoritative != null) {
+                room.avatar(authoritative, true);
+            } else if (weakAvatar(room.avatar)) {
+                room.avatar(ChatCache.resolveAvatarUrl(avatars, room.partner, null), false);
+            }
         }
     }
 

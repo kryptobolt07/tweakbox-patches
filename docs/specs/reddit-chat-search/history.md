@@ -19,7 +19,7 @@ Restart restores saved positions and recomputes SDK-only coverage from current l
 |---|---|---|
 | Open Chats home | Prepare search and discover rooms | [Directory requests](directory.md#requests) only when no complete room list is saved; zero message history |
 | Open global search (browsing) | Recents and available messages | Room-state and unnamed-direct lookups only; zero message history until scrolling to the end (12-request cap) |
-| Type or filter globally | Local results at once, more as pages arrive. Status shows `N+ matches` while older history remains. | Candidate chats where `ChatQuery.reaches` is true (newest frontier first, date gaps bisected), stopping when the page settles (`frontier <= settled`) or at 300 requests (100 metered). ~400 ms delay while typing; none for a single ASCII letter; none on Chats tab. |
+| Type or filter globally | Local results at once without prefixing `Chats`; skeletons while fetching an uncovered/empty scope. Status shows `N+ matches` while unread history remains. | None while local hits already exist (fetches on user scroll or **Search older messages** tap). If 0 local hits exist and unread history remains in the date/room window, fetches newest frontier first (~400 ms typing delay; none for a single ASCII letter; none on Chats tab), stopping at 20 settled matches (stepping by 25 on scroll) or 300 requests (100 metered). |
 | Search inside a room or with `In chat` | Local results at once | Complete selected chat(s), wanted date window first, with no request cap (advances between room-list pages too) |
 | Hit request cap (`PAUSED`) | *Searched back to \<date\>* and **Keep searching** | None until the user taps **Keep searching** or scrolls again at the end |
 | Leave search, or the app | — | None |

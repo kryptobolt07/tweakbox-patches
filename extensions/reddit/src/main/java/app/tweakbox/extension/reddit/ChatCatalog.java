@@ -109,7 +109,7 @@ final class ChatCatalog {
         if (prior != null) weight -= prior.weight;
         ChatHistory history = prior == null ? new ChatHistory(state) : prior;
         if (prior != null) history.refresh(state);
-        history.main.head(ChatHistoryCursor.sequence(raw.optString("last_seq_id")));
+        history.main.head(ChatHistoryCursor.sequence(ChatRoomState.text(raw, "last_seq_id")));
         JSONArray events = ChatRoomState.timeline(raw);
         if (events != null) history.ingest(events, null);
         histories.put(room.id, history);
@@ -273,9 +273,20 @@ final class ChatCatalog {
             ChatPeople.Member room = byId.get(row.roomId);
             shown.add(row.labelled(names, room == null ? null : room.name));
         }
+        Map<String, Long> frontiers = new HashMap<>();
+        for (ChatRooms.Room room : rooms.all()) {
+            if (room.unresolved()) {
+                frontiers.put(room.id, Long.MAX_VALUE);
+            } else if (room.readable()) {
+                ChatHistory history = histories.get(room.id);
+                ChatHistory.Step step = history == null ? null : history.next(ChatHistoryCursor.Window.ALL, room.active);
+                if (step != null) frontiers.put(room.id, step.page.time);
+            }
+        }
         ChatCache result = new ChatCache(ordered, byId, new ChatSearchIndex(shown, base.currentUserId),
                 keys, Collections.emptyList(), base.userAvatars, !keys.isEmpty(), true, base.currentUserId, hidden);
         result.names = names;
+        result.frontiers = Collections.unmodifiableMap(frontiers);
         return result;
     }
 
@@ -296,7 +307,8 @@ final class ChatCatalog {
             ChatSearchIndex.Message prior = rows.get(row.id);
             boolean pin = keys.contains(prefix + row.id);
             boolean thread = row.threadRoot || (prior != null && prior.threadRoot);
-            String portrait = prior != null && prior.avatar != null ? prior.avatar : row.avatar;
+            String portrait = !ChatRooms.weakAvatar(row.avatar) ? row.avatar
+                    : (prior != null && prior.avatar != null ? prior.avatar : row.avatar);
             rows.put(row.id, pin == row.pinned && thread == row.threadRoot
                     && java.util.Objects.equals(portrait, row.avatar) ? row
                     : ChatHistory.project(row, null, pin, thread, portrait));
@@ -311,6 +323,7 @@ final class ChatCatalog {
                 local.pinsSupported || !keys.isEmpty(), local.cacheAvailable, local.currentUserId, local.blocked);
         result.names = shared.names;
         result.stored = shared.stored;
+        result.frontiers = shared.frontiers;
         return result;
     }
 }

@@ -94,6 +94,19 @@ final class ChatCache {
     ChatNames names = new ChatNames();
     /** Saved messages too old to keep in memory. Null when there are none. */
     Stored stored;
+    /** Unread frontier timestamp per incomplete/unresolved room, captured atomically with this snapshot. */
+    Map<String, Long> frontiers = Collections.emptyMap();
+
+    boolean hasUnread(Set<String> candidates, ChatHistoryCursor.Window window) {
+        if (candidates == null || candidates.isEmpty() || frontiers.isEmpty() || window.from >= window.until) {
+            return false;
+        }
+        for (String id : candidates) {
+            Long frontier = frontiers.get(id);
+            if (frontier != null && frontier >= window.from) return true;
+        }
+        return false;
+    }
 
     /** Visits saved messages newest first until the visitor returns false. */
     interface Stored {
@@ -272,7 +285,7 @@ final class ChatCache {
                         String snoovatar = cleanUrl(cursor.getString(2));
                         String iconUrl = cleanUrl(cursor.getString(3));
                         boolean isNsfw = !cursor.isNull(4) && cursor.getInt(4) != 0;
-                        String chosen = pickUserAvatar(keyId, snoovatar, iconUrl, null, isNsfw);
+                        String chosen = pickUserAvatar(keyId, snoovatar, iconUrl, isNsfw);
                         if (chosen != null && !chosen.isEmpty()) {
                             putUserAvatar(userAvatars, matrixId, chosen);
                             putUserAvatar(userAvatars, redditId, chosen);
@@ -281,7 +294,8 @@ final class ChatCache {
                 } catch (RuntimeException ignored) {}
             }
 
-            // 2. The session chat record can have a different portrait than the profile.
+            // 2. Native RedditUserRepositoryImpl prefers RoomSessionDatabase.users when snoovatarUrl or iconUrl is
+            // non-blank, and never reads users.avatarUrl (m.room.member.avatar_url).
             try (Cursor cursor = db.query(USERS_SELECT)) {
                 while (cursor != null && cursor.moveToNext()) {
                     checkCancelled();
@@ -292,12 +306,9 @@ final class ChatCache {
                     if (ChatNames.placeholder(cursor.getString(5))) names.gone(uid);
                     String snoovatar = cleanUrl(cursor.getString(1));
                     String iconUrl = cleanUrl(cursor.getString(2));
-                    String matrixAvatar = cleanUrl(cursor.getString(3));
+                    if (snoovatar == null && iconUrl == null) continue;
                     boolean isNsfw = !cursor.isNull(4) && cursor.getInt(4) != 0;
-                    String previous = lookupUserAvatar(userAvatars, uid);
-                    if (snoovatar == null && matrixAvatar == null && isSnoovatarUrl(previous)) continue;
-                    String chosen = pickUserAvatar(uid, snoovatar, iconUrl, matrixAvatar, isNsfw);
-                    if (previous != null && snoovatar == null && matrixAvatar == null && !isNsfw) continue;
+                    String chosen = pickUserAvatar(uid, snoovatar, iconUrl, isNsfw);
                     if (chosen != null && !chosen.isEmpty()) {
                         putUserAvatar(userAvatars, uid, chosen);
                     }
@@ -362,16 +373,22 @@ final class ChatCache {
                     row.status = ChatRooms.Status.of(cursor.getString(6));
                     row.visibility = cursor.isNull(7) ? 0 : cursor.getInt(7) != 0 ? 2 : 1;
                     row.active = cursor.isNull(8) ? 0 : cursor.getLong(8);
-                    row.community = subredditName(cursor.getString(9));
+                    String subJson = cursor.getString(9);
+                    row.community = subredditField(subJson, "name");
                     if ((row.name == null || row.name.isEmpty()) && row.status == ChatRooms.Status.REQUEST) {
                         row.name = cursor.getString(10);
                     }
                     if ((row.partner == null || row.partner.isEmpty()) && row.direct) row.partner = roomHero.get(id);
                     row.avatar = cleanUrl(cursor.getString(2));
+                    if (row.avatar == null) {
+                        row.avatar = cleanUrl(subredditField(subJson, "avatar_url"));
+                    }
                     if (row.direct && row.partner != null) {
                         String portrait = portraits.get(eventKey(id, row.partner));
-                        row.portrait = portrait != null;
-                        row.avatar = resolveAvatarUrl(userAvatars, row.partner, row.portrait ? portrait : row.avatar);
+                        String resolved = resolveAvatarUrl(userAvatars, row.partner,
+                                portrait != null ? portrait : row.avatar);
+                        row.portrait = lookupUserAvatar(userAvatars, row.partner) != null || portrait != null;
+                        row.avatar = resolved;
                     }
                     found.add(row);
                 }
@@ -581,7 +598,9 @@ final class ChatCache {
     }
 
     static boolean isSnoovatarUrl(String url) {
-        return url != null && url.contains("/snoovatar/") && !url.contains("-headshot");
+        if (url == null || url.isEmpty()) return false;
+        return (url.contains("/snoovatar/") && !url.contains("-headshot"))
+                || url.contains("/nft-") || url.contains("/nftv2_") || url.contains("-nftv2_");
     }
 
     private static void putUserAvatar(Map<String, String> map, String userId, String url) {
@@ -589,22 +608,23 @@ final class ChatCache {
         map.put(userId, url);
         String norm = normalizeUserKey(userId);
         if (norm != null && !norm.equals(userId)) {
-            map.putIfAbsent(norm, url);
+            map.put(norm, url);
         }
     }
 
-    /** Native stores the subreddit as JSON next to the room. An unreadable value only loses the label. */
-    private static String subredditName(String json) {
+    /** Native stores the subreddit as JSON next to the room. An unreadable value only loses the label/icon. */
+    private static String subredditField(String json, String field) {
         if (json == null || !json.startsWith("{")) return null;
         try {
-            return new JSONObject(json).optString("name", "");
+            JSONObject obj = new JSONObject(json);
+            return obj.isNull(field) ? null : obj.optString(field, "");
         } catch (JSONException ignored) {
             return null;
         }
     }
 
-    private static String lookupUserAvatar(Map<String, String> map, String userId) {
-        if (userId == null || userId.isEmpty()) return null;
+    static String lookupUserAvatar(Map<String, String> map, String userId) {
+        if (map == null || userId == null || userId.isEmpty()) return null;
         String exact = map.get(userId);
         if (exact != null && !exact.isEmpty()) return exact;
         String norm = normalizeUserKey(userId);
@@ -623,25 +643,22 @@ final class ChatCache {
         return s.isEmpty() ? null : s;
     }
 
-    /** Prefer the chat Snoovatar and Matrix portrait before a profile fallback. */
-    static String pickUserAvatar(String userId, String snoovatarUrl, String iconUrl,
-                                 String matrixAvatarUrl, boolean isNsfw) {
+    /** Matches native Reddit avatar precedence (Snoovatar/NFT beats NSFW, NSFW hides custom icon behind default). */
+    static String pickUserAvatar(String userId, String snoovatarUrl, String iconUrl, boolean isNsfw) {
         if (snoovatarUrl != null && !snoovatarUrl.isEmpty()) return snoovatarUrl;
+        if (iconUrl != null && !iconUrl.isEmpty() && iconUrl.contains("-nftv2_")) return iconUrl;
         if (isNsfw) return defaultRedditAvatarUrl(userId);
-        if (matrixAvatarUrl != null && (matrixAvatarUrl.startsWith("https://")
-                || matrixAvatarUrl.startsWith("mxc://"))) return matrixAvatarUrl;
         if (iconUrl != null && !iconUrl.isEmpty()) return iconUrl;
-        String fallback = defaultRedditAvatarUrl(userId);
-        return fallback != null ? fallback : matrixAvatarUrl;
+        return defaultRedditAvatarUrl(userId);
     }
 
     static String resolveAvatarUrl(Map<String, String> userAvatars, String userId, String fallback) {
         String known = lookupUserAvatar(userAvatars, userId);
-        if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("mxc://"))) {
+        if (known != null && !known.isEmpty()) return known;
+        if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("mxc://")
+                || fallback.startsWith("http"))) {
             return fallback;
         }
-        if (known != null && !known.isEmpty()) return known;
-        if (fallback != null && fallback.startsWith("http")) return fallback;
         String defaultUrl = defaultRedditAvatarUrl(userId);
         if (defaultUrl != null) return defaultUrl;
         return fallback;

@@ -40,11 +40,24 @@ final class ChatRoomState {
         return events == null ? raw.optJSONArray("events") : events;
     }
 
+    /** Android org.json turns JSON null into "null" in optString; guard against it. */
+    static String text(JSONObject object, String key) {
+        if (object == null || object.isNull(key)) return "";
+        String value = object.optString(key, "");
+        return "null".equals(value) ? "" : value;
+    }
+
     static String image(String url) {
-        if (url == null) return null;
-        return url.startsWith("mxc://") || url.startsWith("https://i.redd.it/")
+        if (url == null || url.isEmpty()) return null;
+        if (url.startsWith("mxc://") || url.startsWith("https://i.redd.it/")
+                || url.startsWith("https://preview.redd.it/")
                 || url.startsWith("https://styles.redditmedia.com/")
-                || url.startsWith("https://www.redditstatic.com/") ? url.replace("&amp;", "&") : null;
+                || url.startsWith("https://www.redditstatic.com/")
+                || (url.startsWith("https://") && (url.contains(".redditmedia.com/")
+                || url.contains(".redditstatic.com/")))) {
+            return url.replace("&amp;", "&");
+        }
+        return null;
     }
 
     /** History needs a projected room even when this session has not listed it yet. */
@@ -67,8 +80,8 @@ final class ChatRoomState {
 
     static ChatRoomState read(JSONObject raw, String me) {
         ChatRoomState result = new ChatRoomState();
-        result.id = raw.optString("room_id", "");
-        ChatRooms.Status listed = ChatRooms.Status.of(raw.optString("membership", ""));
+        result.id = text(raw, "room_id");
+        ChatRooms.Status listed = ChatRooms.Status.of(text(raw, "membership"));
         ChatRooms.Status own = ChatRooms.Status.UNKNOWN;
         if (raw.has("hidden")) result.visibility = raw.optBoolean("hidden") ? 2 : 1;
         // Invites carry stripped state. Full state, when present, is read last and wins.
@@ -78,35 +91,38 @@ final class ChatRoomState {
                 JSONObject event = batch.optJSONObject(i);
                 JSONObject content = event == null ? null : event.optJSONObject("content");
                 if (content == null) continue;
-                switch (event.optString("type")) {
+                switch (text(event, "type")) {
                     case "com.reddit.chat.type":
-                        result.kind = content.optString("type", "");
+                        result.kind = text(content, "type");
                         JSONArray participants = content.optJSONArray("participants");
                         for (int p = 0; participants != null && p < participants.length(); p++) {
-                            String uid = participants.optString(p, "");
+                            String uid = participants.isNull(p) ? "" : participants.optString(p, "");
                             if (!uid.isEmpty() && !uid.equals(me)) result.others.add(uid);
                         }
                         break;
                     case "com.reddit.hidden_chat":
                         if (content.has("hidden")) result.visibility = content.optBoolean("hidden") ? 2 : 1;
                         break;
-                    case "com.reddit.subreddit": result.community = content.optString("name", ""); break;
-                    case "m.room.name": result.name = content.optString("name", ""); break;
-                    case "m.room.avatar": result.avatar = image(content.optString("url")); break;
+                    case "com.reddit.subreddit":
+                        result.community = text(content, "name");
+                        if (result.avatar == null) result.avatar = image(text(content, "avatar_url"));
+                        break;
+                    case "m.room.name": result.name = text(content, "name"); break;
+                    case "m.room.avatar": result.avatar = image(text(content, "url")); break;
                     case "m.room.pinned_events": result.pins = event; break;
                     case "m.room.member":
-                        String user = event.optString("state_key", "");
-                        String membership = content.optString("membership", "");
+                        String user = text(event, "state_key");
+                        String membership = text(content, "membership");
                         if (user.isEmpty()) break;
                         if (user.equals(me)) own = ChatRooms.Status.of(membership);
                         else {
                             result.others.add(user);
                             if ("join".equals(membership)) result.partner = user;
                         }
-                        String sender = event.optString("sender", "");
+                        String sender = text(event, "sender");
                         JSONObject unsigned = event.optJSONObject("unsigned");
                         String display = ChatNames.retained(user, sender, content, unsigned);
-                        if (ChatNames.placeholder(content.optString("displayname"))) result.gone.add(user);
+                        if (ChatNames.placeholder(text(content, "displayname"))) result.gone.add(user);
                         if (!display.isEmpty()) {
                             result.names.put(user, display);
                             result.named.put(user, event.optLong("origin_server_ts"));

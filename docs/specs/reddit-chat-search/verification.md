@@ -100,14 +100,14 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 
 ### On-demand fetching, limits, deleted accounts and transitions
 
-`20261215-021859-xuE84b`, universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), **Search chat messages** and **View posts signed out**. Both applied with fingerprint validation (`--validate` exit 0), `./gradlew check buildAndroid` passed (AnimalSniffer API 26 + Android Lint + R8), and **37 JVM tests** passed (6 new: newest-frontier order and settled stopping, date-gap halving & unordered fallback, `ChatQuery.reaches` / `window`, age & size pruning with coverage cut and session reload, old-schema migration for `message.seq` and `person.gone`, and deleted-account matching with recovered usernames). **Not tested on a phone.**
+`20261215-030457-3aeJMV` (replaces `20261215-021859-xuE84b`), universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), **Search chat messages** and **View posts signed out**. Both applied with fingerprint validation (`--validate` exit 0), `./gradlew check buildAndroid` passed (AnimalSniffer API 26 + Android Lint + R8), and **38 JVM tests** passed (native Reddit Snoovatar/NFT/NSFW avatar precedence and stale-avatar healing, `next_batch: JSONObject.NULL` room-list completion, snapshot `hasUnread` frontiers, newest-frontier order and settled stopping, date-gap halving & unordered fallback, `ChatQuery.reaches` / `window`, age & size pruning with coverage cut and session reload, old-schema migration, and deleted-account matching). Includes refresh-rate-adaptive, stall-free transitions in `ChatSearchMotion`. **Not tested on a phone.**
 
-1. Open Chats home and global search without typing: confirm zero message-history fetching until scrolling to the end (12-request cap) or typing a 2+ character query / filter.
-2. Search a word globally: confirm ~400 ms delay while typing, `N+ matches` and *Searched back to \<date\>* while older history remains, and **Keep searching** when paused (resuming on tap or a new scroll).
-3. Open search inside a single room or global with **In chat**: confirm the whole room fetches without a cap.
-4. Search `deleted`, `from:deleted`, or pick **Deleted account** in **Chat type or status**: confirm deleted accounts with recovered usernames still match.
-5. Tap a global search result and press Back: confirm the parallax push into the chat placeholder, crossfade into the live chat with no Chats home flash, and smooth `PixelCopy` slide-back to the exact scroll position.
-6. In **Tweakbox settings → Chat search**, set **Storage limit** and **Keep messages for**: confirm `X of Y` space display, oldest-first pruning, and on-demand reload of pruned older messages in memory.
+1. Open Chats home and let the room list finish: confirm the progress bar stops cleanly once all rooms load (no spinning after the final `next_batch: null` page) and chat row skeletons show during initial load.
+2. Search a word globally that already has local matches: confirm zero automatic older-chat fetches while typing, no stray `Chats` header on Messages/Media/Links, sticky day header while scrolling messages, and older-history fetch starting only on user scroll or tapping **Search older messages** (showing pulsing skeletons while loading).
+3. Search an uncached date range (0 local hits): confirm pulsing message skeletons appear while fetching and settle at ~20 matches, with *Searched back to \<date\>* and **Keep searching** when paused.
+4. Check avatars on Chats, Messages, and From filter against native Reddit chats, and check stickers in Messages and Media (transparent background, no box/border) plus image/GIF shimmer fade-in.
+5. Press system Back (3-button and gesture) from both Global search and single-room search: confirm Back closes only the search overlay and returns to Chats home or the same chat room without exiting it.
+6. Search `deleted`, `from:deleted`, or **Deleted account**; tap a global result and press Back to verify parallax push + `PixelCopy` slide-back; test **Storage limit** and **Keep messages for** in **Tweakbox settings → Chat search**.
 
 ## Known limits
 

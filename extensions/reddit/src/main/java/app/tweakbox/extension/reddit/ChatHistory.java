@@ -269,7 +269,8 @@ final class ChatHistory {
             ChatSearchIndex.Message edit = edits.get(id);
             if (edit != null && (!edit.senderId.equals(original.senderId) || edit.timestamp < original.timestamp
                     || removed.contains(edit.id) || original != rows.get(id))) edit = null;
-            String portrait = state.portraits.get(original.senderId);
+            String portrait = ChatCache.lookupUserAvatar(avatars, original.senderId);
+            if (portrait == null) portrait = state.portraits.get(original.senderId);
             if (portrait == null) portrait = original.avatar;
             if (portrait == null) portrait = ChatCache.resolveAvatarUrl(avatars, original.senderId, null);
             boolean pinned = keys.contains(key);

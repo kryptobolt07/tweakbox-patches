@@ -137,22 +137,26 @@ final class ChatNames {
         JSONObject relations = unsigned == null ? null : unsigned.optJSONObject("m.relations");
         JSONObject profile = relations == null ? null : relations.optJSONObject("com.reddit.profile");
         if (profile != null && (sender == null || sender.isEmpty() || sender.equals(user))) {
-            String name = clean(profile.optString("username", ""));
+            String name = clean(ChatRoomState.text(profile, "username"));
             if (!name.isEmpty()) return name;
         }
-        String shown = content == null ? "" : clean(content.optString("displayname", ""));
+        String shown = clean(ChatRoomState.text(content, "displayname"));
         if (!shown.isEmpty()) return shown;
         JSONObject previous = unsigned == null ? null : unsigned.optJSONObject("prev_content");
-        return previous == null ? "" : clean(previous.optString("displayname", ""));
+        return clean(ChatRoomState.text(previous, "displayname"));
     }
 
     static String portrait(String user, String sender, JSONObject content, JSONObject unsigned) {
-        String own = ChatRoomState.image(content.optString("avatar_url"));
         JSONObject relations = unsigned == null ? null : unsigned.optJSONObject("m.relations");
         JSONObject profile = relations == null ? null : relations.optJSONObject("com.reddit.profile");
-        if (!ChatRooms.weakAvatar(own) || profile == null
-                || !(sender == null || sender.isEmpty() || sender.equals(user))) return own;
-        String kept = ChatRoomState.image(profile.optString("icon_url"));
-        return ChatRooms.weakAvatar(kept) ? own == null ? kept : own : kept;
+        if (profile != null && (sender == null || sender.isEmpty() || sender.equals(user))) {
+            String snoovatar = ChatRoomState.image(ChatRoomState.text(profile, "snoovatar_url"));
+            String icon = ChatRoomState.image(ChatRoomState.text(profile, "icon_url"));
+            boolean nsfw = profile.optBoolean("is_nsfw", false);
+            if (snoovatar != null || icon != null || nsfw) {
+                return ChatCache.pickUserAvatar(user, snoovatar, icon, nsfw);
+            }
+        }
+        return ChatRoomState.image(ChatRoomState.text(content, "avatar_url"));
     }
 }

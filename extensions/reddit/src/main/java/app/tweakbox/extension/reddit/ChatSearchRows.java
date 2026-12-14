@@ -52,7 +52,10 @@ final class ChatSearchRows extends BaseAdapter {
     static final int TYPE_LINK = 6;
     static final int TYPE_ACTION = 7;
     static final int TYPE_FILTER_OPTION = 8;
-    private static final int VIEW_TYPE_COUNT = 9;
+    static final int TYPE_SKELETON_CHAT = 9;
+    static final int TYPE_SKELETON_MESSAGE = 10;
+    static final int TYPE_SKELETON_MEDIA = 11;
+    private static final int VIEW_TYPE_COUNT = 12;
 
     interface Callback {
         void onClearRecents();
@@ -144,6 +147,18 @@ final class ChatSearchRows extends BaseAdapter {
         static Item action(String label, String actionId) {
             return new Item(TYPE_ACTION, label, null, null, null, actionId, null, null, null, null, null, false, false, false);
         }
+
+        static Item skeletonChat() {
+            return new Item(TYPE_SKELETON_CHAT, null, null, null, null, null, null, null, null, null, null, false, false, false);
+        }
+
+        static Item skeletonMessage() {
+            return new Item(TYPE_SKELETON_MESSAGE, null, null, null, null, null, null, null, null, null, null, false, false, false);
+        }
+
+        static Item skeletonMedia() {
+            return new Item(TYPE_SKELETON_MEDIA, null, null, null, null, null, null, null, null, null, null, false, false, false);
+        }
     }
 
     private final Context context;
@@ -208,12 +223,15 @@ final class ChatSearchRows extends BaseAdapter {
     @Override
     public boolean isEnabled(int position) {
         int type = items.get(position).type;
-        if (type == TYPE_SECTION || type == TYPE_RECENT_QUERY || type == TYPE_MEDIA_ROW) return false;
+        if (type == TYPE_SECTION || type == TYPE_RECENT_QUERY || type == TYPE_MEDIA_ROW
+                || type == TYPE_SKELETON_CHAT || type == TYPE_SKELETON_MESSAGE || type == TYPE_SKELETON_MEDIA) {
+            return false;
+        }
         if (type == TYPE_PIN && items.get(position).match == null) return false;
         return true;
     }
 
-    private String formatDayHeading(long stamp) {
+    String formatDayHeading(long stamp) {
         if (stamp >= today) return context.getString(string(context, "today"));
         if (stamp >= yesterday) return context.getString(string(context, "yesterday"));
         if (stamp >= week) return weekday.format(stamp);
@@ -327,6 +345,12 @@ final class ChatSearchRows extends BaseAdapter {
                 row.bind(item);
                 return row;
             }
+            case TYPE_SKELETON_CHAT:
+                return recycled != null ? recycled : ChatSkeletons.chatRow(context);
+            case TYPE_SKELETON_MESSAGE:
+                return recycled != null ? recycled : ChatSkeletons.messageRow(context);
+            case TYPE_SKELETON_MEDIA:
+                return recycled != null ? recycled : ChatSkeletons.mediaRow(context);
             case TYPE_ACTION:
             default: {
                 TextView action = (TextView) recycled;
@@ -549,8 +573,10 @@ final class ChatSearchRows extends BaseAdapter {
         final TextView time;
         final TextView excerpt;
         final FrameLayout mediaFrame;
-        final ImageView mediaThumb;
+        final View mediaShimmer;
+        final ChatSkeletons.MediaImageView mediaThumb;
         final TextView mediaBadge;
+        final GradientDrawable mediaBg;
         String boundAvatar = UNBOUND;
         String boundMediaUrl = UNBOUND;
 
@@ -616,12 +642,16 @@ final class ChatSearchRows extends BaseAdapter {
             excerpt.setPadding(0, dp(context, 2), 0, 0);
             column.addView(excerpt);
 
-            // Inline media preview container (aspect-ratio sized, rounded skeleton backing)
+            // Inline media preview container (rounded shimmer for images/GIFs, transparent for stickers)
             mediaFrame = new FrameLayout(context);
-            mediaFrame.setBackground(ChatPeople.createMediaSkeleton(context, 6));
+            mediaBg = ChatPeople.createMediaSkeleton(context, 12);
+            mediaFrame.setBackground(mediaBg);
             mediaFrame.setClipToOutline(true);
             mediaFrame.setVisibility(View.GONE);
-            mediaThumb = new ImageView(context);
+            mediaShimmer = ChatSkeletons.shimmerSurface(context, 12);
+            mediaFrame.addView(mediaShimmer, new FrameLayout.LayoutParams(-1, -1));
+            mediaThumb = new ChatSkeletons.MediaImageView(context);
+            mediaThumb.attachShimmer(mediaShimmer);
             mediaThumb.setScaleType(ImageView.ScaleType.FIT_CENTER);
             mediaFrame.addView(mediaThumb, new FrameLayout.LayoutParams(-1, -1));
 
@@ -730,10 +760,18 @@ final class ChatSearchRows extends BaseAdapter {
                 mediaFrame.setVisibility(View.VISIBLE);
 
                 String url = msg.mediaUrl == null ? "" : msg.mediaUrl;
+                boolean sticker = "sticker".equals(msg.media);
+                if (sticker) {
+                    mediaFrame.setBackground(null);
+                    mediaFrame.setClipToOutline(false);
+                } else {
+                    mediaFrame.setBackground(mediaBg);
+                    mediaFrame.setClipToOutline(true);
+                }
                 if (msg.isGif()) {
                     mediaBadge.setText(string(context, "gif_badge"));
                     mediaBadge.setVisibility(View.VISIBLE);
-                } else if ("sticker".equals(msg.media) && url.isEmpty()) {
+                } else if (sticker && url.isEmpty()) {
                     mediaBadge.setText(string(context, "sticker_badge"));
                     mediaBadge.setVisibility(View.VISIBLE);
                 } else if (url.isEmpty()) {
@@ -743,8 +781,10 @@ final class ChatSearchRows extends BaseAdapter {
                     mediaBadge.setVisibility(View.GONE);
                 }
 
-                if (boundMediaUrl == UNBOUND || !boundMediaUrl.equals(url)) {
-                    boundMediaUrl = url;
+                String mediaKey = (sticker ? "S:" : "M:") + url;
+                if (boundMediaUrl == UNBOUND || !boundMediaUrl.equals(mediaKey)) {
+                    boundMediaUrl = mediaKey;
+                    mediaThumb.prepare(sticker, !url.isEmpty());
                     ChatPeople.bindMedia(mediaThumb, session, url, Math.max(dims[0], dims[1]),
                             ImageView.ScaleType.FIT_CENTER);
                 }
@@ -772,11 +812,12 @@ final class ChatSearchRows extends BaseAdapter {
         }
     }
 
-    /** Three-column media grid row with rounded skeleton tiles and subtle type badges. */
+    /** Three-column media grid row with rounded shimmer tiles (transparent for stickers) and subtle badges. */
     private final class MediaGridRow extends LinearLayout {
         private static final String UNBOUND = "\0UNBOUND";
         final FrameLayout[] tiles = new FrameLayout[3];
-        final ImageView[] images = new ImageView[3];
+        final GradientDrawable[] tileBgs = new GradientDrawable[3];
+        final ChatSkeletons.MediaImageView[] images = new ChatSkeletons.MediaImageView[3];
         final TextView[] badges = new TextView[3];
         final String[] boundUrls = new String[]{UNBOUND, UNBOUND, UNBOUND};
 
@@ -788,11 +829,16 @@ final class ChatSearchRows extends BaseAdapter {
             setPaddingRelative(pad, dp(context, 2), pad, dp(context, 2));
             for (int i = 0; i < 3; i++) {
                 FrameLayout tile = new SquareFrameLayout(context);
-                tile.setBackground(ChatPeople.createMediaSkeleton(context, 6));
+                GradientDrawable bg = ChatPeople.createMediaSkeleton(context, 10);
+                tile.setBackground(bg);
                 tile.setClipToOutline(true);
                 tile.setForeground(context.getDrawable(attribute(context, android.R.attr.selectableItemBackground)));
 
-                ImageView img = new ImageView(context);
+                View shimmer = ChatSkeletons.shimmerSurface(context, 10);
+                tile.addView(shimmer, new FrameLayout.LayoutParams(-1, -1));
+
+                ChatSkeletons.MediaImageView img = new ChatSkeletons.MediaImageView(context);
+                img.attachShimmer(shimmer);
                 img.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 tile.addView(img, new FrameLayout.LayoutParams(-1, -1));
 
@@ -813,6 +859,7 @@ final class ChatSearchRows extends BaseAdapter {
                 lp.setMargins(i == 0 ? 0 : gap, 0, i == 2 ? 0 : gap, 0);
                 addView(tile, lp);
                 tiles[i] = tile;
+                tileBgs[i] = bg;
                 images[i] = img;
                 badges[i] = gif;
             }
@@ -824,7 +871,10 @@ final class ChatSearchRows extends BaseAdapter {
                 if (cells != null && i < cells.size()) {
                     ChatSearchIndex.Match match = cells.get(i);
                     ChatSearchIndex.Message msg = match.message;
+                    boolean sticker = "sticker".equals(msg.media);
                     tiles[i].setVisibility(View.VISIBLE);
+                    tiles[i].setBackground(sticker ? null : tileBgs[i]);
+                    tiles[i].setClipToOutline(!sticker);
                     tiles[i].setOnClickListener(v -> callback.onMediaClick(match));
                     tiles[i].setContentDescription(
                             (msg.isGif() ? context.getString(string(context, "gif"))
@@ -834,7 +884,7 @@ final class ChatSearchRows extends BaseAdapter {
                     if (msg.isGif()) {
                         badges[i].setText(string(context, "gif_badge"));
                         badges[i].setVisibility(View.VISIBLE);
-                    } else if ("sticker".equals(msg.media) && url.isEmpty()) {
+                    } else if (sticker && url.isEmpty()) {
                         badges[i].setText(string(context, "sticker_badge"));
                         badges[i].setVisibility(View.VISIBLE);
                     } else if (url.isEmpty()) {
@@ -843,9 +893,12 @@ final class ChatSearchRows extends BaseAdapter {
                     } else {
                         badges[i].setVisibility(View.GONE);
                     }
-                    if (boundUrls[i] == UNBOUND || !boundUrls[i].equals(url)) {
-                        boundUrls[i] = url;
-                        ChatPeople.bindMedia(images[i], session, url, sizePx, ImageView.ScaleType.CENTER_CROP);
+                    String bindKey = (sticker ? "S:" : "M:") + url;
+                    if (boundUrls[i] == UNBOUND || !boundUrls[i].equals(bindKey)) {
+                        boundUrls[i] = bindKey;
+                        images[i].prepare(sticker, !url.isEmpty());
+                        ChatPeople.bindMedia(images[i], session, url, sizePx,
+                                sticker ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
                     }
                 } else {
                     tiles[i].setVisibility(View.INVISIBLE);

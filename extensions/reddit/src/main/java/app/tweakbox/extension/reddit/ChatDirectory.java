@@ -178,6 +178,11 @@ final class ChatDirectory {
         return state == Progress.LOADING && waiting ? Progress.WAITING : state;
     }
 
+    /** True when network history reads are permitted by the current retention setting. */
+    boolean canFetch() {
+        return !revoked && keep != ChatPreferences.Keep.OFF;
+    }
+
     private void report(Progress state, ChatHistory.Step next) {
         long reached = next == null || next.page.time == Long.MAX_VALUE ? 0 : next.page.time;
         Work before = work;

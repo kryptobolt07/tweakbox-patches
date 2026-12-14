@@ -37,9 +37,36 @@ public class ChatSearchRegressionTest {
                 null, room, room, media, "", "a".equals(id));
     }
 
-    @Test public void chatPortraitWinsOverProfile() {
-        for (String url : Arrays.asList("mxc://chat/icon", "https://i.redd.it/chat.png")) {
-            assertEquals(url, ChatCache.resolveAvatarUrl(Collections.singletonMap("me", "profile"), "me", url));
-        }
+    @Test public void nativeUserAvatarWinsOverMatrixMemberPortrait() throws Exception {
+        String snoo = "https://i.redd.it/snoovatar/avatars/abc.png";
+        String nft = "https://i.redd.it/snoovatar/avatars/nftv2_xyz.png";
+        String matrixFallback = "mxc://chat/icon";
+        assertEquals(snoo, ChatCache.resolveAvatarUrl(Collections.singletonMap("@t2_me:reddit.com", snoo),
+                "@t2_me:reddit.com", matrixFallback));
+        assertEquals(matrixFallback, ChatCache.resolveAvatarUrl(Collections.emptyMap(), "@t2_me:reddit.com", matrixFallback));
+        assertTrue(ChatCache.isSnoovatarUrl(snoo));
+        assertTrue(ChatCache.isSnoovatarUrl(nft));
+        assertTrue(ChatCache.isSnoovatarUrl("https://styles.redditmedia.com/t5_x/styles/profileIcon_snoo-nftv2_1.png"));
+        assertFalse(ChatCache.isSnoovatarUrl("https://i.redd.it/snoovatar/avatars/abc-headshot.png"));
+
+        // Snoovatar beats isNsfw; isNsfw hides custom icon behind deterministic default.
+        assertEquals(snoo, ChatCache.pickUserAvatar("@t2_a:reddit.com", snoo, "https://i.redd.it/custom.png", true));
+        assertTrue(ChatCache.pickUserAvatar("@t2_a:reddit.com", null, "https://i.redd.it/custom.png", true)
+                .contains("/avatars/defaults/v2/avatar_default_"));
+        assertEquals("https://i.redd.it/custom.png",
+                ChatCache.pickUserAvatar("@t2_a:reddit.com", null, "https://i.redd.it/custom.png", false));
+
+        // com.reddit.profile snoovatar_url wins over m.room.member avatar_url.
+        org.json.JSONObject content = new org.json.JSONObject().put("avatar_url", matrixFallback);
+        org.json.JSONObject unsigned = new org.json.JSONObject().put("m.relations", new org.json.JSONObject()
+                .put("com.reddit.profile", new org.json.JSONObject()
+                        .put("snoovatar_url", snoo).put("icon_url", "https://i.redd.it/icon.png")));
+        assertEquals(snoo, ChatNames.portrait("@t2_a:reddit.com", "@t2_a:reddit.com", content, unsigned));
+
+        // ChatRooms.people heals a stale persisted direct room avatar with the authoritative user avatar.
+        ChatRooms rooms = new ChatRooms();
+        rooms.restore("!r1", 0, "direct", "Alice", matrixFallback, "@t2_a:reddit.com", "", 100);
+        rooms.people(new ChatNames(), Collections.singletonMap("@t2_a:reddit.com", snoo));
+        assertEquals(snoo, rooms.get("!r1").avatar);
     }
 }

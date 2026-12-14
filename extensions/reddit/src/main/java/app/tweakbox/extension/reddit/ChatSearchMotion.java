@@ -33,23 +33,27 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Transitions for chat search: global open/close, in-room reveal and match bar,
+ * Refresh-rate-adaptive transitions for chat search: global open/close, in-room reveal and match bar,
  * parallax push into a chat placeholder, and PixelCopy slide-back to global results.
+ * Uses Choreographer-paced RenderNode transforms without nested offscreen layers and defers heavy
+ * host screen creation until the push settles, staying smooth across 60/90/120/144 Hz and LTPO panels.
  */
 final class ChatSearchMotion {
-    private static final int GLOBAL_OPEN_MS = 220;
-    private static final int GLOBAL_CLOSE_MS = 170;
-    private static final int ROOM_OPEN_MS = 260;
-    private static final int ROOM_CLOSE_MS = 200;
-    private static final int BAR_IN_MS = 220;
-    private static final int BAR_OUT_MS = 160;
-    private static final int PUSH_POP_MS = 280;
-    private static final int FALLBACK_POP_MS = 240;
-    private static final int REVEAL_MS = 160;
+    private static final int GLOBAL_OPEN_MS = 210;
+    private static final int GLOBAL_CLOSE_MS = 160;
+    private static final int ROOM_OPEN_MS = 250;
+    private static final int ROOM_CLOSE_MS = 190;
+    private static final int BAR_IN_MS = 210;
+    private static final int BAR_OUT_MS = 150;
+    private static final int PUSH_POP_MS = 260;
+    private static final int FALLBACK_POP_MS = 230;
+    private static final int REVEAL_MS = 140;
     private static final long CAPTURE_HOLD_MS = 50L;
-    private static final float PARALLAX = 0.30f;
-    private static final float SCRIM_ALPHA = 0.22f;
+    private static final float PARALLAX = 0.28f;
+    private static final float SCRIM_ALPHA = 0.20f;
 
+    /** Smooth ease-out curve that starts cleanly and settles without sub-pixel chatter on 90/120 Hz panels. */
+    private static final Interpolator SLIDE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
     private static final Interpolator EMPHASIZED = new PathInterpolator(0.2f, 0f, 0f, 1f);
     private static final Interpolator ACCELERATE = new PathInterpolator(0.3f, 0f, 0.8f, 0.15f);
 
@@ -91,18 +95,13 @@ final class ChatSearchMotion {
         cancel(root, header, panel, null);
         if (!enabled()) {
             root.setAlpha(1f);
-            header.setTranslationY(0f);
-            panel.setTranslationY(0f);
+            root.setTranslationY(0f);
             if (onEnd != null) onEnd.run();
             return;
         }
-        float rise = dp(activity, 14);
         root.setAlpha(0f);
-        header.setTranslationY(rise);
-        panel.setTranslationY(rise);
-        header.animate().translationY(0f).setDuration(GLOBAL_OPEN_MS).setInterpolator(EMPHASIZED).withLayer().start();
-        panel.animate().translationY(0f).setDuration(GLOBAL_OPEN_MS).setInterpolator(EMPHASIZED).withLayer().start();
-        root.animate().alpha(1f).setDuration(GLOBAL_OPEN_MS).setInterpolator(EMPHASIZED).withLayer()
+        root.setTranslationY(dp(activity, 14));
+        root.animate().alpha(1f).translationY(0f).setDuration(GLOBAL_OPEN_MS).setInterpolator(SLIDE_OUT)
                 .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
     }
 
@@ -112,12 +111,8 @@ final class ChatSearchMotion {
             if (onEnd != null) onEnd.run();
             return;
         }
-        float drop = dp(activity, 12);
-        header.animate().translationY(drop).setDuration(GLOBAL_CLOSE_MS)
-                .setInterpolator(ACCELERATE).withLayer().start();
-        panel.animate().translationY(drop).setDuration(GLOBAL_CLOSE_MS)
-                .setInterpolator(ACCELERATE).withLayer().start();
-        root.animate().alpha(0f).setDuration(GLOBAL_CLOSE_MS).setInterpolator(ACCELERATE).withLayer()
+        root.animate().alpha(0f).translationY(dp(activity, 12)).setDuration(GLOBAL_CLOSE_MS)
+                .setInterpolator(ACCELERATE)
                 .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
     }
 
@@ -138,9 +133,9 @@ final class ChatSearchMotion {
         reveal.setInterpolator(EMPHASIZED);
         reveal.start();
         panel.setAlpha(0f);
-        panel.setTranslationY(dp(activity, 20));
-        panel.animate().translationY(0f).alpha(1f).setDuration(ROOM_OPEN_MS).setInterpolator(EMPHASIZED)
-                .withLayer().withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
+        panel.setTranslationY(dp(activity, 18));
+        panel.animate().translationY(0f).alpha(1f).setDuration(ROOM_OPEN_MS).setInterpolator(SLIDE_OUT)
+                .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
     }
 
     void reopenRoom(ViewGroup root, View header, View panel, View bar, int iconX, int headerHeight, Runnable onEnd) {
@@ -152,7 +147,7 @@ final class ChatSearchMotion {
                 bar.setTranslationY(0f);
             } else {
                 bar.animate().translationY(dp(activity, 48)).alpha(0f).setDuration(BAR_OUT_MS)
-                        .setInterpolator(ACCELERATE).withLayer().withEndAction(() -> {
+                        .setInterpolator(ACCELERATE).withEndAction(() -> {
                             bar.setVisibility(View.GONE);
                             bar.setAlpha(1f);
                             bar.setTranslationY(0f);
@@ -178,10 +173,10 @@ final class ChatSearchMotion {
         bar.setAlpha(0f);
         bar.setTranslationY(dp(activity, 48));
         bar.animate().translationY(0f).alpha(1f).setDuration(BAR_IN_MS)
-                .setInterpolator(EMPHASIZED).withLayer().start();
+                .setInterpolator(SLIDE_OUT).start();
 
-        panel.animate().alpha(0f).translationY(dp(activity, 20)).setDuration(ROOM_CLOSE_MS)
-                .setInterpolator(ACCELERATE).withLayer().start();
+        panel.animate().alpha(0f).translationY(dp(activity, 18)).setDuration(ROOM_CLOSE_MS)
+                .setInterpolator(ACCELERATE).start();
         float startRadius = (float) Math.hypot(Math.max(iconX, widthOf(root) - iconX), headerHeight);
         reveal = ViewAnimationUtils.createCircularReveal(header, iconX, headerHeight / 2,
                 startRadius, dp(activity, 20));
@@ -214,12 +209,12 @@ final class ChatSearchMotion {
                 return;
             }
             bar.animate().translationY(dp(activity, 48)).alpha(0f).setDuration(BAR_OUT_MS)
-                    .setInterpolator(ACCELERATE).withLayer()
+                    .setInterpolator(ACCELERATE)
                     .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
             return;
         }
-        panel.animate().alpha(0f).translationY(dp(activity, 20)).setDuration(ROOM_CLOSE_MS)
-                .setInterpolator(ACCELERATE).withLayer().start();
+        panel.animate().alpha(0f).translationY(dp(activity, 18)).setDuration(ROOM_CLOSE_MS)
+                .setInterpolator(ACCELERATE).start();
         float startRadius = (float) Math.hypot(Math.max(iconX, widthOf(root) - iconX), headerHeight);
         reveal = ViewAnimationUtils.createCircularReveal(header, iconX, headerHeight / 2,
                 startRadius, dp(activity, 20));
@@ -236,20 +231,21 @@ final class ChatSearchMotion {
 
     /**
      * Slide a lightweight placeholder chat page in from the trailing edge while results shift left and dim.
-     * Keeps the overlay opaque over Chats home until the real conversation binds and settles.
+     * Lays out the placeholder on frame 0 before starting the RenderThread translation on frame 1 so the
+     * animation begins at t=0 with zero layout hitch, then invokes {@code onNavigate} to open the real chat.
      */
     void pushToChat(ViewGroup root, View header, View panel, int background, int headerTop, int headerHeight,
-                    Object session, String title, String avatarUrl, boolean group) {
+                    Object session, String title, String avatarUrl, boolean group, Runnable onNavigate) {
         cancel(root, header, panel, null);
         removeTransientLayers(root);
 
+        int width = widthOf(root);
+        int dir = direction(root);
         scrim = new View(activity);
         scrim.setBackgroundColor(Color.BLACK);
         scrim.setAlpha(0f);
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
-        int width = widthOf(root);
-        int dir = direction(root);
         pushLayer = buildPlaceholderChat(background, headerTop, headerHeight, session, title, avatarUrl, group, dir);
         root.setClipChildren(false);
         root.addView(pushLayer, new FrameLayout.LayoutParams(-1, -1));
@@ -258,30 +254,45 @@ final class ChatSearchMotion {
             pushDone = true;
             scrim.setAlpha(SCRIM_ALPHA);
             pushLayer.setTranslationX(0f);
+            header.setVisibility(View.INVISIBLE);
+            panel.setVisibility(View.INVISIBLE);
+            scrim.setVisibility(View.INVISIBLE);
+            if (onNavigate != null) onNavigate.run();
             return;
         }
 
         int edgeShadow = dp(activity, 12);
         pushDone = false;
         pendingReveal = null;
-
         pushLayer.setTranslationX(dir * (width + edgeShadow));
-        header.animate().translationX(-dir * width * PARALLAX).setDuration(PUSH_POP_MS)
-                .setInterpolator(EMPHASIZED).withLayer().start();
-        panel.animate().translationX(-dir * width * PARALLAX).setDuration(PUSH_POP_MS)
-                .setInterpolator(EMPHASIZED).withLayer().start();
-        scrim.animate().alpha(SCRIM_ALPHA).setDuration(PUSH_POP_MS)
-                .setInterpolator(EMPHASIZED).withLayer().start();
-        pushLayer.animate().translationX(0f).setDuration(PUSH_POP_MS)
-                .setInterpolator(EMPHASIZED).withLayer().withEndAction(() -> {
-                    pushDone = true;
-                    if (disposed) return;
-                    if (pendingReveal != null) {
-                        Runnable run = pendingReveal;
-                        pendingReveal = null;
-                        run.run();
-                    }
-                }).start();
+
+        // Start translation on the next vsync after pushLayer is laid out. Defer host screen creation until
+        // the slide lands so Compose inflation never stalls the UI thread mid-animation at any refresh rate.
+        root.postOnAnimation(() -> {
+            if (disposed || pushLayer == null || !root.isAttachedToWindow()) return;
+            header.animate().translationX(-dir * width * PARALLAX).setDuration(PUSH_POP_MS)
+                    .setInterpolator(SLIDE_OUT).start();
+            panel.animate().translationX(-dir * width * PARALLAX).setDuration(PUSH_POP_MS)
+                    .setInterpolator(SLIDE_OUT).start();
+            scrim.animate().alpha(SCRIM_ALPHA).setDuration(PUSH_POP_MS)
+                    .setInterpolator(SLIDE_OUT).start();
+            pushLayer.animate().translationX(0f).setDuration(PUSH_POP_MS)
+                    .setInterpolator(SLIDE_OUT).withEndAction(() -> {
+                        pushDone = true;
+                        if (disposed) return;
+                        // Hide fully occluded search views so crossfading out only composites pushLayer.
+                        header.setVisibility(View.INVISIBLE);
+                        panel.setVisibility(View.INVISIBLE);
+                        if (scrim != null) scrim.setVisibility(View.INVISIBLE);
+                        root.setBackground(null);
+                        if (onNavigate != null) onNavigate.run();
+                        if (pendingReveal != null) {
+                            Runnable run = pendingReveal;
+                            pendingReveal = null;
+                            run.run();
+                        }
+                    }).start();
+        });
     }
 
     /** Crossfade the placeholder chat page out once both the slide and destination chat have settled. */
@@ -299,7 +310,8 @@ final class ChatSearchMotion {
                 if (onComplete != null) onComplete.run();
                 return;
             }
-            root.animate().alpha(0f).setDuration(REVEAL_MS).setInterpolator(EMPHASIZED).withLayer()
+            View target = pushLayer != null ? pushLayer : root;
+            target.animate().alpha(0f).setDuration(REVEAL_MS).setInterpolator(EMPHASIZED)
                     .withEndAction(() -> { if (!disposed && onComplete != null) onComplete.run(); }).start();
         };
         if (!pushDone) pendingReveal = crossfade;
@@ -307,8 +319,9 @@ final class ChatSearchMotion {
     }
 
     /**
-     * Hold the first draw for up to 50 ms while PixelCopy snapshots the exiting chat,
-     * then slide that snapshot off to the right over the parallax-returning results.
+     * Pre-mount scrim and snapshot layer before layout, hold the first draw for up to 50 ms while PixelCopy
+     * snapshots the exiting chat, paint frame 0 identically to the chat (paying one-time layout/upload cost),
+     * then slide the bitmap off on the next vsync at locked high refresh rate.
      */
     void popBackToResults(ViewGroup content, ViewGroup root, View header, View panel,
                           Runnable onPreDrawReady, Runnable onEnd) {
@@ -334,6 +347,26 @@ final class ChatSearchMotion {
 
         final int width = content.getWidth();
         final int height = content.getHeight();
+        final int dir = direction(content);
+
+        // Pre-attach transient views before layout so onPreDraw never triggers a second full layout pass.
+        removeTransientLayers(root);
+        scrim = new View(activity);
+        scrim.setBackgroundColor(Color.BLACK);
+        scrim.setAlpha(SCRIM_ALPHA);
+        scrim.setVisibility(View.GONE);
+        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+
+        popLayer = new FrameLayout(activity);
+        popLayer.setClipChildren(false);
+        popLayer.setVisibility(View.GONE);
+        popImage = new ImageView(activity);
+        popImage.setScaleType(ImageView.ScaleType.FIT_XY);
+        popLayer.addView(popImage, new FrameLayout.LayoutParams(-1, -1));
+        addLeadingEdgeShadow(popLayer, dir);
+        root.setClipChildren(false);
+        root.addView(popLayer, new FrameLayout.LayoutParams(-1, -1));
+
         final boolean[] copyDone = {false};
         final boolean[] started = {false};
         final boolean[] timedOut = {false};
@@ -387,62 +420,59 @@ final class ChatSearchMotion {
                 started[0] = true;
                 clearHold();
                 if (onPreDrawReady != null) onPreDrawReady.run();
-                startPopAnimation(root, header, panel, onEnd);
+                prepareAndStartPop(root, header, panel, dir, onEnd);
                 return true;
             }
         };
         root.getViewTreeObserver().addOnPreDrawListener(holdListener);
     }
 
-    private void startPopAnimation(ViewGroup root, View header, View panel, Runnable onEnd) {
+    private void prepareAndStartPop(ViewGroup root, View header, View panel, int dir, Runnable onEnd) {
         int width = widthOf(root);
-        int dir = direction(root);
-        if (captured != null && !captured.isRecycled()) {
-            removeTransientLayers(root);
-            scrim = new View(activity);
-            scrim.setBackgroundColor(Color.BLACK);
-            scrim.setAlpha(SCRIM_ALPHA);
-            root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
-
-            popLayer = new FrameLayout(activity);
-            popLayer.setClipChildren(false);
-            popImage = new ImageView(activity);
-            popImage.setScaleType(ImageView.ScaleType.FIT_XY);
+        if (captured != null && !captured.isRecycled() && popLayer != null && popImage != null && scrim != null) {
             popImage.setImageBitmap(captured);
-            popLayer.addView(popImage, new FrameLayout.LayoutParams(-1, -1));
-            addLeadingEdgeShadow(popLayer, dir);
-
-            root.setClipChildren(false);
-            root.addView(popLayer, new FrameLayout.LayoutParams(-1, -1));
-
+            scrim.setVisibility(View.VISIBLE);
+            popLayer.setVisibility(View.VISIBLE);
             float offset = -dir * width * PARALLAX;
             header.setTranslationX(offset);
             panel.setTranslationX(offset);
             int travel = width + dp(activity, 12);
 
-            header.animate().translationX(0f).setDuration(PUSH_POP_MS).setInterpolator(EMPHASIZED).withLayer().start();
-            panel.animate().translationX(0f).setDuration(PUSH_POP_MS).setInterpolator(EMPHASIZED).withLayer().start();
-            scrim.animate().alpha(0f).setDuration(PUSH_POP_MS).setInterpolator(EMPHASIZED).withLayer().start();
-            popLayer.animate().translationX(dir * travel).setDuration(PUSH_POP_MS)
-                    .setInterpolator(EMPHASIZED).withLayer().withEndAction(() -> {
-                        removeTransientLayers(root);
-                        recycleCaptured();
-                        if (!disposed && onEnd != null) onEnd.run();
-                    }).start();
+            // Let frame 0 upload the bitmap while sitting seamlessly at x=0, then start smooth RenderThread slide.
+            root.postOnAnimation(() -> {
+                if (disposed || popLayer == null || scrim == null || !root.isAttachedToWindow()) {
+                    removeTransientLayers(root);
+                    recycleCaptured();
+                    return;
+                }
+                header.animate().translationX(0f).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
+                panel.animate().translationX(0f).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
+                scrim.animate().alpha(0f).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
+                popLayer.animate().translationX(dir * travel).setDuration(PUSH_POP_MS)
+                        .setInterpolator(SLIDE_OUT).withEndAction(() -> {
+                            removeTransientLayers(root);
+                            recycleCaptured();
+                            if (!disposed && onEnd != null) onEnd.run();
+                        }).start();
+            });
             return;
         }
 
         // Fallback when PixelCopy fails or times out: opaque backing stays mounted, results glide in.
+        removeTransientLayers(root);
         float offset = -dir * width * 0.22f;
         header.setTranslationX(offset);
         header.setAlpha(0.65f);
         panel.setTranslationX(offset);
         panel.setAlpha(0.65f);
-        header.animate().translationX(0f).alpha(1f).setDuration(FALLBACK_POP_MS)
-                .setInterpolator(EMPHASIZED).withLayer().start();
-        panel.animate().translationX(0f).alpha(1f).setDuration(FALLBACK_POP_MS)
-                .setInterpolator(EMPHASIZED).withLayer()
-                .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
+        root.postOnAnimation(() -> {
+            if (disposed || !root.isAttachedToWindow()) return;
+            header.animate().translationX(0f).alpha(1f).setDuration(FALLBACK_POP_MS)
+                    .setInterpolator(SLIDE_OUT).start();
+            panel.animate().translationX(0f).alpha(1f).setDuration(FALLBACK_POP_MS)
+                    .setInterpolator(SLIDE_OUT)
+                    .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
+        });
     }
 
     private ViewGroup buildPlaceholderChat(int background, int headerTop, int headerHeight,

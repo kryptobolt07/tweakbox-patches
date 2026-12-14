@@ -249,5 +249,16 @@ public class ChatHistoryTest {
         ChatHistoryCursor.Window widened = new ChatQuery("before:2025-01-01 OR after:2025-06-01").window();
         assertEquals(0, widened.from);
         assertEquals(Long.MAX_VALUE, widened.until);
+
+        // Snapshot frontiers reflect unread gaps accurately against query windows.
+        ChatCatalog unreadCat = new ChatCatalog(empty("me"));
+        unreadCat.add(room("r-gap").put("last_seq_id", 10)
+                .put("chunk", new JSONArray().put(message(10).put("origin_server_ts", 5000))));
+        ChatCache unreadCache = unreadCat.snapshot();
+        java.util.Set<String> onlyGap = Collections.singleton("r-gap");
+        assertTrue(unreadCache.hasUnread(onlyGap, ChatHistoryCursor.Window.ALL));
+        assertTrue(unreadCache.hasUnread(onlyGap, new ChatHistoryCursor.Window(1000, 6000)));
+        assertFalse(unreadCache.hasUnread(onlyGap, new ChatHistoryCursor.Window(6000, 9000)));
+        assertFalse(unreadCache.hasUnread(onlyGap, new ChatHistoryCursor.Window(9000, 1000)));
     }
 }

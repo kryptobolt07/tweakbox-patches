@@ -64,7 +64,9 @@ final class ChatRoomPages {
                 continue;
             }
             JSONArray batch = page.getJSONArray("rooms");
-            String cursor = page.optString("next_batch", "");
+            // Android's org.json turns JSON null into "null" in optString; treat both as end of list.
+            String cursor = page.isNull("next_batch") ? "" : page.optString("next_batch", "").trim();
+            if ("null".equalsIgnoreCase(cursor)) cursor = "";
             if (next == null) catalog.rooms.begin();
             resumed = false;
             catalog.rooms.page();

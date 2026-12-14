@@ -343,4 +343,20 @@ public class ChatRoomsTest {
         assertTrue(cache.browse.messages.isEmpty());
         assertEquals(1, cache.index.search(new ChatQuery("message 7")).size());
     }
+
+    @Test public void jsonNullNextBatchCompletesDirectoryTraversalImmediately() throws Exception {
+        ChatRoomPages pages = new ChatRoomPages();
+        ChatCatalog catalog = new ChatCatalog(empty("me"));
+        int[] requests = {0};
+        pages.collect(catalog, cursor -> {
+            requests[0]++;
+            return new JSONObject()
+                    .put("rooms", new JSONArray().put(typed("!last", "direct", "join")))
+                    .put("next_batch", JSONObject.NULL);
+        }, NONE);
+        assertEquals(1, requests[0]);
+        assertTrue(pages.complete);
+        assertTrue(pages.resting());
+        assertNull(pages.cursor());
+    }
 }
