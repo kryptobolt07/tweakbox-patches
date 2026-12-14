@@ -1,3 +1,9 @@
+## [1.1.0-dev.4](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.3...v1.1.0-dev.4) (2026-12-14)
+
+### ✨ New Features
+
+* Discover Reddit chats and improve search tabs, filters and navigation ([fb34902](https://github.com/kryptobolt07/tweakbox-patches/commit/fb349022f6ad48a0c5997e6ac63aaa62318e4383))
+
 ## [1.1.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.2...v1.1.0-dev.3) (2026-12-13)
 
 ### ✨ New Features
