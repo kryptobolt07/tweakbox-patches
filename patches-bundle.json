@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-14T22:21:06",
-  "description": "## [1.1.0-dev.11](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.10...v1.1.0-dev.11) (2026-12-14)\n\n### ✨ New Features\n\n* **reddit:** save the chat messages Reddit has cached, so they stay searchable after Reddit removes them ([a4222c1](https://github.com/kryptobolt07/tweakbox-patches/commit/a4222c1e75ce077864eb72e57c44dac8cb791e3a))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.11/patches-1.1.0-dev.11.mpp",
+  "created_at": "2026-12-14T23:09:34",
+  "description": "## [1.1.0-dev.12](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.11...v1.1.0-dev.12) (2026-12-14)\n\n### ✨ New Features\n\n* **reddit:** expanded chat details, swipeable search sections, last messages in chat rows and searches that read only matching chats ([b71e195](https://github.com/kryptobolt07/tweakbox-patches/commit/b71e195db3edf6ace48d50b49a172cc378d3bc1e))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.12/patches-1.1.0-dev.12.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.11"
+  "version": "1.1.0-dev.12"
 }
