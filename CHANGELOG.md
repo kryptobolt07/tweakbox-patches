@@ -1,3 +1,9 @@
+## [1.1.0-dev.10](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.9...v1.1.0-dev.10) (2026-12-14)
+
+### 🐛 Bug Fixes
+
+* **reddit:** no refetching of cached chat messages, chats open loaded, native avatar proportions and a shorter status ([7a974db](https://github.com/kryptobolt07/tweakbox-patches/commit/7a974dbba3b72a458a616f5af9c28088cbaa5067))
+
 ## [1.1.0-dev.9](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.8...v1.1.0-dev.9) (2026-12-14)
 
 ### 🐛 Bug Fixes
