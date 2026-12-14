@@ -1,3 +1,9 @@
+## [1.1.0-dev.12](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.11...v1.1.0-dev.12) (2026-12-14)
+
+### ✨ New Features
+
+* **reddit:** expanded chat details, swipeable search sections, last messages in chat rows and searches that read only matching chats ([b71e195](https://github.com/kryptobolt07/tweakbox-patches/commit/b71e195db3edf6ace48d50b49a172cc378d3bc1e))
+
 ## [1.1.0-dev.11](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.10...v1.1.0-dev.11) (2026-12-14)
 
 ### ✨ New Features
