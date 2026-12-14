@@ -19,10 +19,14 @@ final class ChatHistory {
     private final Set<String> removed = new HashSet<>();
     private final Set<String> roots = new HashSet<>();
     final Set<String> dirty = new HashSet<>();
+    /** Stream positions of unsaved rows. Storage needs them to give up coverage together with old messages. */
+    final Map<String, Long> positions = new HashMap<>();
     final Set<String> pins = new HashSet<>();
     ChatRoomState state;
     boolean pinState;
     long weight;
+    /** Messages sent before this are not saved. Set by storage from the user's limits. */
+    long kept;
 
     ChatHistory(ChatRoomState state) { refresh(state); }
 
@@ -57,6 +61,30 @@ final class ChatHistory {
         return null;
     }
 
+    /** The next request in this chat for the wanted time, and the stream it belongs to. */
+    static final class Step {
+        final ChatHistory history;
+        final ChatHistoryCursor cursor;
+        final ChatHistoryCursor.Page page;
+
+        private Step(ChatHistory history, ChatHistoryCursor cursor, ChatHistoryCursor.Page page) {
+            this.history = history;
+            this.cursor = cursor;
+            this.page = page;
+        }
+    }
+
+    /** The newest missing page in the chat or any of its threads. Null when the window is complete. */
+    Step next(ChatHistoryCursor.Window window, long active) {
+        ChatHistoryCursor.Page page = main.next(window, active);
+        Step best = page == null ? null : new Step(this, main, page);
+        for (ChatHistoryCursor thread : threads.values()) {
+            page = thread.next(window, active);
+            if (page != null && (best == null || page.time > best.page.time)) best = new Step(this, thread, page);
+        }
+        return best;
+    }
+
     void ingest(JSONArray events, ChatHistoryCursor cursor) throws IOException {
         if (events == null) throw new IOException();
         for (int i = 0; i < events.length(); i++) {
@@ -69,12 +97,14 @@ final class ChatHistory {
         long head = -1;
         for (int i = 0; i < events.length(); i++) {
             JSONObject event = events.optJSONObject(i);
+            long seq = ChatHistoryCursor.sequence(event.optString("seq_id"));
             if (cursor == null) {
-                long seq = ChatHistoryCursor.sequence(event.optString("seq_id"));
                 head = Math.max(head, seq);
-                main.record(seq);
+                main.record(seq, event.optLong("origin_server_ts"));
             }
-            accept(event, event.optString("event_id", ""));
+            String id = event.optString("event_id", "");
+            accept(event, id);
+            if (seq >= 0 && dirty.contains(id)) positions.put(id, seq);
         }
         if (cursor == null) main.head(head);
     }
@@ -149,6 +179,12 @@ final class ChatHistory {
         weight += cost(row);
     }
 
+    /** Storage no longer covers anything up to {@code position}. */
+    void forget(long position, long time) {
+        main.forget(position, time);
+        for (ChatHistoryCursor thread : threads.values()) thread.forget(position, time);
+    }
+
     boolean deleted(String id) { return removed.contains(id); }
     boolean root(String id) { return roots.contains(id); }
     ChatSearchIndex.Message original(String id) { return rows.get(id); }
@@ -176,14 +212,16 @@ final class ChatHistory {
 
     /**
      * Drop saved rows older than {@code floor} from memory. They stay in storage, where a search still reads them.
-     * Pins, removals and thread markers stay because other rows depend on them.
+     * Pins, removals and thread markers stay because other rows depend on them. Rows from before {@link #kept} are
+     * not in storage, so memory is the only place that has them.
      */
     void trim(long floor) {
         java.util.Iterator<ChatSearchIndex.Message> all = rows.values().iterator();
         boolean dropped = false;
         while (all.hasNext()) {
             ChatSearchIndex.Message row = all.next();
-            if (row.timestamp >= floor || dirty.contains(row.id) || pins.contains(row.id)) continue;
+            if (row.timestamp >= floor || row.timestamp < kept || dirty.contains(row.id)
+                    || pins.contains(row.id)) continue;
             all.remove();
             edits.remove(row.id);
             dropped = true;
@@ -200,6 +238,7 @@ final class ChatHistory {
 
     void saved() {
         dirty.clear();
+        positions.clear();
         main.changed = false;
         for (ChatHistoryCursor stream : threads.values()) stream.changed = false;
     }
@@ -248,6 +287,7 @@ final class ChatHistory {
                 body.body, portrait, row.roomId, row.roomName, body.media, body.mediaUrl, body.mediaWidth,
                 body.mediaHeight, pinned);
         result.threadRoot = thread;
+        result.gone = row.gone;
         return result;
     }
 }

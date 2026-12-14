@@ -5,7 +5,7 @@
 - **Verified:** `2026.49.0`
 - **Summary:** Private per-account SQLite history, backward paging, restart coverage and performance checks.
 
-[ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) covers the index and gap tracking, [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) saving by default and automatic loading.
+[ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) covers the index and gap tracking, [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) saving by default, and [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md) on-demand fetching and optional storage limits.
 
 ## Session paging contract
 
@@ -17,16 +17,17 @@ Restart restores saved positions and recomputes SDK-only coverage from current l
 
 | Action | Immediate result | Requests by search |
 |---|---|---|
-| Open Chats home | Prepare search and discover rooms | [Directory requests](directory.md#requests) when no complete list is saved, then older messages on an unmetered connection |
-| Open search | Recents and available messages. A status text names unfinished work. | Older messages of every chat, newest first, one page per chat in turn |
-| Type or filter | Local results at once, more as pages arrive. A thin moving line shows that the search is not complete. | The chats in scope first, then the rest |
-| Search a single room | The same, for that room | That room first |
-| Leave both screens, or the app | — | None |
-| Nothing left in scope | Line and status text disappear | None, also after a restart |
+| Open Chats home | Prepare search and discover rooms | [Directory requests](directory.md#requests) only when no complete room list is saved; zero message history |
+| Open global search (browsing) | Recents and available messages | Room-state and unnamed-direct lookups only; zero message history until scrolling to the end (12-request cap) |
+| Type or filter globally | Local results at once, more as pages arrive. Status shows `N+ matches` while older history remains. | Candidate chats where `ChatQuery.reaches` is true (newest frontier first, date gaps bisected), stopping when the page settles (`frontier <= settled`) or at 300 requests (100 metered). ~400 ms delay while typing; none for a single ASCII letter; none on Chats tab. |
+| Search inside a room or with `In chat` | Local results at once | Complete selected chat(s), wanted date window first, with no request cap (advances between room-list pages too) |
+| Hit request cap (`PAUSED`) | *Searched back to \<date\>* and **Keep searching** | None until the user taps **Keep searching** or scrolls again at the end |
+| Leave search, or the app | — | None |
+| Nothing left in scope | Line, `+` and status text disappear | None, also after a restart |
 
-The status text is one of *Loading chats…*, *Searching older messages…*, *Loading older messages…*, *Waiting for Reddit, continues by itself* (offline, throttled or a server error) and *Recent messages only* (memory is full and nothing can be saved). While work remains, an empty result reads **Nothing found yet**.
+The status text is one of *Loading chats…*, *Searching older messages…*, *Loading older messages…*, *Waiting for Reddit, continues by itself* (offline, throttled or a server error), *Paused* (request cap hit) and *Recent messages only* (memory is full and nothing can be saved). The footer and empty state show *Searched back to \<date\>* while older messages remain in scope, plus **Keep searching** only when paused. While loading or paused with no matches, an empty search reads **Nothing found yet**.
 
-Wait 250 ms between requests with search open and 1.5 s on Chats home. A 429 waits for `Retry-After`. Other failures back off from 5 seconds to 30 minutes. A refused or malformed room is skipped for the session and never stops the others. Keep raw pages, tokens and queries out of the index.
+Wait 200 ms between requests while search is open. A 429 waits for `Retry-After`. Other failures back off from 5 seconds to 30 minutes. A refused or malformed room is skipped for the session and never stops the others. Keep raw pages, tokens and queries out of the index.
 
 ## One reader for both entry points
 
@@ -38,19 +39,19 @@ Wait 250 ms between requests with search open and 1.5 s on Chats home. A 429 wai
 
 ## Persistent storage
 
-**Tweakbox settings → Chat search** holds the [choice between saved, session-only and off](../../decisions/0014-reddit-chat-history-saved-by-default.md), an overview of what is saved and **Clear saved messages**. After a restart, restore rows only for rooms the [directory](directory.md#merge-rules) allows reading. Publish them before waiting on the network. The saved directory stays valid for 7 days because native sync reports later changes. Directory responses may include overlapping timeline heads.
+**Tweakbox settings → Chat search** holds the [choice between saved, session-only and off](../../decisions/0014-reddit-chat-history-saved-by-default.md), optional [storage and age limits](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md), an overview of what is saved (showing `X of Y` when a size limit is set) and **Clear saved messages**. After a restart, restore rows only for rooms the [directory](directory.md#merge-rules) allows reading. Publish them before waiting on the network. The saved directory stays valid for 7 days because native sync reports later changes. Directory responses may include overlapping timeline heads.
 
 The account file lives in Android’s private no-backup directory. Its name hashes the fixed homeserver and Matrix ID. Android sandboxing applies. There is no separate database encryption. Session replacement revokes the old writer and callbacks. Saved rows remain for that account across logout until explicitly cleared. The directory keeps permitted room metadata separately. Confirmed loss of access removes message rows and coverage.
 
 | SQLite table | Purpose |
 |---|---|
 | room | Integer key per room. `disabled` is a leftover of the per-chat opt-out and is ignored. |
-| message | One row per room and event including the current body, minimal media references, sender, time, edit and thread metadata or a deletion marker |
-| stream | Highest observed position and compact disjoint intervals per room and parent thread. Only positions observed by the extension survive. |
-| directory, progress | [Room list](directory.md#storage) and its traversal position |
-| person | [Best known username](directory.md#names) per account ID and when it was seen |
+| message | One row per room and event including the current body, minimal media references, sender, time, stream `seq`, edit and thread metadata or a deletion marker |
+| stream | Highest observed position and compact disjoint intervals (`start:end:first:last`, reading older `start:end`) per room and parent thread. Only positions observed by the extension survive. |
+| directory, progress | [Room list](directory.md#storage) and its traversal position (directory version 2) |
+| person | [Best known username](directory.md#names) per account ID, when it was seen, and `gone` flag |
 
-One writer saves changed rows and coverage together per page. A failed transaction preserves the previous checkpoint. Rebuild the in-memory search index on a worker and reuse it for typing and tabs. No avatar bytes, downloaded media or duplicate global message bodies. The file has no size limit. Saving needs 200 MiB of free space. A storage error closes the file, continues in memory and is shown in settings.
+One writer saves changed rows and coverage together per page. A failed transaction preserves the previous checkpoint. Rebuild the in-memory search index on a worker and reuse it for typing and tabs. No avatar bytes, downloaded media or duplicate global message bodies. Both **Storage limit** (`0`, `50`, `100`, `250`, `500`, `1000` MB) and **Keep messages for** (`0`, `30`, `90`, `180`, `365`, `730` days) default to `0` (no limit). Pruning deletes oldest messages first across every account's file, shrinks size to 85% of the limit and compacts, and cuts the matching saved coverage so later searches can load those ranges again (keeping rows before `ChatHistory.kept` in memory for the session only). Saving always reserves 200 MiB of free device space. A storage error closes the file, continues in memory and is shown in settings. Older files lacking `message.seq` or `person.gone` migrate in place via `ALTER TABLE`.
 
 **Memory is bounded, search is not.** Keep the newest rows that fit in a sixth of the heap. Drop older saved rows from memory and remember the time boundary. A query with words or filters also reads rows before that boundary from SQLite on the search worker, in pages that continue after the last row. SQL conditions only skip rows early. `ChatQuery` decides every hit. An edit or reply whose original left memory reloads that row before writing it. Browsing without a query shows the rows in memory.
 

@@ -103,7 +103,7 @@ public class ChatHistoryStoreTest {
             assertEquals(size, db.count("message"));
             assertEquals(1, db.count("stream"));
             db.read("SELECT positions FROM stream", row -> {
-                assertEquals("0:9999", row.text(0));
+                assertEquals("0:9999:1000:10999", row.text(0));
                 return true;
             });
         }
@@ -263,6 +263,90 @@ public class ChatHistoryStoreTest {
             int[] visits = {0};
             store.older(Long.MAX_VALUE, null, new ChatQuery("message"), row -> ++visits[0] < 10);
             assertEquals(10, visits[0]);
+        }
+    }
+
+    @Test public void ageAndSizeLimitsDropOldCoverageAndAllowSessionReload() throws Exception {
+        File path = file("me");
+        long now = System.currentTimeMillis();
+        long day = 86_400_000L;
+        try (HistoryTestDatabase db = new HistoryTestDatabase(path)) {
+            ChatHistoryStore store = new ChatHistoryStore(db);
+            ChatCatalog catalog = catalog(9);
+            ChatHistory room = catalog.histories.get("one");
+            JSONArray events = new JSONArray();
+            for (int i = 9; i >= 0; i--) {
+                // seq 0..4 are 40+ days old; seq 5..9 are recent (last 5 days).
+                long ts = i < 5 ? now - (45 - i) * day : now - (9 - i) * day;
+                events.put(message(i).put("origin_server_ts", ts));
+            }
+            room.ingest(events, room.pending());
+            store.savePage(room);
+            assertEquals(10, db.count("message"));
+            assertNull(room.pending());
+
+            // Age limit of 30 days deletes seq 0..4 and removes their saved coverage.
+            long kept = ChatStorage.prune(store, catalog, 0, 30 * day);
+            assertTrue(kept > now - 31 * day);
+            assertEquals(5, db.count("message"));
+            // Saved ranges dropped seq 0..4, while this session still has them in memory.
+            assertTrue(room.main.ranges().startsWith("5:9:"));
+            assertNull(room.pending());
+
+            // Size limit shrinks oldest remaining messages first.
+            long cut = ChatStorage.prune(store, catalog, 1, 0);
+            assertTrue(cut > 0);
+            assertEquals(0, db.count("message"));
+        }
+        // On a fresh restart, the pruned messages are missing from storage so they can be loaded again,
+        // and when reloaded with kept set, they stay in memory without being saved back to disk.
+        try (HistoryTestDatabase db = new HistoryTestDatabase(path)) {
+            ChatHistoryStore store = new ChatHistoryStore(db);
+            ChatCatalog catalog = catalog(9);
+            store.restore(catalog, Long.MAX_VALUE);
+            ChatHistory room = catalog.histories.get("one");
+            assertNotNull(room.pending());
+            room.kept = now;
+            JSONArray old = new JSONArray();
+            for (int i = 9; i >= 0; i--) old.put(message(i).put("origin_server_ts", now - (10 - i) * day));
+            room.ingest(old, room.pending());
+            store.savePage(room);
+            assertEquals(0, db.count("message"));
+            assertEquals(10, catalog.snapshot().index.totalMessages());
+        }
+    }
+
+    @Test public void oldSchemaMigratesSeqAndGoneColumnsAndCutsUnknownPositions() throws Exception {
+        File path = new File(folder.getRoot(), "legacy.db");
+        try (HistoryTestDatabase db = new HistoryTestDatabase(path)) {
+            db.write("CREATE TABLE room(id INTEGER PRIMARY KEY, name TEXT UNIQUE, disabled INTEGER)");
+            db.write("INSERT INTO room VALUES(1,'one',0)");
+            db.write("CREATE TABLE message(r INTEGER, event TEXT, sender TEXT, sent INTEGER,"
+                    + "body TEXT, media TEXT, url TEXT, w INTEGER, h INTEGER, root INTEGER, deleted INTEGER,"
+                    + "edit TEXT, edited INTEGER, display TEXT, PRIMARY KEY(r,event)) WITHOUT ROWID");
+            db.write("INSERT INTO message VALUES(1,'$1','peer',1001,'old',NULL,NULL,0,0,0,0,NULL,0,'Pat')");
+            db.write("INSERT INTO message VALUES(1,'$2','peer',5000,'new',NULL,NULL,0,0,0,0,NULL,0,'Pat')");
+            db.write("CREATE TABLE stream(r INTEGER, parent TEXT, head INTEGER, positions TEXT, PRIMARY KEY(r,parent)) WITHOUT ROWID");
+            db.write("INSERT INTO stream VALUES(1,'',2,'0:2')");
+            db.write("CREATE TABLE person(user TEXT PRIMARY KEY, name TEXT, seen INTEGER) WITHOUT ROWID");
+            db.write("INSERT INTO person VALUES('t2_old','OldPat',100)");
+
+            ChatHistoryStore store = new ChatHistoryStore(db);
+            ChatCatalog catalog = catalog(2);
+            ChatRoomPages pages = new ChatRoomPages();
+            store.directory(catalog.rooms, catalog.names, pages, System.currentTimeMillis());
+            assertEquals("OldPat", catalog.names.get("t2_old"));
+            assertFalse(catalog.names.deleted("t2_old"));
+            store.restore(catalog, Long.MAX_VALUE);
+            assertNull(catalog.histories.get("one").pending());
+
+            // Deleting a pre-migration row (seq IS NULL) clears saved coverage so it can be reloaded.
+            assertTrue(store.deleteBefore(catalog, 2000));
+            assertEquals(1, db.count("message"));
+            db.read("SELECT positions FROM stream WHERE r=1", row -> {
+                assertEquals("", row.text(0));
+                return true;
+            });
         }
     }
 }

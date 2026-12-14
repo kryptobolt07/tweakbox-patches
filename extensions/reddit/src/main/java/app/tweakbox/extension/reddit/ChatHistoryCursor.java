@@ -5,18 +5,46 @@ import org.json.JSONObject;
 
 import java.io.IOException;
 
-/** One backward stream. Only skip contiguous, observed positions in this stream. */
+/** One message stream, read in pages that go back in time. Positions already accounted for are never requested. */
 final class ChatHistoryCursor {
-    private static final int PAGE = 100;
+    static final int PAGE = 100;
+    /** Clocks differ a little between senders. Larger steps back mean that positions do not follow time. */
+    private static final long SKEW_MS = 60_000;
+
+    /** Messages sent at or after {@code from} and before {@code until}. */
+    static final class Window {
+        static final Window ALL = new Window(0, Long.MAX_VALUE);
+        final long from, until;
+
+        Window(long from, long until) {
+            this.from = from;
+            this.until = until;
+        }
+    }
+
+    /** One request: up to {@code limit} events at and before {@code position}. */
+    static final class Page {
+        final long position;
+        final int limit;
+        /** No message this request can return was sent later. */
+        final long time;
+
+        private Page(long position, long limit, long time) {
+            this.position = position;
+            this.limit = (int) Math.min(PAGE, limit);
+            this.time = time;
+        }
+    }
+
     private final ChatHistoryRanges known = new ChatHistoryRanges();
     // SDK observations cannot be treated as durable. Reddit may evict them at any time.
     private final ChatHistoryRanges saved = new ChatHistoryRanges();
     private long head = -1;
     private boolean empty;
+    private boolean unordered;
     boolean changed;
     private final String parent;
-    private long next = -1;
-    private boolean ended;
+    private Page asked;
 
     ChatHistoryCursor(String parent) { this.parent = parent; }
 
@@ -31,22 +59,23 @@ final class ChatHistoryCursor {
         } catch (NumberFormatException invalid) { return -1; }
     }
 
-    void observe(long value) {
-        if (value < 0) return;
-        known.add(value, value);
+    void observe(long value) { observe(value, 0); }
+
+    void observe(long value, long time) {
+        if (value >= 0) known.add(value, value, time, time);
     }
 
-    void record(long value) {
+    void record(long value, long time) {
         if (value < 0) return;
-        observe(value);
-        saved.add(value, value);
+        observe(value, time);
+        saved.add(value, value, time, time);
         changed = true;
     }
 
     void head(long value) {
         if (value > head) {
-            ended = empty = false;
-            head = next = value;
+            empty = false;
+            head = value;
             changed = true;
         }
     }
@@ -56,57 +85,108 @@ final class ChatHistoryCursor {
 
     void restore(long ceiling, String ranges) {
         if ("empty".equals(ranges)) {
-            if (head < 0) ended = empty = true;
+            if (head < 0) empty = true;
             return;
         }
         saved.restore(ranges);
         known.restore(ranges);
-        if (head < ceiling) head = next = ceiling;
+        if (head < ceiling) head = ceiling;
     }
 
-    boolean done() {
-        if (!ended && next >= 0) {
-            next = known.skip(next);
-            ended = next < 0;
+    /** Storage dropped messages up to {@code position}. This session still knows them. */
+    void forget(long position, long time) {
+        saved.cut(position, time);
+        empty = false;
+        changed = true;
+    }
+
+    boolean done() { return next(Window.ALL, 0) == null; }
+
+    /**
+     * The newest missing page inside the window, or null when nothing is missing there. {@code active} is the latest
+     * activity in the chat. A gap that reaches from after the window into it is searched by halves, so a date far back
+     * does not need every page in between.
+     */
+    Page next(Window window, long active) {
+        if (window.from >= window.until) return null;
+        long time = active > 0 ? active : Long.MAX_VALUE;
+        if (head < 0) return empty ? null : new Page(-1, PAGE, time);
+        long from = unordered ? 0 : window.from;
+        long until = unordered ? Long.MAX_VALUE : window.until;
+        long position = head;
+        while (position >= 0) {
+            ChatHistoryRanges.Span here = known.at(position);
+            if (here != null) {
+                if (here.first > 0) time = here.first;
+                position = here.start - 1;
+                continue;
+            }
+            if (time < from) return null;
+            ChatHistoryRanges.Span below = known.below(position);
+            if (below != null && below.last > 0 && below.last >= until) {
+                position = below.end;
+                continue;
+            }
+            long missing = position - (below == null ? -1 : below.end);
+            if (until != Long.MAX_VALUE && time >= until && missing > 2 * PAGE) {
+                long middle = position - missing / 2;
+                return new Page(middle, middle - (position - missing), until);
+            }
+            return new Page(position, missing, Math.min(time, until));
         }
-        return ended;
+        return null;
     }
 
-    String parameters() throws IOException {
-        if (done()) throw new IOException();
-        long limit = known.limit(next, PAGE);
-        return "include=timeline%7Crelations&after=0&before=" + limit + (next < 0 ? "" : "&seq=" + next)
+    String parameters() throws IOException { return parameters(next(Window.ALL, 0)); }
+
+    String parameters(Page page) throws IOException {
+        if (page == null) throw new IOException();
+        asked = page;
+        return "include=timeline%7Crelations&after=0&before=" + page.limit
+                + (page.position < 0 ? "" : "&seq=" + page.position)
                 + (parent == null ? "" : "&parent=" + ChatDirectoryClient.encode(parent));
     }
 
+    /**
+     * Accept the answer to the last request. It holds the newest events at and before the requested position, so every
+     * position between that and its oldest event is accounted for, whether or not an event has it.
+     */
     void advance(JSONArray events) throws IOException {
-        long oldest = Long.MAX_VALUE;
-        long newest = -1;
+        Page page = asked != null ? asked : next(Window.ALL, 0);
+        if (page == null) throw new IOException();
+        long oldest = Long.MAX_VALUE, newest = -1, first = 0, last = 0;
         boolean created = false;
         for (int i = 0; i < events.length(); i++) {
             JSONObject event = events.optJSONObject(i);
             if (event == null) throw new IOException();
             long seq = sequence(event.optString("seq_id"));
-            if (seq >= 0) oldest = Math.min(oldest, seq);
-            newest = Math.max(newest, seq);
+            long time = event.optLong("origin_server_ts");
+            if (seq >= 0 && seq < oldest) {
+                oldest = seq;
+                first = time;
+            }
+            if (seq > newest) {
+                newest = seq;
+                last = time;
+            }
             if ("m.room.create".equals(event.optString("type"))) created = true;
         }
-        if (events.length() != 0 && !created && (oldest == Long.MAX_VALUE || (next >= 0 && oldest > next))) {
+        if (events.length() != 0 && !created
+                && (oldest == Long.MAX_VALUE || (page.position >= 0 && oldest > page.position))) {
             throw new IOException();
         }
-        if (head < 0) head = newest;
+        asked = null;
         changed = true;
-        for (int i = 0; i < events.length(); i++) {
-            record(sequence(events.optJSONObject(i).optString("seq_id")));
+        if (first > 0 && last > 0 && first > last + SKEW_MS) unordered = true;
+        if (head < 0) head = newest;
+        long top = Math.max(page.position, newest);
+        boolean end = events.length() == 0 || created || oldest == 0;
+        if (top < 0) {
+            empty = end;
+            return;
         }
-        if (events.length() == 0 || created || oldest == 0) {
-            ended = true;
-            empty = head < 0;
-            long bottom = events.length() == 0 ? next : oldest;
-            if (bottom != Long.MAX_VALUE) {
-                saved.add(0, bottom);
-                known.add(0, bottom);
-            }
-        } else next = oldest - 1;
+        long bottom = end ? 0 : oldest;
+        known.add(bottom, top, first, last);
+        saved.add(bottom, top, first, last);
     }
 }

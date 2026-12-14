@@ -40,7 +40,8 @@ C02 adds persistence to the shared C03 reader. C05 makes it automatic. A and B r
 | C01 | Unify local reader and verify room parity | [History](history.md) | R02 | H1, H4 (65/65 offline SQLite & perf checks pass) | done |
 | C04 | Inventory every room before filtering and reconcile counts | [Directory](directory.md) | C01 | `ChatRoomsTest` passed, arm64 comparison pending | doing |
 | C03 | Prepare rooms, account pins and a shared session history reader | [History](history.md) | C01 | JVM fixtures, arm64 validation and L3 request counts | doing |
-| C05 | Automatic history, settings, recovered names, titles and old chats | ChatDirectory.java, ChatStorage.java, ChatNames.java, ChatSettings.java, TweakboxSettingsPatch.kt | C02, C04 | `ChatNamesTest`, `ChatHistoryStoreTest`, L3 phone pass | doing |
+| C05 | Automatic history, settings, recovered names, titles and old chats | ChatDirectory.java, ChatStorage.java, ChatNames.java, ChatSettings.java, TweakboxSettingsPatch.kt | C02, C04 | `ChatNamesTest`, `ChatHistoryStoreTest`, L3 phone pass | done |
+| C06 | On-demand fetching, storage/age limits, deleted-account search & smooth transitions | ChatDemand.java, ChatDirectory.java, ChatHistoryCursor.java, ChatStorage.java, ChatPreferences.java, ChatSettings.java, ChatSearchMode.java, ChatSearchMotion.java | C05 | Unit tests (frontier order, date seeking, reaches, limits, migration, deleted), L3 phone pass | doing |
 | C02 | Persist normalized rows and stream coverage per account | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5, restart and rollback fixtures passed, L3 pending | doing |
 
 See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](verification.md).
@@ -55,13 +56,16 @@ See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](
 
 `@v2026.49.0` `ChatRooms` owns one record per room and the aggregate counts. `ChatRoomState` reads a server entry without judging it. `ChatCatalog` creates a `ChatHistory` only for readable rooms. `ChatRoomPages` resumes one traversal that includes state and timeline. `ChatRoomFilter` holds the type and status tokens and labels. `ChatDirectory` applies the sources in order on its single writer. Rules, requests and limits are in [directory](directory.md).
 
-## Automatic history and settings
+## On-demand history, limits and motion
 
-`@v2026.49.0` `ChatDirectory` runs one request per step on its single writer and schedules the next step only while a view attends. `ChatStorage` owns the open file, `ChatHistoryStore` its SQL, `ChatPreferences` the choice. `ChatCache.search` joins memory with older stored rows. `TweakboxSettings` is the one entry on Reddit's settings screen for every patch. `ChatSettings` and `SignedOutSettings` supply their sections. `tweakboxSettingsPatch` has no name, so it only runs as a dependency, once.
+`@v2026.49.0` `ChatDemand` describes what the open search needs (`chats` for whole-room reads, `results` with `settled` cutoff and 300/100/12 request caps). `ChatDirectory` runs one request per step on its single writer only while search attends and a demand is active; Chats home loads only the room list. `ChatHistoryRanges` stores times (`start:end:first:last`) so `ChatCatalog.next` reads newest frontier first and `ChatHistoryCursor.next` bisects unread gaps for date windows. `ChatStorage` and `ChatHistoryStore` enforce optional size and age limits (`ChatPreferences.SIZES` / `AGES`) across all account files by pruning oldest messages and cutting their saved coverage while keeping session-only loads via `ChatHistory.kept`. `ChatNames` tracks `gone` separately from recovered usernames (`person.gone`). `ChatSearchMotion` owns global open/close fades, in-room reveal and match-bar slides, parallax push into a themed chat placeholder, and `PixelCopy` slide-back on return. `TweakboxSettings` is the one entry on Reddit's settings screen for every patch, hosting `ChatSettings` and `SignedOutSettings`.
 
 `roomTitle` runs at the start of the `RoomSummaryViewState` constructor, because every title reads that field. `ChatSearch.snapshot` decides in Java whether a chat can be searched.
 
 ## Dead ends
+
+- `@v2026.49.0` Downloading every chat's history in the background while Chats home or search was visible wasted bandwidth, battery and disk on large accounts. Fetch only what the open search needs (`ChatDemand`), read whole chats only inside a room or `In chat`, and let the user cap storage size and age in settings ([ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md)).
+- `@v2026.49.0` Keeping the global search overlay still until a chat bound, fading out abruptly on close, and sliding back without capturing the exiting chat felt jarring. Use `ChatSearchMotion` for a parallax chat-placeholder push and a bounded `PixelCopy` slide-back.
 
 - `@v2026.49.0` A pager row and storage dialog inside search confused the user and hid that results were incomplete. Load by itself, show progress and keep choices in settings.
 - `@v2026.49.0` Each published page restarted a running search. With a slow query over many saved rows it would never finish. Let the running search end, then wait in proportion to its duration.

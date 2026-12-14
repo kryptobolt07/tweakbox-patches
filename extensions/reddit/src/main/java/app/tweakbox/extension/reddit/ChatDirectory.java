@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -22,20 +21,35 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * One room list, published index and history download per active session. All state changes run on one writer thread.
- * Older messages load by themselves, one request at a time, while search or the Chats screen is on screen.
+ * One room list, published index and history reader per active session. All state changes run on one writer thread.
+ * Older messages are requested only while an open search needs them, one request at a time.
  */
 final class ChatDirectory {
     /** What a search can tell the user about work in its scope. */
-    enum Progress { IDLE, LISTING, LOADING, WAITING, FULL }
+    enum Progress { IDLE, LISTING, LOADING, WAITING, PAUSED, FULL }
+
+    /** Where the current search stands. */
+    static final class Work {
+        static final Work NONE = new Work(Progress.IDLE, 0, false);
+        final Progress state;
+        /** Everything newer has been searched. Zero when unknown or when nothing is missing. */
+        final long reached;
+        /** Older messages in scope have not been read. The results on screen may still be all that is needed. */
+        final boolean more;
+
+        private Work(Progress state, long reached, boolean more) {
+            this.state = state;
+            this.reached = reached;
+            this.more = more;
+        }
+    }
 
     private static final long RETRY_MS = 60_000;
     private static final long MAX_RETRY_MS = 1_800_000;
     private static final long LOCAL_REFRESH_MS = 30_000;
-    private static final long PUBLISH_MS = 1250;
-    /** Pause between requests while the user waits for results, and while they only look at their chats. */
-    private static final long SEARCH_GAP_MS = 250;
-    private static final long IDLE_GAP_MS = 1500;
+    private static final long PUBLISH_MS = 700;
+    /** Pause between requests. */
+    private static final long GAP_MS = 200;
     /** Messages kept in memory. Saved messages beyond it are searched in storage. */
     private static final long BUDGET = Math.max(16L << 20, Runtime.getRuntime().maxMemory() / 6);
 
@@ -44,7 +58,7 @@ final class ChatDirectory {
     private final ChatCatalog catalog = new ChatCatalog();
     private final ChatRoomPages pages = new ChatRoomPages();
     private final Set<Runnable> listeners = new HashSet<>();
-    /** Views that keep the download alive. True means a search is open. */
+    /** Visible views. True means a search is open. */
     private final Map<Object, Boolean> viewers = new HashMap<>();
     /** Rooms that refused or broke in this session. Never ask again and again. */
     private final Set<String> skipped = new HashSet<>();
@@ -54,7 +68,6 @@ final class ChatDirectory {
     private long refreshAt;
     private int listFailures;
     private int failures;
-    private String rotateAfter;
     private String logged;
     private long published;
     private long publishCost;
@@ -65,12 +78,15 @@ final class ChatDirectory {
     private volatile boolean changing;
     private volatile long retryAt;
     private volatile boolean revoked;
-    private volatile Set<String> focus = Collections.emptySet();
-    /** Rooms that still have older messages or an unknown state, and whether an unselected search has any. */
-    private volatile Set<String> open = Collections.emptySet();
-    private volatile boolean anyOpen;
-    private volatile boolean full;
+    private Object asking;
+    private volatile ChatDemand demand;
+    private String lastKey;
+    private volatile long notBefore;
+    private volatile int spent;
+    /** Show the first answer to a new search at once. */
+    private volatile boolean eager;
     private volatile boolean stale;
+    volatile Work work = Work.NONE;
     volatile boolean preparing;
     volatile boolean incomplete;
     volatile ChatRooms.Report report;
@@ -99,22 +115,47 @@ final class ChatDirectory {
         wake(0);
     }
 
-    /** Load these rooms first. An empty set means no preference. Community rooms load only when named here. */
-    void focus(Set<String> rooms) {
-        if (focus.equals(rooms)) return;
-        focus = rooms;
+    /**
+     * Say what the open search needs, or null for nothing. A new search may wait {@code delay} so that typing does not
+     * start requests for every letter.
+     */
+    synchronized void demand(Object viewer, ChatDemand next, long delay) {
+        if (revoked) return;
+        if (next == null) {
+            if (asking != viewer) return;
+            asking = demand = null;
+            work = Work.NONE;
+            return;
+        }
+        boolean fresh = demand == null || !demand.key.equals(next.key);
+        asking = viewer;
+        demand = next;
+        if (fresh) {
+            if (!next.key.equals(lastKey)) spent = 0;
+            lastKey = next.key;
+            boolean waiting = next.settled == 0 && !next.rooms.isEmpty() && keep != ChatPreferences.Keep.OFF;
+            work = waiting ? new Work(Progress.LOADING, 0, true) : Work.NONE;
+            notBefore = SystemClock.elapsedRealtime() + delay;
+            eager = true;
+        }
+        wake(fresh ? delay : 0);
+    }
+
+    /** The user asked to look further back than one search does by itself. */
+    synchronized void further() {
+        spent = 0;
+        if (work.state == Progress.PAUSED) work = new Work(Progress.LOADING, work.reached, true);
         wake(0);
     }
 
     private synchronized boolean searching() { return viewers.containsValue(true); }
+    private synchronized boolean visible() { return !viewers.isEmpty(); }
 
-    /** On mobile data, only an open search may download. Reddit's own manifest grants the network permission. */
+    /** Reddit's own manifest grants the network permission. */
     @SuppressLint("MissingPermission")
-    private boolean allowed() {
-        if (searching()) return true;
-        synchronized (this) { if (viewers.isEmpty()) return false; }
+    private boolean metered() {
         ConnectivityManager network = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
-        return network != null && !network.isActiveNetworkMetered();
+        return network == null || network.isActiveNetworkMetered();
     }
 
     /** Run the next step after {@code delay}, or earlier when one is already due before that. */
@@ -129,12 +170,25 @@ final class ChatDirectory {
         next = writer.schedule(this::step, delay, TimeUnit.MILLISECONDS);
     }
 
-    Progress progress(Set<String> scope) {
+    Progress progress() {
         if (revoked || keep == ChatPreferences.Keep.OFF) return Progress.IDLE;
-        long now = SystemClock.elapsedRealtime();
-        if (preparing && !pages.resting()) return now < retryAt ? Progress.WAITING : Progress.LISTING;
-        if (!(scope.isEmpty() ? anyOpen : !Collections.disjoint(open, scope))) return Progress.IDLE;
-        return full ? Progress.FULL : now < retryAt ? Progress.WAITING : Progress.LOADING;
+        boolean waiting = SystemClock.elapsedRealtime() < retryAt;
+        if (preparing && !pages.resting()) return waiting ? Progress.WAITING : Progress.LISTING;
+        Progress state = work.state;
+        return state == Progress.LOADING && waiting ? Progress.WAITING : state;
+    }
+
+    private void report(Progress state, ChatHistory.Step next) {
+        long reached = next == null || next.page.time == Long.MAX_VALUE ? 0 : next.page.time;
+        Work before = work;
+        synchronized (this) {
+            if (demand == null) return;
+            work = new Work(state, reached, next != null);
+        }
+        if (before.state == state && before.more == (next != null)) return;
+        // Results first, so a finished search never looks empty for a moment.
+        if (state != Progress.LOADING && stale && searching()) commit();
+        else publish(snapshot);
     }
 
     /** Apply the current setting. Saved files of every account go when asked, or when saving is turned off. */
@@ -170,6 +224,20 @@ final class ChatDirectory {
             incomplete = next != ChatPreferences.Keep.OFF && !pages.resting();
             refreshAt = 0;
             wake(0);
+            done.run();
+        });
+    }
+
+    /** The user changed how much may be saved. */
+    synchronized void limit(Context context, Runnable done) {
+        if (revoked) return;
+        Context target = context.getApplicationContext();
+        writer.execute(() -> {
+            try {
+                storage.limit(target, catalog);
+            } catch (RuntimeException failure) {
+                storage.failure();
+            }
             done.run();
         });
     }
@@ -247,6 +315,8 @@ final class ChatDirectory {
                 if (pages.resting() && System.currentTimeMillis() >= pages.due) pages.restart();
                 traversing = !pages.resting();
                 if (traversing && storage.saving()) commit();
+                // A chat that is already open does not wait for the whole list.
+                if (traversing) catalog.seed(session);
                 if (!pages.partial() || traversing) list(me);
                 pins(me, traversing);
             }
@@ -296,6 +366,15 @@ final class ChatDirectory {
         }, () -> {
             savedDirectory();
             commitSoon();
+            ChatDemand wanted = demand;
+            if (wanted == null || !wanted.whole || SystemClock.elapsedRealtime() < retryAt) return;
+            try {
+                advance(me, wanted);
+            } catch (IOException failure) {
+                delayed(failure);
+            } catch (InterruptedException cancelled) {
+                // The traversal makes the same check before its next page.
+            }
         });
     }
 
@@ -351,32 +430,17 @@ final class ChatDirectory {
         }
     }
 
-    /** Rebuilding a large index takes time. Never spend more than about a tenth of the writer on it. */
+    /** Rebuilding a large index takes time. Spend only a small part of the writer on it. */
     private void commitSoon() {
         stale = true;
         if (!searching()) return;
-        if (SystemClock.elapsedRealtime() - published >= Math.max(PUBLISH_MS, publishCost * 10)) commit();
+        if (eager || SystemClock.elapsedRealtime() - published >= Math.max(PUBLISH_MS, publishCost * 6)) commit();
     }
 
     private void commit() {
         if (revoked || snapshot == null) return;
         long start = SystemClock.elapsedRealtime();
-        Set<String> work = new HashSet<>();
-        boolean any = false;
-        for (String room : catalog.unresolved(Collections.emptySet(), Integer.MAX_VALUE)) {
-            if (skipped.contains(room)) continue;
-            any = true;
-            work.add(room);
-        }
-        for (ChatHistory history : catalog.histories.values()) {
-            ChatRooms.Room room = catalog.rooms.get(history.state.room.id);
-            if (history.pending() == null || !room.readable() || skipped.contains(room.id)) continue;
-            work.add(room.id);
-            any |= room.type() != ChatRooms.Type.COMMUNITY;
-        }
-        open = work;
-        anyOpen = any;
-        full = !storage.saving() && catalog.weight >= BUDGET;
+        eager = false;
         report = catalog.rooms.report(pages.complete);
         ChatCache next = catalog.snapshot();
         next.stored = storage.older(catalog);
@@ -386,10 +450,10 @@ final class ChatDirectory {
         publishCost = published - start;
     }
 
-    /** One unit of work, then make room for other tasks. Stops by itself when nothing is left or nobody looks. */
+    /** One unit of work, then make room for other tasks. Stops by itself when nothing is needed or nobody looks. */
     private void step() {
         synchronized (this) { next = null; }
-        if (revoked || changing || preparing || !allowed()) return;
+        if (revoked || changing || preparing || !visible()) return;
         long now = SystemClock.elapsedRealtime();
         if (incomplete && now >= refreshAt && now >= retryAt) {
             prepare(app, session);
@@ -405,13 +469,16 @@ final class ChatDirectory {
             wake(retryAt - now);
             return;
         }
+        if (demand != null && now < notBefore) {
+            wake(notBefore - now);
+            return;
+        }
         long delay = -1;
         try {
             String me = snapshot.currentUserId;
             check(me);
-            Set<String> first = focus;
-            if (advance(me, first) || (!first.isEmpty() && advance(me, Collections.emptySet()))) {
-                delay = searching() ? SEARCH_GAP_MS : IDLE_GAP_MS;
+            if (searching() && (advance(me, demand) || identify(me))) {
+                delay = GAP_MS;
                 commitSoon();
             }
             failures = 0;
@@ -422,22 +489,83 @@ final class ChatDirectory {
             retryAt = SystemClock.elapsedRealtime() + Math.min(MAX_RETRY_MS, 5000L << Math.min(8, failures - 1));
             delayed(error);
             if (!revoked && !changing) ChatSearch.logFailure("History paused" + reason(error), null);
-            delay = Math.max(0, retryAt - SystemClock.elapsedRealtime());
+            delay = Math.max(GAP_MS + 1, retryAt - SystemClock.elapsedRealtime());
         }
-        if (delay < 0 || delay > IDLE_GAP_MS) {
-            if (stale) commit();
-            else publish(snapshot);
+        if (delay != GAP_MS) {
+            if (stale && searching()) commit();
+            else if (delay > 0) publish(snapshot);
         }
         if (delay < 0) {
-            // Nothing is open. Try the list again later if it did not finish.
+            // Nothing is needed. Try the list again later if it did not finish.
             if (!incomplete) return;
             delay = Math.max(1000, refreshAt - SystemClock.elapsedRealtime());
         }
         wake(delay);
     }
 
-    /** Returns false when the scope has nothing left. Problems with one room never stop the others. */
-    private boolean advance(String me, Set<String> scope) throws IOException, InterruptedException {
+    /** Answer the open search with at most one request. Returns false when it needs none. */
+    private boolean advance(String me, ChatDemand wanted) throws IOException, InterruptedException {
+        if (wanted == null) return false;
+        if (wanted.rooms.isEmpty()) {
+            report(Progress.IDLE, null);
+            return false;
+        }
+        if (wanted.whole && (resolve(me, wanted.rooms) || name(me, wanted.rooms))) return true;
+        ChatHistory.Step step = catalog.next(wanted.rooms, wanted.window, skipped);
+        if (step == null && wanted.whole) {
+            step = catalog.next(wanted.rooms, ChatHistoryCursor.Window.ALL, skipped);
+        }
+        if (step == null) {
+            // Their messages, if any can be read, join the search with the next step.
+            if (resolve(me, wanted.rooms)) return true;
+            report(Progress.IDLE, null);
+            return false;
+        }
+        if (step.page.time <= wanted.settled) {
+            report(Progress.IDLE, step);
+            return false;
+        }
+        // Saving lets memory shrink. Without it, or with a limit on what is saved, memory can fill up.
+        if (catalog.weight >= BUDGET) {
+            report(Progress.FULL, step);
+            return false;
+        }
+        if (spent >= wanted.budget(metered())) {
+            report(Progress.PAUSED, step);
+            return false;
+        }
+        report(Progress.LOADING, step);
+        spent++;
+        read(me, step);
+        return true;
+    }
+
+    private void read(String me, ChatHistory.Step step) throws IOException, InterruptedException {
+        ChatHistory history = step.history;
+        String room = history.state.room.id;
+        ask(me, room, () -> {
+            JSONObject page = ChatDirectoryClient.events(session, room, step.cursor.parameters(step.page));
+            check(me);
+            JSONArray events = page.optJSONArray("events");
+            if (events == null) events = page.optJSONArray("chunk");
+            long before = history.weight;
+            history.ingest(events, step.cursor);
+            catalog.weight += history.weight - before;
+        });
+        try {
+            if (catalog.rooms.lost(room)) storage.purge(catalog, pages);
+            else if (!skipped.contains(room)) storage.savePage(catalog, history);
+        } catch (RuntimeException unavailable) {
+            storage.failure();
+        }
+    }
+
+    /** Small lookups that make every chat readable and findable by name. Each chat is asked once, ever. */
+    private boolean identify(String me) throws IOException, InterruptedException {
+        return name(me, Collections.emptySet()) || resolve(me, Collections.emptySet());
+    }
+
+    private boolean resolve(String me, Set<String> scope) throws IOException, InterruptedException {
         for (String room : catalog.unresolved(scope, Integer.MAX_VALUE)) {
             if (skipped.contains(room)) continue;
             ask(me, room, () -> {
@@ -450,6 +578,10 @@ final class ChatDirectory {
             savedDirectory();
             return true;
         }
+        return false;
+    }
+
+    private boolean name(String me, Set<String> scope) throws IOException, InterruptedException {
         for (String room : catalog.anonymous(scope, Integer.MAX_VALUE)) {
             if (skipped.contains(room)) continue;
             ask(me, room, () -> {
@@ -469,35 +601,7 @@ final class ChatDirectory {
             savedDirectory();
             return true;
         }
-        if (!storage.saving() && catalog.weight >= BUDGET) return false;
-        List<ChatHistory> waiting = catalog.pending(scope);
-        waiting.removeIf(history -> skipped.contains(history.state.room.id));
-        if (waiting.isEmpty()) return false;
-        int start = 0;
-        for (int i = 0; i < waiting.size(); i++) {
-            if (waiting.get(i).state.room.id.equals(rotateAfter)) start = i + 1;
-        }
-        // Every chat moves back in time at the same pace, so recent months fill in first.
-        ChatHistory history = waiting.get(start % waiting.size());
-        String room = history.state.room.id;
-        rotateAfter = room;
-        ChatHistoryCursor cursor = history.pending();
-        ask(me, room, () -> {
-            JSONObject page = ChatDirectoryClient.events(session, room, cursor.parameters());
-            check(me);
-            JSONArray events = page.optJSONArray("events");
-            if (events == null) events = page.optJSONArray("chunk");
-            long before = history.weight;
-            history.ingest(events, cursor);
-            catalog.weight += history.weight - before;
-        });
-        try {
-            if (catalog.rooms.lost(room)) storage.purge(catalog, pages);
-            else if (!skipped.contains(room)) storage.savePage(catalog, history);
-        } catch (RuntimeException unavailable) {
-            storage.failure();
-        }
-        return true;
+        return false;
     }
 
     private interface Request { void run() throws IOException, JSONException, InterruptedException; }

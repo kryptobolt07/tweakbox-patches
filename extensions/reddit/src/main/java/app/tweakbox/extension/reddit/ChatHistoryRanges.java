@@ -1,41 +1,76 @@
 package app.tweakbox.extension.reddit;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Disjoint inclusive ranges of positions actually accounted for in one Matrix stream. */
+/**
+ * Disjoint inclusive ranges of positions accounted for in one Matrix stream. Each range knows when its first and last
+ * message were sent, so a search can tell how far back it has looked. Zero means the time is unknown.
+ */
 final class ChatHistoryRanges {
-    private final TreeMap<Long, Long> ranges = new TreeMap<>();
+    static final class Span {
+        final long start, end, first, last;
 
-    void add(long start, long end) {
+        private Span(long start, long end, long first, long last) {
+            this.start = start;
+            this.end = end;
+            this.first = first;
+            this.last = last;
+        }
+    }
+
+    private final TreeMap<Long, Span> ranges = new TreeMap<>();
+
+    void add(long start, long end) { add(start, end, 0, 0); }
+
+    void add(long start, long end, long first, long last) {
         if (start < 0 || start > end || end == Long.MAX_VALUE) return;
-        Map.Entry<Long, Long> left = ranges.floorEntry(start);
-        if (left != null && left.getValue() >= end) return;
-        if (left != null && left.getValue() >= start - 1) start = left.getKey();
-        Map.Entry<Long, Long> next = ranges.ceilingEntry(start);
-        while (next != null && next.getKey() <= end + 1) {
-            end = Math.max(end, next.getValue());
+        Span merged = new Span(start, end, first, last);
+        Map.Entry<Long, Span> left = ranges.floorEntry(start);
+        if (left != null && left.getValue().end >= start - 1) merged = join(left.getValue(), merged);
+        Map.Entry<Long, Span> next = ranges.ceilingEntry(start);
+        while (next != null && next.getKey() <= merged.end + 1) {
+            merged = join(merged, next.getValue());
             ranges.remove(next.getKey());
             next = ranges.ceilingEntry(start);
         }
-        ranges.put(start, end);
+        ranges.put(merged.start, merged);
     }
 
-    long skip(long value) {
-        Map.Entry<Long, Long> known = ranges.floorEntry(value);
-        return known != null && known.getValue() >= value ? known.getKey() - 1 : value;
+    /** {@code a} starts first. The outer edges keep their own times. */
+    private static Span join(Span a, Span b) {
+        long first = a.start == b.start && a.first == 0 ? b.first : a.first;
+        Span top = b.end > a.end || (b.end == a.end && a.last == 0) ? b : a;
+        return new Span(a.start, top.end, first, top.last);
     }
 
-    long limit(long value, int size) {
-        Map.Entry<Long, Long> lower = ranges.floorEntry(value);
-        return lower == null ? size : Math.min(size, value - lower.getValue());
+    Span at(long value) {
+        Map.Entry<Long, Span> known = ranges.floorEntry(value);
+        return known != null && known.getValue().end >= value ? known.getValue() : null;
+    }
+
+    Span below(long value) {
+        Map.Entry<Long, Span> known = ranges.floorEntry(value);
+        return known == null ? null : known.getValue();
+    }
+
+    /** Give up everything up to and including {@code position}. What remains below the cut is older than {@code time}. */
+    void cut(long position, long time) {
+        List<Span> affected = new ArrayList<>(ranges.headMap(position, true).values());
+        for (Span span : affected) {
+            ranges.remove(span.start);
+            if (span.end > position) ranges.put(position + 1, new Span(position + 1, span.end, time, span.last));
+        }
     }
 
     String encode() {
         StringBuilder out = new StringBuilder();
-        for (Map.Entry<Long, Long> range : ranges.entrySet()) {
+        for (Span range : ranges.values()) {
             if (out.length() != 0) out.append(',');
-            out.append(range.getKey()).append(':').append(range.getValue());
+            out.append(range.start).append(':').append(range.end);
+            if (range.first != 0 || range.last != 0) out.append(':').append(range.first).append(':').append(range.last);
         }
         return out.toString();
     }
@@ -43,8 +78,9 @@ final class ChatHistoryRanges {
     void restore(String encoded) {
         if (encoded.isEmpty()) return;
         for (String span : encoded.split(",")) {
-            int separator = span.indexOf(':');
-            add(Long.parseLong(span.substring(0, separator)), Long.parseLong(span.substring(separator + 1)));
+            String[] part = span.split(":");
+            add(Long.parseLong(part[0]), Long.parseLong(part[1]),
+                    part.length > 3 ? Long.parseLong(part[2]) : 0, part.length > 3 ? Long.parseLong(part[3]) : 0);
         }
     }
 }

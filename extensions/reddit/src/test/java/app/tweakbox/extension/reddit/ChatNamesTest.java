@@ -123,7 +123,47 @@ public class ChatNamesTest {
             ChatCatalog catalog = new ChatCatalog(empty("me"));
             new ChatHistoryStore(db).directory(catalog.rooms, catalog.names, new ChatRoomPages(), 0);
             assertEquals("old_name", catalog.names.get(GONE));
+            assertTrue(catalog.names.deleted(GONE));
             assertTrue(catalog.names.unsaved().isEmpty());
         }
+    }
+
+    @Test public void deletedFlagStaysSeparateFromRecoveredNameAndMatchesDeletedSearch() throws Exception {
+        ChatCatalog catalog = new ChatCatalog(empty("me"));
+        catalog.add(chat("!gone", member(GONE, GONE, "[deleted]", "old_name"))
+                .put("chunk", new JSONArray().put(from(GONE, 3))));
+        catalog.add(chat("!live", member("@t2_live:reddit.com", "@t2_live:reddit.com", "active_user", null))
+                .put("chunk", new JSONArray().put(from("@t2_live:reddit.com", 4))));
+
+        ChatCache cache = catalog.snapshot();
+        ChatPeople.Member goneRoom = cache.roomById.get("!gone");
+        ChatPeople.Member liveRoom = cache.roomById.get("!live");
+        assertEquals("old_name", goneRoom.name);
+        assertTrue(goneRoom.gone);
+        assertFalse(liveRoom.gone);
+        assertTrue(goneRoom.searchable.contains("deleted"));
+        assertFalse(liveRoom.searchable.contains("deleted"));
+
+        // status.DELETED filter selects only deleted-account chats.
+        ChatSelections deletedOnly = ChatSelections.of(Collections.singleton("status.DELETED"));
+        assertTrue(ChatRoomFilter.matches(goneRoom, deletedOnly));
+        assertFalse(ChatRoomFilter.matches(liveRoom, deletedOnly));
+
+        // from:deleted, from:[deleted], and from:old_name all match the recovered account's messages.
+        assertEquals(1, cache.index.search(new ChatQuery("from:deleted")).size());
+        assertEquals(1, cache.index.search(new ChatQuery("from:[deleted]")).size());
+        assertEquals(1, cache.index.search(new ChatQuery("from:old_name")).size());
+        assertTrue(new ChatQuery("from:deleted").reaches(goneRoom, "me", cache.names));
+
+        // Only a LIVE profile name clears the gone flag.
+        ChatNames names = new ChatNames();
+        names.offer(GONE, "old_name", 100);
+        names.gone(GONE);
+        assertTrue(names.deleted(GONE));
+        names.offer(GONE, "older_copy", 200);
+        assertTrue(names.deleted(GONE));
+        names.offer(GONE, "restored_user", ChatNames.LIVE);
+        assertFalse(names.deleted(GONE));
+        assertEquals("restored_user", names.get(GONE));
     }
 }

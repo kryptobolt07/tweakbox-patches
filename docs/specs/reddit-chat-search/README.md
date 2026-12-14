@@ -9,10 +9,10 @@
 - **Patch(es):** `Search chat messages` (`patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/`)
 - **Extension:** `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/`
 - **Compatibility:** `COMPATIBILITY_REDDIT`
-- **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (index and coverage), [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) (saved by default, loads by itself)
+- **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (index and coverage), [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) (saved by default), [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md) (on-demand fetching and storage limits)
 - **Backlog:** [T-007 and T-012](../../TODO.md)
 
-**Build `20261215-013126-EKGioV`, 14 Dec 2026.** Automatic history, settings, recovered names and the fixes from the `dev.6` phone test are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
+**Build `20261215-021859-xuE84b`, 14 Dec 2026.** On-demand history fetching, optional size/age storage limits, deleted-account search & filter, and smooth search/chat transitions are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
 
 ## Parts
 
@@ -75,7 +75,7 @@ Tap the trailing sliders button (`icon_filter_24`) to open a compact `Filter res
 |---|---|
 | From | Direct offers You and the other participant. Groups/Global search eligible senders inline by stable identity with avatars. |
 | In chat | Global only. Select one or more eligible conversations inline. Clearing returns to global selection. |
-| Chat type or status | Global only. Direct, Group, Modmail, Community, Other. Joined, Hidden, Request, Left, Banned, Status unknown. Only values present are offered, with counts. Alone it opens Chats. |
+| Chat type or status | Global only. Direct, Group, Modmail, Community, Other. Joined, Hidden, Request, Left, Banned, Status unknown, Deleted account. Only values present are offered, with counts. Alone it opens Chats. |
 | Message type | Threads, Link, Image, GIF and Sticker. Threads (`has:thread`) shows each available starting message once, using Matrix reply relations or a positive thread count. Ordinary quoted replies do not create threads. |
 | Filter by date | Combined `On | Before | After | Between` bottom sheet with 1-tap presets and fixed-height Month (4×3) and Year (4×3) sub-screens. |
 
@@ -86,7 +86,7 @@ Mentions is omitted where structured mention targets are absent (`2026.49.0`). E
 ### Navigation and feedback
 
 - In a room, selecting a message invokes Reddit's scroll and flash and collapses to the match bar. Tapping the header search icon or match-bar list button reopens results; close restores the draft.
-- Global opens a chat at the selected event without flashing native Chats home (the overlay stays mounted until the destination conversation binds). Back restores global search synchronously from its cached snapshot at the exact tab, pagination limit, and `(scrollIndex, scrollTop)` position.
+- Global opens a chat at the selected event with a parallax push into a themed chat placeholder (avatar and name) that crossfades once the real conversation settles, so native Chats home never flashes. Back captures the exiting chat with `PixelCopy` (bounded to ~50 ms on `onPreDraw`, falling back to a plain slide) and slides it away over the parallax-returning results, restored synchronously from the cached snapshot at the exact tab, pagination limit, and `(scrollIndex, scrollTop)` position. Global search open/close and the in-room match bar animate smoothly and respect disabled system animations.
 - Back dismisses the topmost picker sub-screen, menu or keyboard first, then the search surface. Support predictive Back, rotation preservation, and clean clear on account swap.
 - Distinguish loading, no matches, unavailable cache and coverage. Offer Retry on read errors, Search messages on empty content tabs, and Clear filters when filters eliminate hits.
 
@@ -100,9 +100,9 @@ Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_
 
 **Directory discovery (current)** — [List every room](directory.md) Reddit has shown this account, labelled by type and status. Show the saved or local list immediately and page the server list only when none is complete. Account pins order Chats. A room’s Pins tab represents pinned messages only. Preserve list position as results arrive.
 
-**Older history** — Search loads older messages by itself, the current chats first, and saves them on this device. Nothing about it needs a tap in the search screen. A thin moving line and a short status text show that a search is not complete yet. **Tweakbox settings → Chat search** switches between saved, session-only and off, shows what is stored and clears it. Both entry points share [coverage](history.md). Search terms stay local.
+**Older history** — Search fetches older messages [on demand](history.md#what-the-user-sees): completely inside a room or `In chat` selection, and newest-frontier-first until the page settles (or a per-search request cap pauses with **Keep searching**) in global search. A thin moving line, `N+ matches` count and *Searched back to \<date\>* footer show unfinished scope. **Tweakbox settings → Chat search** switches between saved, session-only and off, sets optional size and age limits, shows what is stored and clears it. Both entry points share [coverage](history.md). Search terms stay local.
 
-**Names** — Show the person's old username for deleted accounts wherever [Reddit's records still hold it](directory.md#names), in results, filters and the conversation title.
+**Names and deleted accounts** — Show the person's old username for deleted accounts wherever [Reddit's records still hold it](directory.md#names), in results, filters and the conversation title, while keeping a separate deleted flag so typing `deleted`, `from:deleted` or choosing **Deleted account** still finds them.
 
 **Room search availability** — Show the header icon in every joined chat of any type, and in an old chat that Reddit opens as a temporary preview when the directory proves the account is still in it. Keep it while messages load.
 

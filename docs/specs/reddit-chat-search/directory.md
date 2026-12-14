@@ -46,7 +46,7 @@ The sources are therefore a union: saved directory, native rows of every members
 
 Reddit replaces a deleted account's profile name with `[deleted]`, but the person's own membership record still carries the profile it was written with: `unsigned` → `m.relations` → `com.reddit.profile` → `username`. Reddit's app parses the same relation in its `AggregatedRelations` model `@v2026.49.0`. It belongs to the event's **sender**, so it names the member only when both are the same person.
 
-`ChatNames` keeps one name per account ID for the whole account. A live profile wins, then the newest retained name. Sources in order of cost:
+`ChatNames` keeps one name and a separate `gone` flag per account ID for the whole account. A live profile wins and is the only source that clears `gone`; otherwise the newest retained name stays while `gone` remains true whenever Reddit shows literal `[deleted]` in profiles, member records or direct chat titles. The native profile table has no deleted column, and suspended accounts cannot be distinguished. Typing `deleted`, searching `from:deleted`, picking from the From list or filtering by **Deleted account** (`status.DELETED`) all find these chats and messages even when their username was recovered. Sources in order of cost:
 
 1. Reddit's own databases: user profiles, room members of every membership, and stored `m.room.member` events with their previous content.
 2. Membership events inside the room list, which is requested anyway.
@@ -63,14 +63,14 @@ Names apply when results are published, so a late name also fixes earlier rows a
 | Restart with saved history | None while the saved list is under 7 days old. An interrupted list continues at its saved page. |
 | Restart in session-only mode | One traversal per app process |
 | New, changed or left rooms | None. Native sync already reports them. |
-| Search or Chats home visible | One state read, without messages, per room of unknown status. One member list per direct chat that still has no name. Each room is asked once, ever. |
+| Search open | One state read, without messages, per room of unknown status. One member list per direct chat that still has no name. Each room is asked once, ever. Chats home does not trigger these lookups. |
 | Chat search off | None |
 
 A missing type or portrait never triggers a request. An expired saved cursor restarts once. A repeated cursor, or three pages without a new room, stops the traversal, marks the list partial and waits a day. Short and empty pages are not treated as the end.
 
 ## Storage
 
-The directory shares the account file and the setting in [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md). Each page's rooms commit with the position after it. Only changed rooms are rewritten. Raw responses, tokens and member lists are not stored. Session-only mode keeps everything in memory. Clearing deletes it with the messages.
+The directory shares the account file and the setting in [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) and [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md). Directory version 2 triggers one refresh on upgrade so existing files pick up the `gone` flag. Each page's rooms commit with the position after it. Only changed rooms are rewritten. Raw responses, tokens and member lists are not stored. Session-only mode keeps everything in memory. Clearing deletes it with the messages.
 
 ## Counts and diagnosis
 

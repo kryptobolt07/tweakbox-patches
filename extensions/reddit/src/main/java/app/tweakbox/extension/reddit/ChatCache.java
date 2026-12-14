@@ -268,6 +268,7 @@ final class ChatCache {
                         String keyId = (matrixId != null && !matrixId.isEmpty()) ? matrixId : redditId;
                         if (keyId == null || keyId.isEmpty()) continue;
                         names.offer(keyId, cursor.getString(5), ChatNames.LIVE);
+                        if (ChatNames.placeholder(cursor.getString(5))) names.gone(keyId);
                         String snoovatar = cleanUrl(cursor.getString(2));
                         String iconUrl = cleanUrl(cursor.getString(3));
                         boolean isNsfw = !cursor.isNull(4) && cursor.getInt(4) != 0;
@@ -286,7 +287,9 @@ final class ChatCache {
                     checkCancelled();
                     String uid = cursor.getString(0);
                     if (uid == null || uid.isEmpty()) continue;
-                    if (names.get(uid) == null) names.offer(uid, cursor.getString(5), ChatNames.LIVE);
+                    // This copy can be older than the profile, so it never proves that an account is back.
+                    if (names.get(uid) == null) names.offer(uid, cursor.getString(5), ChatNames.LIVE - 1);
+                    if (ChatNames.placeholder(cursor.getString(5))) names.gone(uid);
                     String snoovatar = cleanUrl(cursor.getString(1));
                     String iconUrl = cleanUrl(cursor.getString(2));
                     String matrixAvatar = cleanUrl(cursor.getString(3));
@@ -335,6 +338,7 @@ final class ChatCache {
                         String name = cursor.getString(3);
                         if (!ChatNames.weak(name)) partnerNames.putIfAbsent(room, name);
                         if (names.get(user) == null) names.offer(user, name, 0);
+                        if (ChatNames.placeholder(name)) names.gone(user);
                     }
                 }
             } catch (RuntimeException error) {

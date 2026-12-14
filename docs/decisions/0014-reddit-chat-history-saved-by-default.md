@@ -4,7 +4,7 @@
 - **Date:** `2026-12-14`
 - **Scope:** `reddit/chat-search`
 - **Summary:** Search downloads older messages by itself while it is on screen and saves them on the device unless the user picks session-only or off in Tweakbox settings. Saved history has no size cap.
-- **Related:** [ADR 0010](0010-reddit-chat-search-index-and-coverage.md) (amended: consent, traffic trigger and limits), [history](../specs/reddit-chat-search/history.md), `T-007`, `T-009`, `T-012`
+- **Related:** [ADR 0010](0010-reddit-chat-search-index-and-coverage.md) (amended: consent, traffic trigger and limits), [ADR 0015](0015-reddit-chat-history-on-demand-and-limits.md) (amends traffic trigger and adds optional limits), [history](../specs/reddit-chat-search/history.md), `T-007`, `T-009`, `T-012`
 
 ## Context
 

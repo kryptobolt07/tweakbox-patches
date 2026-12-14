@@ -289,6 +289,8 @@ final class ChatSearchIndex {
         final List<ChatQuery.LinkHit> links;
         final boolean pinned;
         boolean threadRoot;
+        /** The sender deleted their account. */
+        boolean gone;
 
         Message(String id, String senderId, String sender, long timestamp, String body,
                 String avatar, String roomId, String roomName, String media,
@@ -321,7 +323,8 @@ final class ChatSearchIndex {
         }
 
         /** Same message under newer names. Body, folding and links are shared, not computed again. */
-        private Message(Message row, String sender, String roomName) {
+        private Message(Message row, String sender, String roomName, boolean gone) {
+            this.gone = gone;
             id = row.id;
             senderId = row.senderId;
             this.sender = sender;
@@ -347,7 +350,9 @@ final class ChatSearchIndex {
         Message labelled(ChatNames names, String title) {
             String person = names.label(senderId, sender);
             String name = title == null ? roomName : title;
-            return person.equals(sender) && name.equals(roomName) ? this : new Message(this, person, name);
+            boolean deleted = names.deleted(senderId);
+            return person.equals(sender) && name.equals(roomName) && deleted == gone ? this
+                    : new Message(this, person, name, deleted);
         }
 
         boolean isSelf(String currentUserId) {

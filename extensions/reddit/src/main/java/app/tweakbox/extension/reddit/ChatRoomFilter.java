@@ -23,6 +23,7 @@ final class ChatRoomFilter {
             {"status.LEFT", "status_left", "icon_clock"},
             {"status.BANNED", "status_banned", "icon_clock"},
             {"status.UNKNOWN", "status_unknown", "icon_clock"},
+            {"status.DELETED", "status_deleted", "icon_delete"},
     };
 
     private ChatRoomFilter() {}
@@ -35,8 +36,8 @@ final class ChatRoomFilter {
                 type |= room.type != null && token.equals("type." + room.type);
             } else {
                 statuses = true;
-                // Joined means visible in Reddit's own list. Hidden combines with any membership.
-                status |= "status.HIDDEN".equals(token) ? room.hidden
+                // Joined means visible in Reddit's own list. Hidden and deleted combine with any membership.
+                status |= "status.DELETED".equals(token) ? room.gone : "status.HIDDEN".equals(token) ? room.hidden
                         : room.status != null && token.equals("status." + room.status)
                         && !(room.hidden && room.status == ChatRooms.Status.JOINED);
             }
@@ -78,6 +79,7 @@ final class ChatRoomFilter {
             append(out, label(context, "status." + room.status));
         }
         if (room.hidden) append(out, label(context, "status.HIDDEN"));
+        if (room.gone) append(out, label(context, "status.DELETED"));
         if (room.denied) append(out, context.getString(string(context, "status_no_history")));
         if (room.type == ChatRooms.Type.DIRECT && !room.unnamed) {
             append(out, context.getString(string(context, "username"), room.username));

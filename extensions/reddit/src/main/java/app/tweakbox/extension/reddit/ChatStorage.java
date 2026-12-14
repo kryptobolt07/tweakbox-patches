@@ -7,13 +7,18 @@ import java.io.File;
 
 /** The active account's saved history. Every method runs on the directory writer. */
 final class ChatStorage {
-    /** Leave the phone usable. This is the only limit on saved history. */
+    /** Leave the phone usable, whatever limit the user chose. */
     private static final long FREE_RESERVE = 200L << 20;
 
     private final long budget;
     private File file;
     private ChatHistoryDatabase database;
     private ChatHistoryStore store;
+    /** The user's limits. Zero means none. */
+    private long bytes, age;
+    /** Messages sent before this are not saved. */
+    private long kept;
+    private int unchecked;
     private boolean restored;
     private boolean listed;
     /** Saving stopped. Downloads then stay in memory for this session. */
@@ -43,6 +48,45 @@ final class ChatStorage {
         database = new ChatHistoryDatabase(file, false);
         store = new ChatHistoryStore(database);
         error = false;
+        limits(context);
+    }
+
+    private void limits(Context context) {
+        bytes = (long) ChatPreferences.megabytes(context) << 20;
+        age = ChatPreferences.days(context) * 86_400_000L;
+    }
+
+    /** Use changed limits now, also for accounts that are not active. */
+    void limit(Context context, ChatCatalog catalog) {
+        limits(context);
+        if (store != null) enforce(catalog);
+        for (File other : files(context)) {
+            if (store != null && other.equals(file)) continue;
+            try (ChatHistoryDatabase closed = new ChatHistoryDatabase(other, false)) {
+                prune(new ChatHistoryStore(closed), new ChatCatalog(), bytes, age);
+            }
+        }
+    }
+
+    private void enforce(ChatCatalog catalog) {
+        unchecked = 0;
+        kept = prune(store, catalog, bytes, age);
+        for (ChatHistory history : catalog.histories.values()) history.kept = kept;
+    }
+
+    /**
+     * Delete what the limits no longer allow, oldest first. Returns the time from which messages may be saved. Search
+     * can load the deleted ones again, but then keeps them in memory only.
+     */
+    static long prune(ChatHistoryStore store, ChatCatalog catalog, long bytes, long age) {
+        long cut = age == 0 ? 0 : System.currentTimeMillis() - age;
+        if (cut > 0 && store.deleteBefore(catalog, cut)) store.compact();
+        if (bytes == 0) return cut;
+        long used = store.used();
+        // Leave room to grow, so the file is not rewritten for every page.
+        if (used > bytes) return Math.max(cut, store.shrink(catalog, bytes / 100 * 85));
+        // A nearly full file was cut before. Saving older messages again would only push out newer ones.
+        return used > bytes / 100 * 80 ? Math.max(cut, store.oldest()) : cut;
     }
 
     private void requireSpace() {
@@ -76,6 +120,7 @@ final class ChatStorage {
             restored = pages.resting();
         }
         catalog.suppressLocalRemovals();
+        enforce(catalog);
         store.saveAll(catalog);
         catalog.trim(budget);
         saveDirectory(catalog, pages);
@@ -93,7 +138,9 @@ final class ChatStorage {
     void savePage(ChatCatalog catalog, ChatHistory history) {
         if (store == null) return;
         requireSpace();
+        history.kept = kept;
         store.savePage(history);
+        if (bytes > 0 && ++unchecked >= 25) enforce(catalog);
         catalog.trim(history);
         catalog.trim(budget);
     }

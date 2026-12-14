@@ -11,7 +11,7 @@ import java.util.List;
 final class ChatFilterSuggestions {
     static List<ChatSearchRows.Item> build(Context activity, ChatFilters.DraftFilter draftFilter,
             String draftInputText, ChatQuery.FilterSpec draftSelections,
-            List<ChatPeople.Member> allRooms, List<ChatSearchIndex.SenderOption> allSenders) {
+            List<ChatPeople.Member> allRooms, List<ChatSearchIndex.SenderOption> allSenders, ChatNames names) {
         List<ChatSearchRows.Item> out = new ArrayList<>();
         String needle = ChatSearchIndex.fold(draftInputText);
 
@@ -60,11 +60,14 @@ final class ChatFilterSuggestions {
 
         // FROM
         for (ChatSearchIndex.SenderOption option : allSenders) {
-            if (!needle.isEmpty() && !option.searchable.contains(needle)) continue;
+            boolean gone = names.deleted(option.id);
+            if (!needle.isEmpty() && !option.searchable.contains(needle)
+                    && !(gone && ChatPeople.GONE.contains(needle))) continue;
             String title = option.self ? activity.getString(string(activity, "you")) : option.displayName;
             String sub = option.duplicateName
                     ? activity.getString(string(activity, "username"), option.username) + " · " + option.shortId()
                     : activity.getString(string(activity, "username"), option.username);
+            if (gone) sub = ChatRoomFilter.label(activity, "status.DELETED") + " · " + sub;
             ChatPeople.Member asMember = new ChatPeople.Member(option.id, title, option.avatar, 0, false, false);
             out.add(ChatSearchRows.Item.person(asMember, sub, draftSelections.senders.contains(option.id)));
         }

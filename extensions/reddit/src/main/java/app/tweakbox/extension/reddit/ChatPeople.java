@@ -12,6 +12,9 @@ import java.util.List;
 final class ChatPeople {
     private ChatPeople() {}
 
+    /** Words that find a deleted account, whatever name it had. */
+    static final String GONE = "[deleted] deleted account";
+
     static final class Member {
         final String id;
         final String name;
@@ -32,6 +35,10 @@ final class ChatPeople {
         /** No source knows a name. {@link #name} is then only a description. */
         final boolean placeholder;
         final String community;
+        /** The other person in a direct chat, or empty. */
+        final String partner;
+        /** That person deleted their account. {@link #name} can still be the username they had. */
+        final boolean gone;
 
         Member(String id, String displayName, String avatar, int level) {
             this(id, displayName, avatar, level, false, false);
@@ -74,8 +81,10 @@ final class ChatPeople {
             unnamed = source != null && (source.unnamed() || "reddit_titled_direct".equals(source.kind));
             placeholder = source != null && source.unnamed();
             community = source == null ? "" : source.community;
+            partner = source == null || source.type() != ChatRooms.Type.DIRECT ? "" : source.partner;
+            gone = source != null && source.gone();
             searchable = ChatSearchIndex.fold(name + "\nu/" + username + "\n" + local
-                    + (community.isEmpty() ? "" : "\nr/" + community));
+                    + (community.isEmpty() ? "" : "\nr/" + community) + (gone ? "\n" + GONE : ""));
         }
 
         /** Native can show every room it knows except one the account has left or was refused. */

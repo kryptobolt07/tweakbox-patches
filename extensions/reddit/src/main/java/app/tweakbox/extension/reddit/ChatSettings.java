@@ -4,6 +4,8 @@ import static app.tweakbox.extension.reddit.ChatSearchUi.accent;
 import static app.tweakbox.extension.reddit.ChatSearchUi.attribute;
 import static app.tweakbox.extension.reddit.ChatSearchUi.color;
 import static app.tweakbox.extension.reddit.ChatSearchUi.dp;
+import static app.tweakbox.extension.reddit.ChatSearchUi.icon;
+import static app.tweakbox.extension.reddit.ChatSearchUi.resource;
 import static app.tweakbox.extension.reddit.ChatSearchUi.string;
 import static app.tweakbox.extension.reddit.ChatSearchUi.text;
 
@@ -23,6 +25,7 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -51,6 +54,8 @@ final class ChatSettings {
     private final TextView chats;
     private final TextView oldest;
     private final TextView size;
+    private final TextView sizeLimit;
+    private final TextView ageLimit;
     private final TextView note;
     private final TextView clear;
     private final Runnable refresh = this::refresh;
@@ -85,6 +90,15 @@ final class ChatSettings {
         chats = fact("saved_chats");
         oldest = fact("saved_oldest");
         size = fact("saved_size");
+        View rule = new View(activity);
+        rule.setBackgroundColor(color(activity, "rdt_line_color"));
+        LinearLayout.LayoutParams ruleParams = new LinearLayout.LayoutParams(-1, Math.max(1, dp(activity, 1) / 2));
+        ruleParams.topMargin = dp(activity, 6);
+        ruleParams.bottomMargin = dp(activity, 2);
+        saved.addView(rule, ruleParams);
+        sizeLimit = choice("limit_size", v -> pickSizeLimit());
+        ageLimit = choice("limit_age", v -> pickAgeLimit());
+        updateLimits();
         note = text(activity, "Meta");
         note.setText(string(activity, "saved_note"));
         note.setTextColor(color(activity, "rdt_ds_color_tone2"));
@@ -152,6 +166,105 @@ final class ChatSettings {
         row.addView(value);
         saved.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return value;
+    }
+
+    private TextView choice(String label, View.OnClickListener onClick) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(activity, 40));
+        row.setForeground(activity.getDrawable(attribute(activity, android.R.attr.selectableItemBackground)));
+        row.setOnClickListener(onClick);
+        TextView name = text(activity, "Body.Small");
+        name.setText(string(activity, label));
+        name.setTextColor(color(activity, "rdt_ds_color_tone1"));
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView value = text(activity, "Body.Small");
+        value.setTextColor(accent(activity));
+        value.setTypeface(value.getTypeface(), Typeface.BOLD);
+        row.addView(value);
+        ImageView chevron = new ImageView(activity);
+        chevron.setImageResource(icon(activity, "icon_chevron_right"));
+        chevron.setImageTintList(ColorStateList.valueOf(color(activity, "rdt_ds_color_tone2")));
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(dp(activity, 16), dp(activity, 16));
+        cp.setMarginStart(dp(activity, 4));
+        row.addView(chevron, cp);
+        saved.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return value;
+    }
+
+    private void updateLimits() {
+        sizeLimit.setText(sizeLabel(ChatPreferences.megabytes(activity)));
+        ageLimit.setText(ageLabel(ChatPreferences.days(activity)));
+    }
+
+    private String sizeLabel(int megabytes) {
+        if (megabytes <= 0) return activity.getString(string(activity, "limit_none"));
+        if (megabytes >= 1000 && megabytes % 1000 == 0) {
+            return activity.getString(string(activity, "limit_gb"), megabytes / 1000);
+        }
+        return activity.getString(string(activity, "limit_mb"), megabytes);
+    }
+
+    private String ageLabel(int days) {
+        if (days <= 0) return activity.getString(string(activity, "limit_none"));
+        if (days % 365 == 0) {
+            int years = days / 365;
+            return activity.getResources().getQuantityString(
+                    resource(activity, "plurals", ChatSearchUi.PREFIX + "limit_years"), years, years);
+        }
+        return activity.getString(string(activity, "limit_days"), days);
+    }
+
+    private void pickSizeLimit() {
+        int current = ChatPreferences.megabytes(activity);
+        CharSequence[] labels = new CharSequence[ChatPreferences.SIZES.length];
+        int checked = 0;
+        for (int i = 0; i < ChatPreferences.SIZES.length; i++) {
+            labels[i] = sizeLabel(ChatPreferences.SIZES[i]);
+            if (ChatPreferences.SIZES[i] == current) checked = i;
+        }
+        pick("limit_size", labels, checked, which -> {
+            int chosen = ChatPreferences.SIZES[which];
+            if (chosen == current) return;
+            ChatPreferences.megabytes(activity, chosen);
+            applyLimit();
+        });
+    }
+
+    private void pickAgeLimit() {
+        int current = ChatPreferences.days(activity);
+        CharSequence[] labels = new CharSequence[ChatPreferences.AGES.length];
+        int checked = 0;
+        for (int i = 0; i < ChatPreferences.AGES.length; i++) {
+            labels[i] = ageLabel(ChatPreferences.AGES[i]);
+            if (ChatPreferences.AGES[i] == current) checked = i;
+        }
+        pick("limit_age", labels, checked, which -> {
+            int chosen = ChatPreferences.AGES[which];
+            if (chosen == current) return;
+            ChatPreferences.days(activity, chosen);
+            applyLimit();
+        });
+    }
+
+    private void pick(String title, CharSequence[] labels, int checked, java.util.function.IntConsumer selected) {
+        if (question != null) question.dismiss();
+        question = new AlertDialog.Builder(activity)
+                .setTitle(string(activity, title))
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    if (!closed) selected.accept(which);
+                })
+                .setNegativeButton(string(activity, "cancel"), null)
+                .show();
+    }
+
+    private void applyLimit() {
+        updateLimits();
+        ChatSearch.HOME_STATE.directory.limit(activity, () -> ui.post(() -> {
+            if (!closed) refresh();
+        }));
     }
 
     private void select(ChatPreferences.Keep keep) {
@@ -243,7 +356,11 @@ final class ChatSettings {
         boolean stopped = ChatSearch.HOME_STATE.directory.storage.error;
         note.setText(string(activity, stopped ? "saved_failed" : "saved_note"));
         note.setTextColor(color(activity, stopped ? "rdt_ds_color_caution" : "rdt_ds_color_tone2"));
-        size.setText(Formatter.formatShortFileSize(activity, totals.bytes));
+        String used = Formatter.formatShortFileSize(activity, totals.bytes);
+        int limitMb = ChatPreferences.megabytes(activity);
+        size.setText(limitMb > 0
+                ? activity.getString(string(activity, "saved_size_of"), used, sizeLabel(limitMb))
+                : used);
         clear.setEnabled(totals.bytes > 0);
         clear.setAlpha(totals.bytes > 0 ? 1f : 0.4f);
         if (totals.partial) return;

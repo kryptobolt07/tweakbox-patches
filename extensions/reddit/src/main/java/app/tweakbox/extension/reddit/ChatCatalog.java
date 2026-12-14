@@ -93,6 +93,7 @@ final class ChatCatalog {
         for (Map.Entry<String, String> person : state.names.entrySet()) {
             names.offer(person.getKey(), person.getValue(), state.named.getOrDefault(person.getKey(), 0L));
         }
+        for (String person : state.gone) names.gone(person);
         return state;
     }
 
@@ -162,7 +163,7 @@ final class ChatCatalog {
     void seed(Object session) {
         rooms.people(names, base.userAvatars);
         seedRooms();
-        try (Cursor c = ChatCache.readSession(session, "SELECT roomId,eventId,completeSeqId,seqId FROM event "
+        try (Cursor c = ChatCache.readSession(session, "SELECT roomId,eventId,completeSeqId,seqId,originServerTs FROM event "
                 + "WHERE (parentId IS NULL OR parentId='') AND seqId IS NOT NULL")) {
             while (c != null && c.moveToNext()) {
                 ChatHistory history = histories.get(c.getString(0));
@@ -170,28 +171,29 @@ final class ChatCatalog {
                 String seq = c.getString(2);
                 if (seq == null || seq.isEmpty()) seq = c.getString(3);
                 long position = ChatHistoryCursor.sequence(seq);
-                history.main.observe(position);
+                history.main.observe(position, c.getLong(4));
                 if (history.main.ceiling() >= 0) history.main.head(position);
             }
         }
     }
 
     /**
-     * Rooms with unread history, pins and recent first. Community rooms can be enormous and public, so they need an
-     * explicit selection.
+     * The newest missing page of these chats. Reading always continues where the least is known, so everything newer
+     * than the returned page has been seen in every chat.
      */
-    List<ChatHistory> pending(Set<String> selected) {
-        List<ChatHistory> result = new ArrayList<>();
-        for (ChatPeople.Member room : rooms.members()) {
-            if (!room.readable || (selected.isEmpty() ? room.type == ChatRooms.Type.COMMUNITY
-                    : !selected.contains(room.id))) continue;
-            ChatHistory history = histories.get(room.id);
-            if (history != null && history.pending() != null) result.add(history);
+    ChatHistory.Step next(Set<String> wanted, ChatHistoryCursor.Window window, Set<String> skipped) {
+        ChatHistory.Step best = null;
+        for (String id : wanted) {
+            ChatHistory history = histories.get(id);
+            ChatRooms.Room room = rooms.get(id);
+            if (history == null || room == null || !room.readable() || skipped.contains(id)) continue;
+            ChatHistory.Step step = history.next(window, room.active);
+            if (step != null && (best == null || step.page.time > best.page.time)) best = step;
         }
-        return result;
+        return best;
     }
 
-    /** Rooms known only by ID. One bounded state read each, ever, and only during a requested history search. */
+    /** Rooms known only by ID. One bounded state read each, ever, and only while search is open. */
     List<String> unresolved(Set<String> selected, int limit) {
         List<String> result = new ArrayList<>();
         for (ChatRooms.Room room : rooms.all()) {

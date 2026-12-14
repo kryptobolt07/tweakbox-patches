@@ -26,9 +26,12 @@ final class ChatHistoryStore {
     }
 
     // Raise when stored directory rows change meaning. An unknown version starts a new traversal.
-    private static final int DIRECTORY = 1;
+    private static final int DIRECTORY = 2;
     private static final String ROOM = "INSERT OR REPLACE INTO directory VALUES(?,?,?,?,?,?,?,?)";
-    private static final String MESSAGE = "INSERT OR REPLACE INTO message VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
+    // Rewriting a row for a later edit must not lose its position.
+    private static final String MESSAGE = "INSERT OR REPLACE INTO message(r,event,sender,sent,body,media,url,w,h,root,"
+            + "deleted,edit,edited,display,seq) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+            + "coalesce(?,(SELECT seq FROM message WHERE r=? AND event=?)))";
     private static final String STREAM = "INSERT OR REPLACE INTO stream VALUES(?,?,?,?)";
     private final Database db;
     private final Map<String, Long> ids = new HashMap<>();
@@ -55,13 +58,16 @@ final class ChatHistoryStore {
             db.write("CREATE TABLE IF NOT EXISTS room(id INTEGER PRIMARY KEY, name TEXT UNIQUE, disabled INTEGER)");
             db.write("CREATE TABLE IF NOT EXISTS message(r INTEGER, event TEXT, sender TEXT, sent INTEGER,"
                     + "body TEXT, media TEXT, url TEXT, w INTEGER, h INTEGER, root INTEGER, deleted INTEGER,"
-                    + "edit TEXT, edited INTEGER, display TEXT, PRIMARY KEY(r,event)) WITHOUT ROWID");
+                    + "edit TEXT, edited INTEGER, display TEXT, seq INTEGER, PRIMARY KEY(r,event)) WITHOUT ROWID");
+            column("message", "seq");
             db.write("CREATE TABLE IF NOT EXISTS stream(r INTEGER, parent TEXT, head INTEGER, positions TEXT,"
                     + "PRIMARY KEY(r,parent)) WITHOUT ROWID");
             db.write("CREATE TABLE IF NOT EXISTS directory(r INTEGER PRIMARY KEY, state INTEGER, kind TEXT,"
                     + "title TEXT, avatar TEXT, partner TEXT, community TEXT, active INTEGER)");
             db.write("CREATE INDEX IF NOT EXISTS message_sent ON message(sent)");
-            db.write("CREATE TABLE IF NOT EXISTS person(user TEXT PRIMARY KEY, name TEXT, seen INTEGER) WITHOUT ROWID");
+            db.write("CREATE TABLE IF NOT EXISTS person(user TEXT PRIMARY KEY, name TEXT, seen INTEGER,"
+                    + "gone INTEGER) WITHOUT ROWID");
+            column("person", "gone");
             db.write("CREATE TABLE IF NOT EXISTS progress(version INTEGER PRIMARY KEY, position TEXT,"
                     + "due INTEGER, partial INTEGER)");
         });
@@ -72,10 +78,17 @@ final class ChatHistoryStore {
         });
     }
 
+    /** Files from before version 1.1.0 lack some columns. */
+    private void column(String table, String name) {
+        boolean[] found = {false};
+        db.read("PRAGMA table_info(" + table + ")", row -> !(found[0] = name.equals(row.text(1))));
+        if (!found[0]) db.write("ALTER TABLE " + table + " ADD COLUMN " + name + " INTEGER");
+    }
+
     /** Restore the directory before live sources, then the traversal position it belongs to. */
     void directory(ChatRooms rooms, ChatNames names, ChatRoomPages pages, long now) {
-        db.read("SELECT user,name,seen FROM person", row -> {
-            names.restore(row.text(0), row.text(1), row.number(2));
+        db.read("SELECT user,name,seen,gone FROM person", row -> {
+            names.restore(row.text(0), row.text(1), row.number(2), row.number(3) != 0);
             return true;
         });
         db.read("SELECT n.name,d.state,d.kind,d.title,d.avatar,d.partner,d.community,d.active "
@@ -96,7 +109,8 @@ final class ChatHistoryStore {
         List<ChatNames.Entry> people = names.unsaved();
         db.transaction(() -> {
             for (ChatNames.Entry person : people) {
-                db.write("INSERT OR REPLACE INTO person VALUES(?,?,?)", person.user, person.name, person.seen);
+                db.write("INSERT OR REPLACE INTO person(user,name,seen,gone) VALUES(?,?,?,?)",
+                        person.user, person.name, person.seen, person.gone ? 1 : 0);
             }
             for (ChatRooms.Room room : changed) {
                 db.write(ROOM, identify(room.id), room.encode(), optional(room.kind), optional(room.name),
@@ -240,6 +254,96 @@ final class ChatHistoryStore {
         return total[0];
     }
 
+    /** Space the rows need. The file can be larger until it is compacted. */
+    long used() { return (pragma("page_count") - pragma("freelist_count")) * pragma("page_size"); }
+
+    private long pragma(String name) {
+        long[] value = {0};
+        db.read("PRAGMA " + name, row -> {
+            value[0] = row.number(0);
+            return false;
+        });
+        return value[0];
+    }
+
+    /** Sent time of the oldest saved message, or zero. */
+    long oldest() {
+        long[] value = {0};
+        db.read("SELECT min(sent) FROM message WHERE sent>0", row -> {
+            value[0] = row.number(0);
+            return false;
+        });
+        return value[0];
+    }
+
+    /**
+     * Delete the oldest messages until the file needs at most {@code bytes}. Returns the time everything saved is
+     * newer than. The chat list and names stay. They are small, and search cannot name chats without them.
+     */
+    long shrink(ChatCatalog catalog, long bytes) {
+        long cut = 0;
+        // Rows differ in size, so one estimate may not be enough. Only a compact file shows what is really left.
+        for (int i = 0; i < 4 && used() > bytes; i++) {
+            long[] count = {0}, time = {0};
+            db.read("SELECT count(*) FROM message WHERE sent>0", row -> {
+                count[0] = row.number(0);
+                return false;
+            });
+            if (count[0] == 0) break;
+            long drop = Math.max(1, count[0] - (long) ((double) count[0] * bytes / used()));
+            db.read("SELECT sent FROM message WHERE sent>0 ORDER BY sent LIMIT 1 OFFSET " + (drop - 1), row -> {
+                time[0] = row.number(0);
+                return false;
+            });
+            cut = time[0] + 1;
+            deleteBefore(catalog, cut);
+            db.write("VACUUM");
+        }
+        return cut;
+    }
+
+    /**
+     * Delete messages sent before {@code time} together with the proof that they were read, so a later search can load
+     * them again. Returns false when there were none.
+     */
+    boolean deleteBefore(ChatCatalog catalog, long time) {
+        Map<Long, Long> cuts = new HashMap<>();
+        db.read("SELECT r,max(seq),count(*)-count(seq) FROM message WHERE sent>0 AND sent<" + time + " GROUP BY r", row -> {
+            // Rows saved before positions were stored cannot say where to cut.
+            cuts.put(row.number(0), row.number(2) > 0 ? Long.MAX_VALUE - 1 : row.number(1));
+            return true;
+        });
+        if (cuts.isEmpty()) return false;
+        Map<Long, List<String[]>> streams = new HashMap<>();
+        db.read("SELECT r,parent,positions FROM stream", row -> {
+            if (cuts.containsKey(row.number(0)) && !"empty".equals(row.text(2))) {
+                ChatHistoryRanges ranges = new ChatHistoryRanges();
+                ranges.restore(row.text(2));
+                ranges.cut(cuts.get(row.number(0)), time);
+                streams.computeIfAbsent(row.number(0), r -> new ArrayList<>())
+                        .add(new String[]{row.text(1), ranges.encode()});
+            }
+            return true;
+        });
+        db.transaction(() -> {
+            db.write("DELETE FROM message WHERE sent>0 AND sent<?", time);
+            for (Map.Entry<Long, List<String[]>> room : streams.entrySet()) {
+                for (String[] stream : room.getValue()) {
+                    db.write("UPDATE stream SET positions=? WHERE r=? AND parent=?", stream[1], room.getKey(), stream[0]);
+                }
+            }
+        });
+        for (Map.Entry<String, Long> room : ids.entrySet()) {
+            Long cut = cuts.get(room.getValue());
+            ChatHistory history = cut == null ? null : catalog.histories.get(room.getKey());
+            if (history != null) history.forget(cut, time);
+        }
+        return true;
+    }
+
+    /** Give freed space back to the device once it is worth rewriting the file. */
+    void compact() { if (pragma("freelist_count") * 5 > pragma("page_count")) db.write("VACUUM"); }
+
     /** Messages, chats with messages, oldest message and listed chats. */
     static long[] totals(Database db) {
         long[] result = new long[4];
@@ -278,10 +382,18 @@ final class ChatHistoryStore {
 
     private void write(ChatHistory history) {
         long id = identify(history.state.room.id);
+        long left = -1;
         for (String key : history.dirty) {
-            if (history.original(key) == null && !history.deleted(key)) reload(history, id, key);
+            ChatSearchIndex.Message original = history.original(key);
+            if (original != null && original.timestamp < history.kept && !history.deleted(key)) {
+                // Outside the chosen limit. Its position must not count as saved either.
+                left = Math.max(left, history.positions.getOrDefault(key, -1L));
+                continue;
+            }
+            if (original == null && !history.deleted(key)) reload(history, id, key);
             writeMessage(history, id, key);
         }
+        if (left >= 0) history.forget(left, history.kept);
         stream(id, "", history.main);
         for (Map.Entry<String, ChatHistoryCursor> entry : history.threads.entrySet()) {
             stream(id, entry.getKey(), entry.getValue());
@@ -311,6 +423,7 @@ final class ChatHistoryStore {
                 body == null || body.mediaUrl.isEmpty() ? null : body.mediaUrl,
                 body == null ? 0 : body.mediaWidth, body == null ? 0 : body.mediaHeight,
                 history.root(key) ? 1 : 0, history.deleted(key) ? 1 : 0, edit == null ? null : edit.id,
-                edit == null ? 0 : edit.timestamp, body == null ? null : body.sender);
+                edit == null ? 0 : edit.timestamp, body == null ? null : body.sender,
+                history.positions.get(key), room, key);
     }
 }

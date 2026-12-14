@@ -19,6 +19,9 @@ final class ChatQuery {
     private static final Pattern TOKEN = Pattern.compile("(?:[^\\s\"]++|\"[^\"]*+\")++");
     private static final Pattern URL_PATTERN = Pattern.compile(
             "(?i)\\b(?:https?://|www\\.)[^\\s<>()\\[\\]{}\"']+");
+    /** {@code from:} values that mean any deleted account. */
+    private static final java.util.Set<String> DELETED = new java.util.HashSet<>(
+            java.util.Arrays.asList("deleted", "[deleted]"));
     private static final String TRAILING_PUNCTUATION = ".,;:!?)'\"";
 
     private final List<List<Term>> alternatives = new ArrayList<>();
@@ -340,6 +343,26 @@ final class ChatQuery {
         }
     }
 
+    /** The dates a match can have. Alternatives may have different ones, so only a single group narrows. */
+    ChatHistoryCursor.Window window() {
+        long[] bounds = {0, Long.MAX_VALUE};
+        for (Term term : required) term.narrow(bounds);
+        if (alternatives.size() == 1) for (Term term : alternatives.get(0)) if (!term.negative) term.narrow(bounds);
+        return new ChatHistoryCursor.Window(bounds[0], bounds[1]);
+    }
+
+    /** False only when no message in this chat can match, whoever wrote it and whenever. */
+    boolean reaches(ChatPeople.Member room, String me, ChatNames names) {
+        for (Term term : required) if (!term.reaches(room, me, names)) return false;
+        if (alternatives.isEmpty()) return true;
+        for (List<Term> alternative : alternatives) {
+            boolean possible = true;
+            for (Term term : alternative) possible &= term.negative || term.reaches(room, me, names);
+            if (possible) return true;
+        }
+        return false;
+    }
+
     private static void in(StringBuilder sql, List<String> values, String column, ChatSelections selection) {
         // SQLite limits bound values. A large selection is left to evaluate().
         if (selection.ids().isEmpty() || selection.ids().size() > 200) return;
@@ -556,6 +579,33 @@ final class ChatQuery {
             }
         }
 
+        void narrow(long[] bounds) {
+            long from = kind == KIND_AFTER ? end : kind == KIND_RANGE ? start : kind == KIND_DAYS ? dayStarts[0]
+                    : Long.MIN_VALUE;
+            long until = kind == KIND_BEFORE ? start : kind == KIND_RANGE ? end
+                    : kind == KIND_DAYS ? dayEnds[dayEnds.length - 1] : Long.MIN_VALUE;
+            if (from != Long.MIN_VALUE) bounds[0] = Math.max(bounds[0], from);
+            if (until != Long.MIN_VALUE) bounds[1] = Math.min(bounds[1], until);
+        }
+
+        /** Only two people write in a direct chat. Nothing is assumed about any other chat. */
+        boolean reaches(ChatPeople.Member room, String me, ChatNames names) {
+            boolean direct = !room.partner.isEmpty() && me != null;
+            switch (kind) {
+                case KIND_UNSATISFIABLE: return false;
+                case KIND_IN_ID: return selection.contains(room.id);
+                case KIND_IN_TEXT: return ChatSearchIndex.fold(room.name).contains(value);
+                case KIND_FROM_ID: return !direct || selection.contains(room.partner) || selection.contains(me);
+                case KIND_FROM_TEXT:
+                    if (!direct) return true;
+                    String own = names.get(me), other = names.get(room.partner);
+                    return own == null || other == null || room.gone || ChatSearchIndex.fold(own).equals(value)
+                            || ChatSearchIndex.fold(other).equals(value) || ChatSearchIndex.fold(me).equals(value)
+                            || ChatSearchIndex.fold(room.partner).equals(value);
+                default: return true;
+            }
+        }
+
         int test(ChatSearchIndex.Message message) {
             boolean hit;
             switch (kind) {
@@ -573,7 +623,7 @@ final class ChatQuery {
                     break;
                 case KIND_FROM_TEXT:
                     if (value.isEmpty()) return -1;
-                    hit = message.author.equals(value)
+                    hit = message.author.equals(value) || (message.gone && DELETED.contains(value))
                             || (message.senderId != null && ChatSearchIndex.fold(message.senderId).equals(value));
                     break;
                 case KIND_IN_ID:

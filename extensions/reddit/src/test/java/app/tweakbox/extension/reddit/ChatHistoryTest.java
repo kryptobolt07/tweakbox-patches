@@ -144,4 +144,110 @@ public class ChatHistoryTest {
         assertEquals(-1, ChatHistoryCursor.sequence("broken"));
         assertEquals(42, ChatHistoryCursor.sequence("x.t3.s42"));
     }
+
+    @Test public void newestFrontierFirstAndStoppingAtSettled() throws Exception {
+        ChatCatalog catalog = new ChatCatalog(empty("me"));
+        catalog.add(room("older").put("last_seq_id", 10)
+                .put("chunk", new JSONArray().put(message(10).put("origin_server_ts", 2000))));
+        catalog.add(room("newer").put("last_seq_id", 20)
+                .put("chunk", new JSONArray().put(message(20).put("origin_server_ts", 5000))));
+        catalog.add(room("unknown").put("last_seq_id", 5));
+
+        java.util.Set<String> all = new java.util.HashSet<>(Arrays.asList("older", "newer", "unknown"));
+        // A room with unknown activity time is checked first so it cannot hide a recent match.
+        ChatHistory.Step first = catalog.next(all, ChatHistoryCursor.Window.ALL, Collections.emptySet());
+        assertEquals("unknown", first.history.state.room.id);
+        assertEquals(Long.MAX_VALUE, first.page.time);
+        first.history.ingest(new JSONArray().put(message(5).put("origin_server_ts", 1000))
+                .put(message(0).put("origin_server_ts", 900)), first.cursor);
+
+        // Next comes "newer" (frontier 5000) ahead of "older" (frontier 2000).
+        ChatHistory.Step second = catalog.next(all, ChatHistoryCursor.Window.ALL, Collections.emptySet());
+        assertEquals("newer", second.history.state.room.id);
+        assertEquals(5000, second.page.time);
+        second.history.ingest(new JSONArray().put(message(19).put("origin_server_ts", 1500)), second.cursor);
+
+        // Now "older" (2000) is ahead of "newer" (1500), and both are below a settled threshold of 2500.
+        ChatHistory.Step third = catalog.next(all, ChatHistoryCursor.Window.ALL, Collections.emptySet());
+        assertEquals("older", third.history.state.room.id);
+        assertEquals(2000, third.page.time);
+        assertTrue(third.page.time <= 2500);
+    }
+
+    @Test public void dateSeekingHalvesLargeGapAndSkipsShortcutsWhenUnordered() throws Exception {
+        ChatHistoryCursor cursor = new ChatHistoryCursor(null);
+        cursor.head(1000);
+        // Active at 10000, searching before 2000 over a gap of 1001 (> 2*PAGE): halves the gap first.
+        ChatHistoryCursor.Window before = new ChatHistoryCursor.Window(500, 2000);
+        ChatHistoryCursor.Page probe = cursor.next(before, 10000);
+        assertNotNull(probe);
+        assertEquals(500, probe.position);
+        assertEquals(2000, probe.time);
+
+        // Probe lands at ts 4000..4500 (still >= until=2000): cursor jumps below 401..500 and halves again.
+        cursor.parameters(probe);
+        cursor.advance(new JSONArray()
+                .put(message(500).put("origin_server_ts", 4500))
+                .put(message(401).put("origin_server_ts", 4000)));
+        ChatHistoryCursor.Page second = cursor.next(before, 10000);
+        assertNotNull(second);
+        assertEquals(200, second.position);
+
+        // An empty window never requests anything.
+        assertNull(cursor.next(new ChatHistoryCursor.Window(5000, 2000), 10000));
+
+        // When timestamps move backwards beyond clock skew, date shortcuts turn off.
+        ChatHistoryCursor skewed = new ChatHistoryCursor(null);
+        skewed.head(500);
+        skewed.parameters(skewed.next(ChatHistoryCursor.Window.ALL, 10000));
+        skewed.advance(new JSONArray()
+                .put(message(500).put("origin_server_ts", 1000))
+                .put(message(499).put("origin_server_ts", 200_000)));
+        ChatHistoryCursor.Page fallback = skewed.next(new ChatHistoryCursor.Window(0, 500), 10000);
+        assertNotNull(fallback);
+        assertEquals(498, fallback.position);
+    }
+
+    @Test public void queryReachesAndWindowNarrowCandidateChats() throws Exception {
+        ChatCatalog catalog = new ChatCatalog(empty("me"));
+        JSONObject alice = room("r-alice");
+        alice.getJSONArray("state").getJSONObject(1).put("state_key", "@t2_alice:reddit.com")
+                .getJSONObject("content").put("displayname", "Alice");
+        JSONObject bob = room("r-bob");
+        bob.getJSONArray("state").getJSONObject(1).put("state_key", "@t2_bob:reddit.com")
+                .getJSONObject("content").put("displayname", "Bob");
+        JSONObject group = new JSONObject().put("room_id", "r-group").put("membership", "join")
+                .put("state", new JSONArray()
+                        .put(new JSONObject().put("type", "com.reddit.chat.type")
+                                .put("content", new JSONObject().put("type", "private_group")))
+                        .put(new JSONObject().put("type", "m.room.name")
+                                .put("content", new JSONObject().put("name", "Team"))));
+        catalog.add(alice);
+        catalog.add(bob);
+        catalog.add(group);
+        catalog.names.offer("me", "Me", ChatNames.LIVE);
+        ChatCache cache = catalog.snapshot();
+        ChatPeople.Member mAlice = cache.roomById.get("r-alice");
+        ChatPeople.Member mBob = cache.roomById.get("r-bob");
+        ChatPeople.Member mGroup = cache.roomById.get("r-group");
+
+        ChatQuery fromAlice = new ChatQuery("from:alice");
+        assertTrue(fromAlice.reaches(mAlice, "me", cache.names));
+        assertFalse(fromAlice.reaches(mBob, "me", cache.names));
+        assertTrue(fromAlice.reaches(mGroup, "me", cache.names));
+
+        ChatQuery either = new ChatQuery("from:alice OR from:bob");
+        assertTrue(either.reaches(mAlice, "me", cache.names));
+        assertTrue(either.reaches(mBob, "me", cache.names));
+
+        ChatQuery inTeam = new ChatQuery("in:team");
+        assertFalse(inTeam.reaches(mAlice, "me", cache.names));
+        assertTrue(inTeam.reaches(mGroup, "me", cache.names));
+
+        ChatHistoryCursor.Window bounded = new ChatQuery("after:2025-01-01 before:2025-02-01").window();
+        assertTrue(bounded.from > 0 && bounded.until > bounded.from && bounded.until < Long.MAX_VALUE);
+        ChatHistoryCursor.Window widened = new ChatQuery("before:2025-01-01 OR after:2025-06-01").window();
+        assertEquals(0, widened.from);
+        assertEquals(Long.MAX_VALUE, widened.until);
+    }
 }

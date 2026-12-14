@@ -5,6 +5,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +16,8 @@ final class ChatRoomState {
     final Map<String, String> portraits = new HashMap<>();
     /** When each name above was recorded. */
     final Map<String, Long> named = new HashMap<>();
+    /** People whose own record shows the deleted placeholder. */
+    final Set<String> gone = new HashSet<>();
     private final Set<String> others = new LinkedHashSet<>();
     String id = "", kind = "", name = "", avatar, partner, community = "";
     ChatRooms.Status status = ChatRooms.Status.UNKNOWN;
@@ -103,6 +106,7 @@ final class ChatRoomState {
                         String sender = event.optString("sender", "");
                         JSONObject unsigned = event.optJSONObject("unsigned");
                         String display = ChatNames.retained(user, sender, content, unsigned);
+                        if (ChatNames.placeholder(content.optString("displayname"))) result.gone.add(user);
                         if (!display.isEmpty()) {
                             result.names.put(user, display);
                             result.named.put(user, event.optLong("origin_server_ts"));
@@ -127,6 +131,7 @@ final class ChatRoomState {
         if (direct ? result.partner == null && !result.others.isEmpty() : result.others.size() == 1) {
             result.partner = result.others.iterator().next();
         } else if (!direct) result.partner = null;
+        if (result.partner != null && ChatNames.placeholder(result.name)) result.gone.add(result.partner);
         JSONArray events = timeline(raw);
         for (int i = 0; events != null && i < events.length(); i++) {
             JSONObject event = events.optJSONObject(i);

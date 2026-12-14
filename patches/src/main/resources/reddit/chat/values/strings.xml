@@ -117,6 +117,7 @@
         <item quantity="one">%d match</item>
         <item quantity="other">%d matches</item>
     </plurals>
+    <string name="tweakbox_reddit_chat_search_count_more">%d+ matches</string>
     <plurals name="tweakbox_reddit_chat_search_coverage">
         <item quantity="one">Searched %d available message</item>
         <item quantity="other">Searched %d available messages</item>
@@ -142,13 +143,17 @@
     <string name="tweakbox_reddit_chat_search_status_left">Left</string>
     <string name="tweakbox_reddit_chat_search_status_banned">Banned</string>
     <string name="tweakbox_reddit_chat_search_status_unknown">Status unknown</string>
+    <string name="tweakbox_reddit_chat_search_status_deleted">Deleted account</string>
     <string name="tweakbox_reddit_chat_search_status_no_history">History unavailable</string>
     <string name="tweakbox_reddit_chat_search_chat_unavailable">You can’t open this chat because you’re no longer in it</string>
     <string name="tweakbox_reddit_chat_search_progress_chats">Loading chats…</string>
     <string name="tweakbox_reddit_chat_search_progress_searching">Searching older messages…</string>
     <string name="tweakbox_reddit_chat_search_progress_loading">Loading older messages…</string>
     <string name="tweakbox_reddit_chat_search_progress_waiting">Waiting for Reddit, continues by itself</string>
+    <string name="tweakbox_reddit_chat_search_progress_paused">Paused</string>
     <string name="tweakbox_reddit_chat_search_progress_recent">Recent messages only</string>
+    <string name="tweakbox_reddit_chat_search_searched_to">Searched back to %s</string>
+    <string name="tweakbox_reddit_chat_search_keep_searching">Keep searching</string>
     <string name="tweakbox_reddit_chat_search_empty_so_far">Nothing found yet</string>
     <string name="tweakbox_reddit_chat_search_settings_section">Chat search</string>
     <string name="tweakbox_reddit_chat_search_keep_saved">Save on this device</string>
@@ -163,6 +168,17 @@
     <string name="tweakbox_reddit_chat_search_saved_chats_value">%1$s of %2$s</string>
     <string name="tweakbox_reddit_chat_search_saved_oldest">Oldest message</string>
     <string name="tweakbox_reddit_chat_search_saved_size">Space used</string>
+    <string name="tweakbox_reddit_chat_search_saved_size_of">%1$s of %2$s</string>
+    <string name="tweakbox_reddit_chat_search_limit_size">Storage limit</string>
+    <string name="tweakbox_reddit_chat_search_limit_age">Keep messages for</string>
+    <string name="tweakbox_reddit_chat_search_limit_none">No limit</string>
+    <string name="tweakbox_reddit_chat_search_limit_mb">%d MB</string>
+    <string name="tweakbox_reddit_chat_search_limit_gb">%d GB</string>
+    <string name="tweakbox_reddit_chat_search_limit_days">%d days</string>
+    <plurals name="tweakbox_reddit_chat_search_limit_years">
+        <item quantity="one">%d year</item>
+        <item quantity="other">%d years</item>
+    </plurals>
     <string name="tweakbox_reddit_chat_search_saved_note">Message text, names, dates, links and your chat list, for every account used on this device. Photos are not saved.</string>
     <string name="tweakbox_reddit_chat_search_saved_failed">New messages can’t be saved right now. Free up space on this device. Search still works until Reddit closes.</string>
     <string name="tweakbox_reddit_chat_search_saved_clear">Clear saved messages</string>

@@ -64,6 +64,7 @@ final class ChatRooms {
         private Status sdk;
         private int flags;
         private boolean pinned;
+        private boolean gone;
         private boolean dirty = true;
         private ChatPeople.Member view;
 
@@ -118,6 +119,8 @@ final class ChatRooms {
         }
 
         boolean pinned() { return pinned; }
+        /** The other person in this direct chat deleted their account. */
+        boolean gone() { return gone; }
         boolean unnamed() { return ChatNames.weak(name); }
 
         private void kind(String value) {
@@ -335,6 +338,11 @@ final class ChatRooms {
     /** Fill gaps from what is already known about each person. Never request a profile. */
     void people(ChatNames names, Map<String, String> avatars) {
         for (Room room : rooms.values()) {
+            boolean gone = room.type() == Type.DIRECT && !room.partner.isEmpty() && names.deleted(room.partner);
+            if (gone != room.gone) {
+                room.gone = gone;
+                room.view = null;
+            }
             if (room.partner.isEmpty() || room.type() != Type.DIRECT) continue;
             if (room.unnamed()) room.name(names.get(room.partner), false);
             if (weakAvatar(room.avatar)) room.avatar(ChatCache.resolveAvatarUrl(avatars, room.partner, null), false);

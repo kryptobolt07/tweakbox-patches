@@ -15,15 +15,21 @@ import java.util.concurrent.ConcurrentHashMap;
 final class ChatNames {
     /** A name from a profile that still exists wins over every retained one. */
     static final long LIVE = Long.MAX_VALUE;
+    private static final String DELETED = "[deleted]";
 
     static final class Entry {
-        final String user, name;
+        final String user;
+        /** Null when only the deletion is known. */
+        final String name;
         final long seen;
+        /** Reddit shows this account as deleted. The name, if any, is the one it had. */
+        final boolean gone;
 
-        Entry(String user, String name, long seen) {
+        Entry(String user, String name, long seen, boolean gone) {
             this.user = user;
             this.name = name;
             this.seen = seen;
+            this.gone = gone;
         }
     }
 
@@ -31,22 +37,51 @@ final class ChatNames {
     private final Map<String, Entry> unsaved = new ConcurrentHashMap<>();
 
     void offer(String user, String name, long seen) { put(user, name, seen, true); }
-    void restore(String user, String name, long seen) { put(user, name, seen, false); }
+
+    void restore(String user, String name, long seen, boolean gone) {
+        put(user, name, seen, false);
+        if (gone) gone(user, false);
+    }
+
+    /** Reddit shows the deleted placeholder for this person. Only a live profile with a name can undo that. */
+    void gone(String user) { gone(user, true); }
+
+    private void gone(String user, boolean save) {
+        String key = key(user);
+        Entry known = people.get(key);
+        if (key.isEmpty() || (known != null && known.gone)) return;
+        Entry next = new Entry(key, known == null ? null : known.name, known == null ? 0 : known.seen, true);
+        people.put(key, next);
+        if (save) unsaved.put(key, next);
+    }
+
+    boolean deleted(String user) {
+        Entry entry = people.get(key(user));
+        return entry != null && entry.gone;
+    }
+
+    static boolean placeholder(String name) { return name != null && DELETED.equalsIgnoreCase(name.trim()); }
 
     private void put(String user, String raw, long seen, boolean save) {
         String key = key(user);
         String name = clean(raw);
         if (key.isEmpty() || name.isEmpty()) return;
         Entry known = people.get(key);
-        if (known != null && (known.seen > seen || (known.name.equals(name) && known.seen == seen))) return;
-        Entry next = new Entry(key, name, seen);
+        boolean gone = known != null && known.gone && seen != LIVE;
+        boolean same = known != null && name.equals(known.name);
+        if (known != null && known.name != null && (known.seen > seen || (same && known.seen == seen))
+                && known.gone == gone) return;
+        Entry next = new Entry(key, name, seen, gone);
         people.put(key, next);
         // A newer sighting of the same name is not worth a disk write.
-        if (save && (known == null || !known.name.equals(name) || seen == LIVE)) unsaved.put(key, next);
+        if (save && (!same || seen == LIVE || known.gone != gone)) unsaved.put(key, next);
     }
 
     void addAll(ChatNames other) {
-        for (Entry entry : other.people.values()) offer(entry.user, entry.name, entry.seen);
+        for (Entry entry : other.people.values()) {
+            offer(entry.user, entry.name, entry.seen);
+            if (entry.gone) gone(entry.user);
+        }
     }
 
     /** Null when no source has shown a usable name. */
@@ -84,7 +119,7 @@ final class ChatNames {
     static boolean weak(String name) {
         if (name == null || name.trim().isEmpty()) return true;
         char first = name.charAt(0);
-        if (first == '[') return "[deleted]".equalsIgnoreCase(name) || "[removed]".equalsIgnoreCase(name);
+        if (first == '[') return DELETED.equalsIgnoreCase(name) || "[removed]".equalsIgnoreCase(name);
         if (first == '!') return name.indexOf(' ') < 0 && (name.indexOf(':') > 0 || name.length() > 16);
         String value = first == '@' ? name.substring(1) : name;
         if (!value.startsWith("t2_")) return false;

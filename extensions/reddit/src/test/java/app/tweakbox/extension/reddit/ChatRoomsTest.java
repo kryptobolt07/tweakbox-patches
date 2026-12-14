@@ -304,8 +304,12 @@ public class ChatRoomsTest {
         assertThrows(IOException.class, () -> catalog.resolve("x", new JSONObject().put("room_id", "other")));
 
         catalog.add(typed("big", "community", "join").put("last_seq_id", 900));
-        for (ChatHistory history : catalog.pending(all)) assertNotEquals("big", history.state.room.id);
-        assertEquals(1, catalog.pending(Collections.singleton("big")).size());
+        ChatHistory.Step step = catalog.next(Collections.singleton("big"),
+                ChatHistoryCursor.Window.ALL, Collections.emptySet());
+        assertNotNull(step);
+        assertEquals("big", step.history.state.room.id);
+        assertNull(catalog.next(Collections.singleton("big"),
+                ChatHistoryCursor.Window.ALL, Collections.singleton("big")));
     }
 
     @Test public void typeAndStatusFiltersCombineAndNeverWidenToEveryChat() throws Exception {

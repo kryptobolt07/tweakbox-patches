@@ -98,6 +98,17 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 6. In Tweakbox settings compare the overview, then try **Clear saved messages**, **This session only** and **Off**. Off must load nothing more.
 7. Build with **Search chat messages** only and check the settings button and sheet in light and dark themes.
 
+### On-demand fetching, limits, deleted accounts and transitions
+
+`20261215-021859-xuE84b`, universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), **Search chat messages** and **View posts signed out**. Both applied with fingerprint validation (`--validate` exit 0), `./gradlew check buildAndroid` passed (AnimalSniffer API 26 + Android Lint + R8), and **37 JVM tests** passed (6 new: newest-frontier order and settled stopping, date-gap halving & unordered fallback, `ChatQuery.reaches` / `window`, age & size pruning with coverage cut and session reload, old-schema migration for `message.seq` and `person.gone`, and deleted-account matching with recovered usernames). **Not tested on a phone.**
+
+1. Open Chats home and global search without typing: confirm zero message-history fetching until scrolling to the end (12-request cap) or typing a 2+ character query / filter.
+2. Search a word globally: confirm ~400 ms delay while typing, `N+ matches` and *Searched back to \<date\>* while older history remains, and **Keep searching** when paused (resuming on tap or a new scroll).
+3. Open search inside a single room or global with **In chat**: confirm the whole room fetches without a cap.
+4. Search `deleted`, `from:deleted`, or pick **Deleted account** in **Chat type or status**: confirm deleted accounts with recovered usernames still match.
+5. Tap a global search result and press Back: confirm the parallax push into the chat placeholder, crossfade into the live chat with no Chats home flash, and smooth `PixelCopy` slide-back to the exact scroll position.
+6. In **Tweakbox settings → Chat search**, set **Storage limit** and **Keep messages for**: confirm `X of Y` space display, oldest-first pruning, and on-demand reload of pruned older messages in memory.
+
 ## Known limits
 
 Reddit builds the header title before search has read its names when a chat opens straight from a notification. The old title then stays until the chat is opened again. The calendar marks and the From list cover the messages in memory, not every saved one.
