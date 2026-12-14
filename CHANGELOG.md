@@ -1,3 +1,9 @@
+## [1.1.0-dev.6](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.5...v1.1.0-dev.6) (2026-12-14)
+
+### ✨ New Features
+
+* List every Reddit chat in search with type and status filters ([69164c4](https://github.com/kryptobolt07/tweakbox-patches/commit/69164c47943eb5865b8b516a6d319439a33e0b34))
+
 ## [1.1.0-dev.5](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.4...v1.1.0-dev.5) (2026-12-14)
 
 ### ✨ New Features
