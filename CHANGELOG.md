@@ -1,3 +1,9 @@
+## [1.1.0-dev.5](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.4...v1.1.0-dev.5) (2026-12-14)
+
+### ✨ New Features
+
+* Persist Reddit chat history and resume search backfill across restarts ([2a64fab](https://github.com/kryptobolt07/tweakbox-patches/commit/2a64fabe4969793a5fb8db2535d08401a1901e96))
+
 ## [1.1.0-dev.4](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.3...v1.1.0-dev.4) (2026-12-14)
 
 ### ✨ New Features
