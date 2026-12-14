@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-14T19:21:36",
-  "description": "## [1.1.0-dev.6](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.5...v1.1.0-dev.6) (2026-12-14)\n\n### ✨ New Features\n\n* List every Reddit chat in search with type and status filters ([69164c4](https://github.com/kryptobolt07/tweakbox-patches/commit/69164c47943eb5865b8b516a6d319439a33e0b34))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.6/patches-1.1.0-dev.6.mpp",
+  "created_at": "2026-12-14T20:06:31",
+  "description": "## [1.1.0-dev.7](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.6...v1.1.0-dev.7) (2026-12-14)\n\n### ✨ New Features\n\n* Load and save Reddit chat history automatically and recover names ([69c9d75](https://github.com/kryptobolt07/tweakbox-patches/commit/69c9d75e8abce7428c22d7f4e82e598e0ab75600))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.7/patches-1.1.0-dev.7.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.6"
+  "version": "1.1.0-dev.7"
 }
