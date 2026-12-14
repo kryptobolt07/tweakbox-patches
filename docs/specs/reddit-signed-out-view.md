@@ -1,7 +1,7 @@
 # Reddit — Signed-Out View
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-13`
+- **Updated:** `2026-12-14`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Show mature posts the account cannot open by replacing Reddit's withheld reply with the public signed-out one, inside the normal Post Detail screen and limited to that post.

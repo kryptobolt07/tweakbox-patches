@@ -41,6 +41,7 @@ final class ChatFilters {
         void onFiltersChanged(ChatQuery.FilterSpec next, boolean messageFilterAdded);
         void onStartInlineFilter(DraftFilter draft);
         void onMenuDismissed();
+        void onSearchStorage();
     }
 
     private final Context context;
@@ -266,6 +267,12 @@ final class ChatFilters {
                     });
                 },
                 activeDate == null ? null : () -> commitAndDismiss(clearDate(spec), false)));
+
+        rows.addView(divider());
+        rows.addView(menuRow(context.getString(string(context, "storage_title")), null, "icon_clock", () -> {
+            dismissAll();
+            listener.onSearchStorage();
+        }, null));
 
         if (!spec.isEmpty()) {
             rows.addView(divider());

@@ -1,0 +1,231 @@
+package app.tweakbox.extension.reddit;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/** Single writer for one room. Keep projected rows and suppression markers, never raw pages. */
+final class ChatHistory {
+    final ChatHistoryCursor main = new ChatHistoryCursor(null);
+    final Map<String, ChatHistoryCursor> threads = new LinkedHashMap<>();
+    private final Map<String, ChatSearchIndex.Message> rows = new HashMap<>();
+    private final Map<String, ChatSearchIndex.Message> edits = new HashMap<>();
+    private final Set<String> removed = new HashSet<>();
+    private final Set<String> roots = new HashSet<>();
+    final Set<String> dirty = new HashSet<>();
+    final Set<String> pins = new HashSet<>();
+    ChatRoomState state;
+    boolean pinState;
+    boolean inaccessible;
+    long weight;
+
+    ChatHistory(ChatRoomState state) { refresh(state); }
+
+    void refresh(ChatRoomState state) {
+        this.state = state;
+        JSONObject pin = state.pins;
+        state.pins = null;
+        if (pin == null) return;
+        pins.clear();
+        JSONObject content = pin.optJSONObject("content");
+        JSONArray ids = content == null ? null : content.optJSONArray("pinned");
+        JSONObject unsigned = pin.optJSONObject("unsigned");
+        JSONObject relations = unsigned == null ? null : unsigned.optJSONObject("m.relations");
+        JSONObject embedded = relations == null ? null : relations.optJSONObject("m.room.pinned_events");
+        pinState = ids != null || embedded != null;
+        for (int i = 0; ids != null && i < ids.length(); i++) pins.add(ids.optString(i));
+        if (embedded != null) {
+            java.util.Iterator<String> keys = embedded.keys();
+            while (keys.hasNext()) {
+                String id = keys.next();
+                if (ids == null) pins.add(id);
+                JSONObject event = embedded.optJSONObject(id);
+                if (pins.contains(id) && event != null) accept(event, id);
+            }
+        }
+        pins.remove("");
+    }
+
+    ChatHistoryCursor pending() {
+        if (inaccessible) return null;
+        if (!main.done()) return main;
+        for (ChatHistoryCursor cursor : threads.values()) if (!cursor.done()) return cursor;
+        return null;
+    }
+
+    void ingest(JSONArray events, ChatHistoryCursor cursor) throws IOException {
+        if (events == null) throw new IOException();
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject event = events.optJSONObject(i);
+            if (event == null || !state.room.id.equals(event.optString("room_id", state.room.id))) {
+                throw new IOException();
+            }
+        }
+        if (cursor != null) cursor.advance(events);
+        long head = -1;
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject event = events.optJSONObject(i);
+            if (cursor == null) {
+                long seq = ChatHistoryCursor.sequence(event.optString("seq_id"));
+                head = Math.max(head, seq);
+                main.record(seq);
+            }
+            accept(event, event.optString("event_id", ""));
+        }
+        if (cursor == null) main.head(head);
+    }
+
+    void suppress(String id) {
+        if (id.isEmpty() || !removed.add(id)) return;
+        dirty.add(id);
+        rows.remove(id);
+        edits.remove(id);
+    }
+
+    private void accept(JSONObject event, String id) {
+        ChatPeople.Member room = state.room;
+        if (!room.id.equals(event.optString("room_id", room.id))) return;
+        String type = event.optString("type");
+        JSONObject content = event.optJSONObject("content");
+        if ("m.room.redaction".equals(type)) {
+            suppress(event.optString("redacts", content == null ? "" : content.optString("redacts", "")));
+            return;
+        }
+        if (id.isEmpty() || id.startsWith("~") || !event.isNull("state_key") || removed.contains(id)
+                || !("m.room.message".equals(type) || "m.sticker".equals(type))) return;
+        JSONObject unsigned = event.optJSONObject("unsigned");
+        if (content == null || (unsigned != null && unsigned.has("redacted_because"))
+                || content.optBoolean("removed") || content.optBoolean("redacted")
+                || content.has("moderation_status") || ChatCache.isDeletedPlaceholder(content.optString("body"))) {
+            suppress(id);
+            return;
+        }
+        JSONObject relation = content.optJSONObject("m.relates_to");
+        String target = relation == null ? "" : relation.optString("event_id");
+        String kind = relation == null ? "" : relation.optString("rel_type");
+        if ("m.thread".equals(kind) && !target.isEmpty() && roots.add(target)) dirty.add(target);
+        if (ChatCache.hasReplies(unsigned)) {
+            if (roots.add(id)) dirty.add(id);
+            String seq = event.optString("seq_id");
+            if (ChatHistoryCursor.sequence(seq) >= 0) threads.computeIfAbsent(seq, ChatHistoryCursor::new);
+        }
+        String sender = event.optString("sender", "");
+        long time = event.optLong("origin_server_ts");
+        if (sender.isEmpty() || time <= 0) return;
+        JSONObject relations = unsigned == null ? null : unsigned.optJSONObject("m.relations");
+        JSONObject edit = relations == null ? null : relations.optJSONObject("m.replace");
+        if (edit != null && sender.equals(edit.optString("sender")) && edit.optJSONObject("content") != null
+                && !edit.has("state_key") && !edit.optJSONObject("content").has("moderation_status")) {
+            JSONObject updated = edit.optJSONObject("content").optJSONObject("m.new_content");
+            if (updated != null) {
+                if (ChatCache.isDeletedPlaceholder(updated.optString("body")) || updated.optBoolean("removed")
+                        || updated.optBoolean("redacted") || updated.has("moderation_status")) {
+                    suppress(id);
+                    return;
+                }
+                content = updated;
+            }
+        }
+        ChatSearchIndex.Message row = ChatCache.parseEvent(room.id, room.name, id, time, sender,
+                state.names.get(sender), state.portraits.get(sender), type, content.toString(), pins.contains(id));
+        if (row == null) {
+            if (content.has("m.new_content") || edit != null) suppress(id);
+            return;
+        }
+        if ("m.replace".equals(kind)) {
+            if (target.isEmpty() || removed.contains(target) || !content.has("m.new_content")) return;
+            ChatSearchIndex.Message previous = edits.get(target);
+            if (previous != null && previous.timestamp >= time) return;
+            edits.put(target, row);
+            dirty.add(target);
+        } else {
+            if (rows.putIfAbsent(id, row) != null) return;
+            dirty.add(id);
+        }
+        weight += 640L + 4L * row.body.length();
+    }
+
+    boolean deleted(String id) { return removed.contains(id); }
+    boolean root(String id) { return roots.contains(id); }
+    ChatSearchIndex.Message original(String id) { return rows.get(id); }
+
+    ChatSearchIndex.Message replacement(String id) {
+        ChatSearchIndex.Message edit = edits.get(id);
+        ChatSearchIndex.Message original = rows.get(id);
+        if (edit == null || removed.contains(edit.id) || removed.contains(id)) return null;
+        if (original != null && (!edit.senderId.equals(original.senderId)
+                || edit.timestamp < original.timestamp)) return null;
+        return edit;
+    }
+
+    void restore(String id, ChatSearchIndex.Message original, ChatSearchIndex.Message edit, boolean root) {
+        if (removed.contains(id)) return;
+        if (root) roots.add(id);
+        if (original != null && rows.putIfAbsent(id, original) == null) {
+            weight += 640L + 4L * original.body.length();
+        }
+        if (edit != null && !removed.contains(edit.id)) {
+            ChatSearchIndex.Message prior = edits.get(id);
+            if (prior == null || prior.timestamp < edit.timestamp) edits.put(id, edit);
+        }
+    }
+
+    void saved() {
+        dirty.clear();
+        main.changed = false;
+        for (ChatHistoryCursor stream : threads.values()) stream.changed = false;
+    }
+
+    void merge(Map<String, ChatSearchIndex.Message> messages, Set<String> keys, Set<String> blocked,
+               Map<String, String> avatars) {
+        String room = state.room.id;
+        if (pinState) {
+            for (String id : pins) keys.add(ChatCache.eventKey(room, id));
+        }
+        for (String id : removed) {
+            String key = ChatCache.eventKey(room, id);
+            blocked.add(key);
+            messages.remove(key);
+        }
+        for (ChatSearchIndex.Message row : rows.values()) {
+            String key = ChatCache.eventKey(room, row.id);
+            if (!blocked.contains(key)) messages.putIfAbsent(key, row);
+        }
+        Set<String> changes = new HashSet<>(roots);
+        changes.addAll(edits.keySet());
+        changes.addAll(pins);
+        changes.addAll(rows.keySet());
+        for (String id : changes) {
+            String key = ChatCache.eventKey(room, id);
+            ChatSearchIndex.Message original = messages.get(key);
+            if (original == null) continue;
+            ChatSearchIndex.Message edit = edits.get(id);
+            if (edit != null && (!edit.senderId.equals(original.senderId) || edit.timestamp < original.timestamp
+                    || removed.contains(edit.id) || original != rows.get(id))) edit = null;
+            String portrait = state.portraits.get(original.senderId);
+            if (portrait == null) portrait = original.avatar;
+            if (portrait == null) portrait = ChatCache.resolveAvatarUrl(avatars, original.senderId, null);
+            boolean pinned = keys.contains(key);
+            boolean thread = original.threadRoot || roots.contains(id);
+            if (edit == null && pinned == original.pinned && thread == original.threadRoot
+                    && java.util.Objects.equals(original.avatar, portrait)) continue;
+            messages.put(key, project(original, edit, pinned, thread, portrait));
+        }
+    }
+
+    static ChatSearchIndex.Message project(ChatSearchIndex.Message row, ChatSearchIndex.Message edit,
+                                            boolean pinned, boolean thread, String portrait) {
+        ChatSearchIndex.Message body = edit == null ? row : edit;
+        ChatSearchIndex.Message result = new ChatSearchIndex.Message(row.id, row.senderId, row.sender, row.timestamp,
+                body.body, portrait, row.roomId, row.roomName, body.media, body.mediaUrl, body.mediaWidth,
+                body.mediaHeight, pinned);
+        result.threadRoot = thread;
+        return result;
+    }
+}

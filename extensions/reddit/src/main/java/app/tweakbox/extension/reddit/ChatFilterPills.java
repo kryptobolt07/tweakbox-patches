@@ -28,7 +28,7 @@ final class ChatFilterPills {
     enum Kind { IN_CHAT, FROM, HAS, DATE }
 
     interface Callback {
-        View senderAvatar(String individual);
+        View avatar(Kind kind, String individual);
         void onRemoveSelection(String id);
         void onEditPill(Kind kind);
         void onRemovePill(Kind kind);
@@ -86,7 +86,7 @@ final class ChatFilterPills {
         bg.setColor(brand);
         bg.setCornerRadius(dp(ctx, 15));
         chip.setBackground(bg);
-        View avatar = kind == Kind.FROM ? callback.senderAvatar(individual) : null;
+        View avatar = kind == Kind.FROM || kind == Kind.IN_CHAT ? callback.avatar(kind, individual) : null;
         // Trade 6dp of start padding for the larger avatar, preserving the 30dp pill and label width.
         chip.setPaddingRelative(dp(ctx, avatar == null ? 10 : 4), 0, dp(ctx, 5), 0);
         if (individual == null) chip.setOnClickListener(v -> callback.onEditPill(kind));

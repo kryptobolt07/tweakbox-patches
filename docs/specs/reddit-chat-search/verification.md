@@ -22,7 +22,7 @@
 | X11 | Exactly one avatar or fallback, separate from buttons on recycled rows | L3 | Single-slot `ChatAvatarView` (peeking Snoovatar & circular icon, `FIT_CENTER`) with Glide clear | Ready for device pass |
 | X12 | Horizontal tabs reveal selection and preserve content and scroll on type, filter and clear | L3 | Scrollable tab strip, Media/Pins/Links/Members/Chats/Messages, user-selected tab retention | Ready for device pass |
 | X13 | Anchored menu supports one-step selection, cancel, removal and fixed room scope | Unit + L3 | 65/65 offline SQLite & query checks passed (OR, duplicate IDs, dates, warnings) | Offline pass; device pass pending |
-| X14 | No idle scans, stale results or UI-thread indexing | Fixture + L3 | 20.5k warm p95 `1.42–2.44 ms`, 100k warm p95 `4.16 ms`; lazy home launcher | Offline pass; device pass pending |
+| X14 | No repeated home scans or UI-thread indexing | Fixture + L3 | 20.5k warm p95 `1.42–2.44 ms`, 100k warm p95 `4.16 ms`; earlier lazy launcher | Offline pass; device pass pending |
 
 ## Standing checks
 
@@ -72,7 +72,15 @@ scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/
 - **2026-12-13 (R01–R06 & C01 offline suite)** — `./gradlew check` (Android Lint + AnimalSniffer API 26) passed. Differential and performance suite (H1, X13, H4, X14) against a real SQLite DB matching `RoomSessionDatabase` + `RedditUserEntity` DDL passed **65/65** assertions. Latest timings (`20261213-170136-P5rQ4f`): 20.5k warm plain p50 `0.76 ms` / p95 `1.39 ms`, warm filtered OR p50 `1.35 ms` / p95 `2.20 ms`; 100k index build `37 ms`, uncached warm plain p50 `4.52 ms` / p95 `6.77 ms`.
 - **Earlier build** — Installed `artifacts/patched/original/20261213-173626-AN4PYd/original-patched.apk` on `emulator-5554` for the [single manual pass](screens.md#one-manual-pass). Record results by run ID. Arm64-v8a needs its own build and separate evidence.
 
-- **2026-12-14** — `20261214-230515-zv6nVN`, Reddit 2026.49.0 arm64-v8a, Search chat messages only. Fingerprint validation, APK signature and ABI checks passed. Three JVM tests cover filter intersections, directory eligibility and avatar precedence. Device verification pending. Compare a previously uncached DM and group before and after directory completion, check hidden and left exclusions, repeat offline, and confirm no repeated paging on tab changes. Fling then switch tabs, edit a long query with multiple pills, apply Has from each tab, compare portraits, and jump and return in both scopes.
+- **2026-12-14** — `20261214-230515-zv6nVN`, Reddit 2026.49.0 arm64-v8a, Search chat messages only. Fingerprint validation, APK signature and ABI checks passed. Three JVM tests cover filter intersections, directory eligibility and avatar precedence. Device verification pending.
+- **2026-12-14** — `20261214-233741-257PsX`, arm64-v8a, Search chat messages only. Gradle check passed nine JVM tests. The six new fixtures cover room pagination and retry, missing metadata, cyclic cursors, disjoint coverage, pins, edits, suppression, threads, scope and malformed responses. Patch validation and v2 signature passed. No device attached.
+- **Phone checks pending** — Compare visible room and pin counts. Test warm open, avatars, typing and Back. Check thread deduplication, denied rooms and account switches. Confirm actual v3 include, sequence and account pin responses. The app declares account-data writes and consumes pin sync. GET support on the same resource is unconfirmed.
+
+### Persistent history · 2026-12-14
+
+Arm64-v8a `20261214-234934-Frd6nD` passed build, patch validation, ABI and v2 signature checks. Fourteen JVM tests passed. Five use file-backed SQLite via a test-only JDBC driver. They cover restart after partial and completed downloads, a newer head, an SDK-only gap, rollback on simulated write failure, revocation, account files, deletion, thread completion and redactions. One desktop run with 10,000 short synthetic messages used 811,008 bytes, one interval and 56 ms for restore and index creation. Device timing and real message sizes will vary.
+
+**Phone test pending** — Save and search in an already-read chat. Pause, force-stop, reopen and search for an older hit globally and in that chat. Continue and check for repeated windows. Test offline, account isolation, This session, Clear this chat and Disable and clear all. Verify the Android database adapter and dialogs. No device connected for this build.
 
 ## Known limits
 

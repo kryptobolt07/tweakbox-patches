@@ -2,13 +2,13 @@
 <resources>
     <string name="tweakbox_reddit_chat_search_title">Search messages</string>
     <string name="tweakbox_reddit_chat_search_home_placeholder">Search chats and messages</string>
-    <string name="tweakbox_reddit_chat_search_home_description">Search all eligible cached chats and messages</string>
+    <string name="tweakbox_reddit_chat_search_home_description">Search all eligible chats and messages</string>
     <string name="tweakbox_reddit_chat_search_in_room">Search in %s</string>
     <string name="tweakbox_reddit_chat_search_hint">Search this chat</string>
     <string name="tweakbox_reddit_chat_search_hint_more">Search…</string>
     <string name="tweakbox_reddit_chat_search_scope_room">%s · Available messages</string>
     <string name="tweakbox_reddit_chat_search_scope_available">Available messages</string>
-    <string name="tweakbox_reddit_chat_search_scope_global">Cached chats</string>
+    <string name="tweakbox_reddit_chat_search_scope_global">Chats</string>
     <string name="tweakbox_reddit_chat_search_empty">No messages found</string>
     <string name="tweakbox_reddit_chat_search_empty_media">No media found</string>
     <string name="tweakbox_reddit_chat_search_empty_pins">No pinned messages</string>
@@ -42,6 +42,8 @@
     <string name="tweakbox_reddit_chat_search_you_prefix">You: </string>
     <string name="tweakbox_reddit_chat_search_you_label">You:</string>
     <string name="tweakbox_reddit_chat_search_username">u/%s</string>
+    <string name="tweakbox_reddit_chat_search_pinned_header">Pinned chats · %d</string>
+    <string name="tweakbox_reddit_chat_search_other_chats">Other chats</string>
     <string name="tweakbox_reddit_chat_search_hosts_header">Hosts · %d</string>
     <string name="tweakbox_reddit_chat_search_members_header">Members · %d</string>
     <string name="tweakbox_reddit_chat_search_tab_all">All</string>
@@ -124,7 +126,30 @@
         <item quantity="other">From %d available messages</item>
     </plurals>
     <plurals name="tweakbox_reddit_chat_search_cached_coverage">
-        <item quantity="one">Searched %d cached message</item>
-        <item quantity="other">Searched %d cached messages</item>
+        <item quantity="one">Searched %d available message</item>
+        <item quantity="other">Searched %d available messages</item>
     </plurals>
+    <string name="tweakbox_reddit_chat_search_history_wait">Paused · Waiting to retry</string>
+    <string name="tweakbox_reddit_chat_search_directory_loading">Updating chats…</string>
+    <string name="tweakbox_reddit_chat_search_history_start">Preparing older messages · Pause</string>
+    <string name="tweakbox_reddit_chat_search_directory_retry">Some chats unavailable · Retry</string>
+    <string name="tweakbox_reddit_chat_search_history_limit">History paused · Memory limit reached</string>
+    <string name="tweakbox_reddit_chat_search_history_continue">Continue searching older messages</string>
+    <string name="tweakbox_reddit_chat_search_history_search">Search older messages</string>
+    <string name="tweakbox_reddit_chat_search_history_pause">Older messages · %1$d of %2$d chats · Pause</string>
+    <string name="tweakbox_reddit_chat_search_history_retry">History paused · Retry</string>
+    <string name="tweakbox_reddit_chat_search_storage_title">Search storage</string>
+    <string name="tweakbox_reddit_chat_search_storage_wait">Finish loading your chat list before changing storage.</string>
+    <string name="tweakbox_reddit_chat_search_storage_consent">Save searchable history for this account on this device? Downloaded messages and progress will be available after restarting. You can delete them from Search storage. Reddit’s own cache is separate.</string>
+    <string name="tweakbox_reddit_chat_search_storage_enable">Save history</string>
+    <string name="tweakbox_reddit_chat_search_storage_search">Save and search</string>
+    <string name="tweakbox_reddit_chat_search_storage_once">This session</string>
+    <string name="tweakbox_reddit_chat_search_storage_size">Saved history for this account uses %s on this device. Search reuses saved messages across restarts.</string>
+    <string name="tweakbox_reddit_chat_search_storage_error">Could not access saved history. Recent downloads might only be available this session. Last known size: %s.</string>
+    <string name="tweakbox_reddit_chat_search_storage_failed">History could not be saved · Review storage</string>
+    <string name="tweakbox_reddit_chat_search_storage_room">Clear this chat</string>
+    <string name="tweakbox_reddit_chat_search_storage_disable">Disable and clear all</string>
+    <string name="tweakbox_reddit_chat_search_storage_delete">Delete</string>
+    <string name="tweakbox_reddit_chat_search_storage_clear_all">Delete all saved search history for this account on this device and stop saving? Your Reddit chats will stay intact.</string>
+    <string name="tweakbox_reddit_chat_search_storage_clear_room">Remove saved messages and progress for this chat? Searching older messages again will resume saving. Your Reddit chat will stay intact.</string>
 </resources>

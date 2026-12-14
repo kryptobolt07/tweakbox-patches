@@ -20,6 +20,7 @@ final class ChatPeople {
         final boolean host;
         final boolean room;
         final boolean group;
+        final boolean pinned;
         final String searchable;
 
         Member(String id, String displayName, String avatar, int level) {
@@ -27,6 +28,11 @@ final class ChatPeople {
         }
 
         Member(String id, String displayName, String avatar, int level, boolean room, boolean group) {
+            this(id, displayName, avatar, level, room, group, false);
+        }
+
+        Member(String id, String displayName, String avatar, int level, boolean room, boolean group, boolean pinned) {
+            this.pinned = pinned;
             this.room = room;
             this.group = group;
             this.id = id;

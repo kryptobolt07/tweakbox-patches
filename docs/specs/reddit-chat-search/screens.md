@@ -1,7 +1,7 @@
 # Reddit — Chat Search screen sketches
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-13`
+- **Updated:** `2026-12-14`
 - **Verified:** `2026.49.0`
 - **Summary:** Proposed mobile layouts, how they adapt the Discord references, and one manual walkthrough for the next build.
 
@@ -83,9 +83,11 @@ Today
      I'll meet you at the train station.
 ```
 
-Each circle marks one avatar footprint. The empty field names the room. Once typing starts, the coverage line and TalkBack field name preserve that context. Keep the editor, clear icon and sliders button in separate bounds.
+Each circle marks one avatar footprint. The empty field names the room. Once typing starts, the coverage line and TalkBack field name preserve that context. Scroll the editor and pills together while keeping clear and sliders fixed. Both In chat and From use 20 dp stacked portraits, latest on top. Expand a stack to edit individual selections.
 
 ## Filters
+
+The Chats tab shows the total and puts account pins first under a separate count. Draw Reddit’s small pin beside those names. Keep message pins in the room. Use the same clock, pause and retry row in both scopes for older messages. Keep current rows readable while fetching. The global handoff recedes over the attached destination. Back brings the saved list in over an opaque background.
 
 The sliders button stays fixed beside the field while the categories below scroll independently. Tapping it opens this **global** example over the existing screen. Icons sit at the trailing edge. Dim the background and leave the anchor visible.
 
@@ -114,7 +116,7 @@ The sliders button stays fixed beside the field while the categories below scrol
 - **Group** starts at From. Include You and search members by name. Only expose Mentions if structured targets are available in this scope. **Direct** skips In chat and Mentions. Choosing From opens a two-choice menu with You and the other person.
 - **Has** offers supported message types. On Links omit redundant Has. On Media only offer compatible subtypes. On Pins intersect with pinned events. Check data support before showing shortcuts. Keep unavailable capabilities out of the menu.
 - **Dates** use three direct menu rows. On opens a day picker with a range option. Selecting On replaces existing bounds. A new Before or After replaces On and can pair with the opposite bound. Explain an empty interval before committing. Cancel returns to the menu with the old value intact.
-- **Active choices** show the current value and a separate remove control on their menu row. Tap the label to replace it. Show Clear filters only with selections. When a token would crowd the caret, show a compact count that opens the same menu. Keep at least 48 dp per touch target.
+- **Active choices** show the current value and a separate remove control on their menu row. Tap the label to replace it. Show Clear filters only with selections. When space runs out, scroll just enough to preserve the typing area. Keep at least 48 dp per touch target.
 
 ### What changes after a tap
 

@@ -14,27 +14,42 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Reuse each bound sender image while switching between a stack and individual pills. */
+/** Reuse bound chat and sender images while switching between a stack and individual pills. */
 final class ChatPillAvatars {
     private final Map<String, ChatAvatarView> views = new HashMap<>();
 
-    void sync(Context context, Object session, List<ChatSearchIndex.SenderOption> senders,
+    private final Map<String, String> sources = new HashMap<>();
+
+    private void bind(Context context, Object session, String id, String url, boolean group) {
+        String key = (group ? "group:" : "user:") + url;
+        if (key.equals(sources.get(id))) return;
+        ChatAvatarView avatar = views.computeIfAbsent(id, unused -> ChatPeople.createAvatarView(context));
+        ChatPeople.bindAvatar(avatar, session, url, group);
+        sources.put(id, key);
+    }
+
+    void sync(Context context, Object session, List<ChatSearchIndex.SenderOption> senders, Map<String, ChatPeople.Member> rooms,
               ChatSelections selected, boolean expanded) {
         List<String> visible = new ArrayList<>(selected.ids());
         if (!expanded && visible.size() > 3) visible = visible.subList(visible.size() - 3, visible.size());
         for (String id : new ArrayList<>(views.keySet())) {
             if (!selected.contains(id) || (!expanded && !visible.contains(id))) {
                 ChatPeople.cancelImage(views.remove(id));
+                sources.remove(id);
             }
         }
-        if (views.size() == visible.size()) return;
+        if (visible.isEmpty()) return;
+        if (rooms != null) {
+            for (String id : visible) {
+                ChatPeople.Member room = rooms.get(id);
+                if (room != null) bind(context, session, id, room.avatar, room.group);
+            }
+            return;
+        }
         for (ChatSearchIndex.SenderOption sender : senders) {
-            if (!selected.contains(sender.id) || views.containsKey(sender.id)
+            if (!selected.contains(sender.id)
                     || (!expanded && !visible.contains(sender.id))) continue;
-            ChatAvatarView avatar = ChatPeople.createAvatarView(context);
-            ChatPeople.bindAvatar(avatar, session, sender.avatar, false);
-            views.put(sender.id, avatar);
-            if (views.size() == visible.size()) break;
+            bind(context, session, sender.id, sender.avatar, false);
         }
     }
 
@@ -56,5 +71,6 @@ final class ChatPillAvatars {
     void clear() {
         for (ChatAvatarView avatar : views.values()) ChatPeople.cancelImage(avatar);
         views.clear();
+        sources.clear();
     }
 }

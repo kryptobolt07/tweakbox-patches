@@ -135,12 +135,47 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     private final ChatDirectory directory;
     private final Runnable directoryReady = () -> ui.post(this::mergeDirectory);
 
+    private ChatCache observed;
+    private ChatHistoryAction historyAction;
+
     private void mergeDirectory() {
-        if (closing || navigating || directory == null) return;
-        worker.mergeDirectory(session, directory.snapshot(), () -> ui.post(() -> {
-            if (!closing && !navigating) queueQuery(0);
-        }));
+        if (closing || navigating) return;
+        updateHistoryAction();
+        if (observed == directory.snapshot) {
+            if (observed == null && directory.incomplete && loading) queueQuery(0);
+            return;
+        }
+        observed = directory.snapshot;
+        if (observed != null) queueQuery(0);
+        else if (directory.incomplete && loading) queueQuery(0);
     }
+
+    private void updateHistoryAction() {
+        historyAction.update(isGlobal() ? activeFilters.rooms.ids() : Collections.singleton(roomId()),
+                draftFilter != null || activeTab == Tab.MEMBERS || (activeTab == Tab.CHATS && !directory.incomplete));
+    }
+
+    private boolean showWarmBrowse() {
+        if (!isGlobal() || pendingRestore != null || observed == null || observed.browse == null) return false;
+        worker.cache = observed;
+        loading = false;
+        resultVersion++;
+        totalAvailableMessages = observed.index.totalMessages();
+        eligibleIds = observed.index.ids;
+        messageMatches = observed.browse.messages;
+        mediaMatches = observed.browse.media;
+        linkMatches = observed.browse.links;
+        pinMatches = observed.browse.pins;
+        peopleOrChats = allRooms = observed.rooms;
+        roomById = observed.roomById;
+        allSenders = observed.index.senders;
+        currentUserId = observed.currentUserId;
+        cachedActiveDays = observed.browseDays;
+        filters.setActiveDays(cachedActiveDays);
+        displayedKey = "\0" + activeFilters.signature();
+        return true;
+    }
+
     private final Runnable runSearch = this::submitQuery;
     private final ChatSearchWorker worker = new ChatSearchWorker();
     private final Activity activity;
@@ -160,8 +195,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     private View back;
     private LinearLayout pill;
     private ImageView searchGlass;
-    private HorizontalScrollView pillScroller;
-    private LinearLayout pillContent;
+    private ChatSearchField pillScroller;
+    private final ChatPillAvatars roomAvatars = new ChatPillAvatars();
     private LinearLayout filterChips;
     private final ChatPillAvatars pillAvatars = new ChatPillAvatars();
     private boolean restoringHeader;
@@ -266,7 +301,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         this.roomSnapshot = roomSnapshot;
         this.homeScreen = homeScreen;
         this.homeState = homeState;
-        this.directory = homeState == null ? null : homeState.directory;
+        ChatSearch.HOME_STATE.syncSession(session);
+        this.directory = ChatSearch.HOME_STATE.directory;
+        directory.prepare(activity, session);
         this.pendingRestore = restore;
         this.recents = recents;
         this.onClosed = onClosed;
@@ -375,7 +412,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 boolean onScreen = x >= 0 && x + targetView.getWidth() <= screenW + dp(activity, 8);
                 if (onScreen && x == state[0]) {
                     state[1]++;
-                    if (state[1] >= 2 && elapsed >= 180) {
+                    if (state[1] >= 2 && elapsed >= 64) {
                         settled = true;
                     }
                 } else {
@@ -401,8 +438,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             completeNavigation();
             return;
         }
-        root.animate().alpha(0f).translationX(-dp(activity, 36)).setDuration(CLOSE_MS)
-                .setInterpolator(EMPHASIZED_ACCELERATE).withEndAction(this::completeNavigation).start();
+        root.animate().alpha(0f).scaleX(.97f).scaleY(.97f).setDuration(220)
+                .setInterpolator(new PathInterpolator(.2f, 0f, .2f, 1f)).withLayer().withEndAction(this::completeNavigation).start();
     }
 
     void completeNavigation() {
@@ -472,13 +509,15 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         try {
             restoringHeader = pendingRestore != null;
             build(background);
-            boolean hydrated = applyRestoreIfPresent();
+            directory.watch(directoryReady);
+            observed = directory.snapshot;
+            boolean hydrated = applyRestoreIfPresent() || showWarmBrowse();
             if (hydrated) {
                 renderUi(false);
             }
             content.addView(root, new FrameLayout.LayoutParams(-1, -1));
             registerBack();
-            if (directory != null) directory.watch(session, directoryReady);
+
             if (hydrated) {
                 scheduleScrollRestoreOnLayout();
             }
@@ -492,8 +531,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                         restoringHeader = false;
                     }
                     animateOpen();
-                    if (!hydrated) {
-                        queueQuery(0);
+                    if (!hydrated || (isGlobal() && worker.cache != observed)) {
+                        if (isGlobal() && observed == null && !directory.incomplete) renderUi(false);
+                        else queueQuery(0);
                     }
                     return true;
                 }
@@ -607,7 +647,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         navigatingRoomId = null;
         ChatSearch.clearNavigatingGlobal(this);
         ui.removeCallbacksAndMessages(null);
-        if (directory != null) directory.unwatch(directoryReady);
+        directory.unwatch(directoryReady);
+        if (historyAction != null) historyAction.storageDialog.dismiss();
+        roomAvatars.clear();
         worker.close();
         pillAvatars.clear();
         if (filters != null) filters.dismissAll();
@@ -670,31 +712,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         glassParams.setMarginEnd(dp(ctx, 6));
         pill.addView(searchGlass, glassParams);
 
-        // Only chips scroll. The editor owns its cursor and horizontal text offset.
-        pillScroller = new HorizontalScrollView(ctx) {
-            @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                int cap = MeasureSpec.getSize(widthSpec) / 2;
-                super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), heightSpec);
-            }
-        };
-        pillScroller.setHorizontalScrollBarEnabled(false);
-        pillScroller.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        pillScroller.setVisibility(View.GONE);
-
-        pillContent = new LinearLayout(ctx);
-        pillContent.setOrientation(LinearLayout.HORIZONTAL);
-        pillContent.setGravity(Gravity.CENTER_VERTICAL);
-        pillContent.setPaddingRelative(0, 0, dp(ctx, 4), 0);
-
-        filterChips = new LinearLayout(ctx);
-        filterChips.setOrientation(LinearLayout.HORIZONTAL);
-        filterChips.setGravity(Gravity.CENTER_VERTICAL);
-        filterChips.setVisibility(View.GONE);
-        LinearLayout.LayoutParams chipsParams = new LinearLayout.LayoutParams(-2, -2);
-        chipsParams.setMarginEnd(dp(ctx, 6));
-        pillContent.addView(filterChips, chipsParams);
-
-        input = new EditText(ctx);
+        pillScroller = new ChatSearchField(ctx);
+        filterChips = pillScroller.chips;
+        input = pillScroller.editor;
         input.setBackground(null);
         input.setPadding(dp(ctx, 2), 0, dp(ctx, 4), 0);
         input.setMinWidth(0);
@@ -756,9 +776,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             return handleBackKey(key, event);
         });
 
-        pillScroller.addView(pillContent, new ViewGroup.LayoutParams(-2, -1));
-        pill.addView(pillScroller, new LinearLayout.LayoutParams(-2, -1));
-        pill.addView(input, new LinearLayout.LayoutParams(0, -1, 1f));
+        pill.addView(pillScroller, new LinearLayout.LayoutParams(0, -1, 1f));
 
         clear = iconButton(ctx, "icon_close_24", hintColor, "clear");
         clear.setVisibility(View.GONE);
@@ -884,6 +902,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         status.setPaddingRelative(dp(ctx, 16), dp(ctx, 6), dp(ctx, 16), dp(ctx, 6));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(status, new LinearLayout.LayoutParams(-1, -2));
+
+        historyAction = new ChatHistoryAction(ctx, directory, session);
+        panel.addView(historyAction.view, new LinearLayout.LayoutParams(-1, -2));
 
         // Centered empty / error state with muted icon, bold title, muted helper text, and optional action pill
         emptyState = new LinearLayout(ctx);
@@ -1070,10 +1091,11 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         if (isGlobal() && pendingRestore != null && animate) {
             // Keep the opaque backing in place during Back so Chats home cannot flash.
             for (View surface : new View[]{header, panel}) {
-                surface.setTranslationX(-dp(activity, 36));
-                surface.setAlpha(0f);
+                surface.setTranslationX((surface.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? 1 : -1)
+                        * dp(activity, 18));
+                surface.setAlpha(.55f);
                 surface.animate().translationX(0f).alpha(1f).setDuration(OPEN_MS)
-                        .setInterpolator(EMPHASIZED).start();
+                        .setInterpolator(EMPHASIZED).withLayer().start();
             }
         } else if (!isGlobal() && animate) {
             int start = dp(activity, 20);
@@ -1300,15 +1322,6 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 : activity.getString(string(activity, "in_room"), roomName()));
     }
 
-    private void revealNewestChip() {
-        if (restoringHeader || pillScroller == null || pillContent == null) return;
-        pillScroller.postOnAnimation(() -> {
-            if (closing || pillScroller == null || pillContent == null) return;
-            int targetX = Math.max(0, pillContent.getWidth() - pillScroller.getWidth());
-            pillScroller.smoothScrollTo(targetX, 0);
-        });
-    }
-
     private void restoreMainSearchBar(String restoredQuery) {
         queryText = restoredQuery == null ? "" : restoredQuery;
         input.removeTextChangedListener(this);
@@ -1361,6 +1374,12 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     }
 
     @Override
+    public void onSearchStorage() {
+        hideKeyboard();
+        historyAction.storageDialog.show(roomId(), null);
+    }
+
+    @Override
     public void onMenuDismissed() {
         // Leave focus/keyboard unobtrusive after closing menu.
     }
@@ -1379,10 +1398,12 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
         String dateLabel = filters == null ? null : filters.compactDateLabel();
         ChatQuery.FilterSpec displayed = draftFilter == null ? activeFilters : draftSelections;
-        pillAvatars.sync(activity, session, allSenders, displayed.senders, draftFilter == ChatFilters.DraftFilter.FROM);
+        roomAvatars.sync(activity, session, null, roomById, displayed.rooms, draftFilter == ChatFilters.DraftFilter.IN_CHAT);
+        pillAvatars.sync(activity, session, allSenders, null, displayed.senders, draftFilter == ChatFilters.DraftFilter.FROM);
         int pillCount = ChatFilterPills.render(activity, filterChips, displayed, draftFilter, dateLabel,
                 new ChatFilterPills.Callback() {
-                    @Override public View senderAvatar(String individual) {
+                    @Override public View avatar(ChatFilterPills.Kind kind, String individual) {
+                        if (kind == ChatFilterPills.Kind.IN_CHAT) return roomAvatars.take(activity, displayed.rooms, individual);
                         return pillAvatars.take(activity, displayed.senders, individual);
                     }
 
@@ -1412,9 +1433,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     }
                 });
 
-        pillScroller.setVisibility(pillCount > 0 ? View.VISIBLE : View.GONE);
         searchGlass.setVisibility(pillCount > 0 ? View.GONE : View.VISIBLE);
-        pillContent.setPaddingRelative(dp(activity, pillCount > 0 ? 5 : 0), 0, dp(activity, 4), 0);
         if (draftFilter != null) {
             input.setHint(draftHint(draftFilter));
         } else if (pillCount > 0) {
@@ -1422,7 +1441,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         } else {
             input.setHint(baseSearchHint());
         }
-        revealNewestChip();
+        if (!restoringHeader) pillScroller.revealEditor();
     }
 
     // ---- Typing & querying --------------------------------------------------------------------
@@ -1432,6 +1451,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
     @Override
     public void afterTextChanged(Editable value) {
+        if (!restoringHeader) pillScroller.revealEditor();
         String raw = value.toString();
         clear.setVisibility(raw.isEmpty() ? View.GONE : View.VISIBLE);
         String next = raw.trim();
@@ -1480,13 +1500,14 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             readFailed = false;
             renderUi(false);
         }
-        ui.postDelayed(runSearch, delay);
+        if (!isGlobal() || directory.snapshot != null || directory.incomplete) ui.postDelayed(runSearch, delay);
     }
 
     private void submitQuery() {
         final int submitted = revision;
         final String words = queryText;
         final ChatQuery.FilterSpec filterSpec = activeFilters;
+        final ChatCache shared = directory.snapshot;
         final List<?> snapshotMessages = roomMessages;
         final Object roomModel = isGlobal() ? null : ChatSearch.model(roomSnapshot);
         final String key = words + "\0" + filterSpec.signature();
@@ -1494,19 +1515,16 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         worker.submit(() -> {
             try {
                 ChatCache loaded = worker.load(activity, session, isGlobal(), roomId(), roomName(),
-                        snapshotMessages, roomModel);
+                        snapshotMessages, roomModel, shared);
                 if (submitted != revision) return;
 
                 ChatQuery parsed = new ChatQuery(words, filterSpec, scopeKind, roomId(), roomName());
-                List<ChatSearchIndex.Match> msgs = loaded.index.search(parsed, ChatSearchIndex.Category.MESSAGES);
-                List<ChatSearchIndex.Match> media = new ArrayList<>();
-                List<ChatSearchIndex.Match> pins = new ArrayList<>();
-                List<ChatSearchIndex.Match> links = new ArrayList<>();
-                for (ChatSearchIndex.Match match : msgs) {
-                    if (match.message.isMedia()) media.add(match);
-                    if (loaded.pinsSupported && match.message.pinned) pins.add(match);
-                    if (match.message.hasLink()) links.add(match);
-                }
+                ChatBrowse matches = !parsed.hasCriteria && loaded.browse != null ? loaded.browse
+                        : new ChatBrowse(loaded.index.search(parsed, ChatSearchIndex.Category.MESSAGES));
+                List<ChatSearchIndex.Match> msgs = matches.messages;
+                List<ChatSearchIndex.Match> media = matches.media;
+                List<ChatSearchIndex.Match> pins = matches.pins;
+                List<ChatSearchIndex.Match> links = matches.links;
 
                 List<ChatPeople.Member> directory;
                 Map<String, Integer> activeRoomCounts = new HashMap<>();
@@ -1555,10 +1573,19 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     linkMatches = links;
                     unresolvedPins = parsed.hasCriteria ? Collections.emptyList() : loaded.unresolvedPinIds;
                     peopleOrChats = directory;
+                    boolean newPortraits = roomById != loaded.roomById;
                     allRooms = loaded.rooms;
                     roomById = loaded.roomById;
                     currentUserId = loaded.currentUserId;
                     allSenders = senderOptions;
+                    if (newPortraits && (!activeFilters.isEmpty() || draftFilter != null)) {
+                        int offset = pillScroller.getScrollX();
+                        boolean restoring = restoringHeader;
+                        restoringHeader = true;
+                        updateFilterAffordances();
+                        restoringHeader = restoring;
+                        if (!restoring) pillScroller.post(() -> pillScroller.scrollTo(offset, 0));
+                    }
                     roomMatchCounts = activeRoomCounts;
                     highlightTerms = parsed.positiveTerms;
                     activeWarningKey = parsed.warningKey;
@@ -1680,7 +1707,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         boolean typed = hasActiveSearch();
         switch (tab) {
             case ALL: return activity.getString(string(activity, "tab_all"));
-            case CHATS: return typed
+            case CHATS: return typed || !peopleOrChats.isEmpty()
                     ? activity.getString(string(activity, "tab_chats_count"), peopleOrChats.size())
                     : activity.getString(string(activity, "tab_chats"));
             case MEMBERS: return typed
@@ -1706,6 +1733,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
     private void renderUi(boolean resetScroll) {
         activatePage();
+        updateHistoryAction();
         if (draftFilter != null) {
             tabScroller.setVisibility(View.GONE);
             singleTabHeading.setVisibility(View.GONE);
@@ -1829,7 +1857,15 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 break;
             }
             case CHATS: {
-                for (ChatPeople.Member chat : peopleOrChats) out.add(chatRowItem(chat));
+                int pinned = 0;
+                while (pinned < peopleOrChats.size() && peopleOrChats.get(pinned).pinned) pinned++;
+                if (pinned > 0) out.add(ChatSearchRows.Item.section(
+                        activity.getString(string(activity, "pinned_header"), pinned), null, null));
+                for (int i = 0; i < peopleOrChats.size(); i++) {
+                    if (pinned > 0 && i == pinned) out.add(ChatSearchRows.Item.section(
+                            activity.getString(string(activity, "other_chats")), null, null));
+                    out.add(chatRowItem(peopleOrChats.get(i)));
+                }
                 break;
             }
             case MEMBERS: {
@@ -1932,7 +1968,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
     private void updateStatusLine(boolean showRoomRecents, int rowCount) {
         if (loading) {
-            status.setVisibility(View.VISIBLE);
+            status.setVisibility(isGlobal() && !hasActiveSearch() ? View.GONE : View.VISIBLE);
             status.setText(string(activity, "looking"));
             return;
         }

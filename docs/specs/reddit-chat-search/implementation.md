@@ -15,7 +15,7 @@
 
 ## Execution plan
 
-R01–R06 and C01 cover the next offline build. C02 requires a separate decision. A and B record prototype work.
+C02 adds opt-in persistence to the shared C03 reader. A and B record prototype work.
 
 | ID | Task | Files | Depends on | Verify | Status |
 |---|---|---|---|---|---|
@@ -38,7 +38,8 @@ R01–R06 and C01 cover the next offline build. C02 requires a separate decision
 | B02 | Add filters, phrases, boolean operators and date ranges | ChatQuery.java, ChatFilters.java | B01 | Synthetic query checks | done |
 | B03 | Exercise cache, navigation and filters in one device pass | Verification record below | B01, B02, R06 | X8–X14 on x86_64 first | todo |
 | C01 | Unify local reader and verify room parity | [History](history.md) | R02 | H1, H4 (65/65 offline SQLite & perf checks pass) | done |
-| C02 | Prove account store and safe gap scheduler before opt-in | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5 | todo |
+| C03 | Prepare rooms, account pins and a shared session history reader | [History](history.md) | C01 | JVM fixtures, arm64 validation and L3 request counts | doing |
+| C02 | Persist normalized rows and stream coverage per account | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5, restart and rollback fixtures passed, L3 pending | doing |
 
 See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](verification.md).
 
@@ -46,15 +47,18 @@ See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](
 
 - Confirm the active Chats list in both home variants and its lifecycle. Use a real layout slot. If a variant lacks a reliable hook, record the gap before implementing. Leave native list controls and empty states accessible.
 - Snapshot scope once at entry. Keep account, optional room, query, applied filters, unfinished picker, tab and scroll anchor distinct. Key work by session and revision. Drop late results and clear views on detach.
-- Measure cold open, warm queries and rapid edits with 20,000 synthetic rows. Verify no cache scan on home render, no SQL, image decoding or message indexing on the UI thread, one cache read per unchanged snapshot and binding only visible rows. Bound edit work too. Check cancellation, recycled rows, cache invalidation and memory after closing.
+- Measure cold open, warm queries and rapid edits with 20,000 synthetic rows. Verify no repeat scan on recomposition, no SQL, image decoding or message indexing on the UI thread, one cache read per unchanged snapshot and binding only visible rows. Bound edit work too. Check cancellation, recycled rows, cache invalidation and memory after closing.
 
 ## Room directory
 
-On first global open, `ChatDirectory` uses the active session for a fixed HTTPS GET to Reddit Matrix `/_matrix/client/v3/rooms` with `include=state`, page size 200 and an opaque next batch. Disable redirects and HTTP caching. Never log credentials, cursors, queries or response data. This uses the Android endpoint with Reddit Tweaks paging semantics. Confirm state-only paging on device. No timeline backfill is requested.
-
-Keep a single traversal in memory across search closes, discard it on account swap, and resume an interrupted page on a later open after five minutes. Accept only named joined direct, titled direct and private group rooms. Local room summaries take precedence even when excluded. No writes to Reddit's database. Cold results and offline searches use the local snapshot. A failed scan leaves directory coverage partial.
+@v2026.49.0 The Android room API exposes v3 rooms and room events. Follow the browser reference for cursor progression only. Start at Chats home. Read account pins separately from room state, merge joined visible private groups and direct chats, and include state and timeline in one paginated room traversal. Process the directory before requesting individual history pages. Reuse SDK rows, account pins and completed pages across both search surfaces. Keep credentials inside the fixed-host read client. See [history](history.md) for scope and limits.
 
 ## Dead ends
+
+- `@v2026.49.0` Session-only coverage replayed old pages after process death. Persisting a cursor alone would skip missing bodies after a failed write or SDK eviction. Commit projected rows and coverage in one transaction, then recompute SDK-only positions at startup.
+
+- `@v2026.49.0` A state-only scan that discarded every locally known room missed fresh pin state, portraits and timeline heads. The first tap also paid for a full cache read.
+- `@v2026.49.0` A chip-only scroller split the editor from applied filters. Use one viewport and bound editor width to the available space.
 
 - `@v2026.49.0` An opaque overlay behind the match bar covered the whole room after a jump. Reserve it for global navigation. Separate list views stop a previous tab's fling from moving the next list, and the filter picker has its own adapter.
 - `@v2026.49.0` A profile lookup ahead of the room or member portrait produced mismatched avatars. Prefer chat metadata and live sender images before profile fallbacks.

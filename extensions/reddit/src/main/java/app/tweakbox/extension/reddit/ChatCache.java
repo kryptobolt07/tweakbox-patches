@@ -30,7 +30,7 @@ final class ChatCache {
         Cursor query(String sql);
     }
 
-    private static final String ALLOWED = "r.membershipStr='JOIN' AND r.isHiddenFromUser=0 "
+    static final String ALLOWED = "r.membershipStr='JOIN' AND r.isHiddenFromUser=0 "
             + "AND (r.isDirect=1 OR r.roomType IN ('direct','reddit_titled_direct','private_group'))";
 
     private static final String CHATS_SELECT =
@@ -83,10 +83,21 @@ final class ChatCache {
     final boolean cacheAvailable;
     final String currentUserId;
 
-    private ChatCache(List<ChatPeople.Member> rooms, Map<String, ChatPeople.Member> roomById,
+    final Set<String> blocked;
+    ChatBrowse browse;
+    Set<java.time.LocalDate> browseDays;
+
+    void prepareBrowse() throws InterruptedException {
+        browse = new ChatBrowse(index.search(new ChatQuery("")));
+        browseDays = index.activeDays(null, ChatSelections.EMPTY);
+    }
+
+
+    ChatCache(List<ChatPeople.Member> rooms, Map<String, ChatPeople.Member> roomById,
                       ChatSearchIndex index, Set<String> pinnedKeys,
                       List<String> unresolvedPinIds, Map<String, String> userAvatars,
-                      boolean pinsSupported, boolean cacheAvailable, String currentUserId) {
+                      boolean pinsSupported, boolean cacheAvailable, String currentUserId, Set<String> blocked) {
+        this.blocked = blocked;
         this.rooms = rooms;
         this.roomById = roomById;
         this.index = index;
@@ -102,28 +113,7 @@ final class ChatCache {
         return resolveAvatarUrl(userAvatars, userId, fallback);
     }
 
-    ChatCache withDirectory(Object session, List<ChatPeople.Member> discovered) {
-        if (discovered.isEmpty() || !cacheAvailable || currentUserId == null
-                || !currentUserId.equals(safeCurrentUserId(session))) return this;
-        // Host membership, including hidden, left and excluded rooms, always takes precedence.
-        Set<String> known = new HashSet<>(roomById.keySet());
-        try (Cursor cursor = query(session, "SELECT roomId FROM room_summary")) {
-            if (cursor == null) return this;
-            while (cursor.moveToNext()) known.add(cursor.getString(0));
-        } catch (RuntimeException error) {
-            ChatSearch.logFailure("Could not check local room visibility", error);
-            return this;
-        }
-        Map<String, ChatPeople.Member> merged = new HashMap<>(roomById);
-        List<ChatPeople.Member> ordered = new ArrayList<>(rooms);
-        for (ChatPeople.Member room : discovered) {
-            if (!known.add(room.id)) continue;
-            merged.put(room.id, room);
-            ordered.add(room);
-        }
-        return ordered.size() == rooms.size() ? this : new ChatCache(ordered, merged, index, pinnedKeys,
-                unresolvedPinIds, userAvatars, pinsSupported, cacheAvailable, currentUserId);
-    }
+    static Cursor readSession(Object session, String sql) { return query(session, sql); }
 
     static ChatCache loadGlobal(Context context, Object session) throws InterruptedException {
         String me = safeCurrentUserId(session);
@@ -191,6 +181,8 @@ final class ChatCache {
         Map<String, String> titles = new HashMap<>();
         Map<String, String> edits = new HashMap<>();
         Map<String, String> userAvatars = new HashMap<>();
+        Set<String> blocked = new HashSet<>();
+        Map<String, String> portraits = new HashMap<>();
         Set<String> threadRoots = new LinkedHashSet<>();
         Set<String> pinnedKeys = new LinkedHashSet<>();
         Map<String, JSONObject> embeddedPinnedEvents = new HashMap<>();
@@ -199,7 +191,7 @@ final class ChatCache {
         boolean cacheOk = true;
 
         try {
-            // 1. Primary source of Snoovatar & profile icon URLs: Reddit's MatrixUsersDB (RedditUserEntity).
+            // 1. Fallback Snoovatar and profile icon URLs: Reddit's MatrixUsersDB (RedditUserEntity).
             if (usersDb != null) {
                 try (Cursor cursor = usersDb.query(REDDIT_USERS_SELECT)) {
                     while (cursor != null && cursor.moveToNext()) {
@@ -220,17 +212,20 @@ final class ChatCache {
                 } catch (RuntimeException ignored) {}
             }
 
-            // 2. Fallback: RoomSessionDatabase's Matrix SDK users table (fills any user missing from MatrixUsersDB).
+            // 2. The session chat record can have a different portrait than the profile.
             try (Cursor cursor = db.query(USERS_SELECT)) {
                 while (cursor != null && cursor.moveToNext()) {
                     checkCancelled();
                     String uid = cursor.getString(0);
-                    if (uid == null || uid.isEmpty() || lookupUserAvatar(userAvatars, uid) != null) continue;
+                    if (uid == null || uid.isEmpty()) continue;
                     String snoovatar = cleanUrl(cursor.getString(1));
                     String iconUrl = cleanUrl(cursor.getString(2));
                     String matrixAvatar = cleanUrl(cursor.getString(3));
                     boolean isNsfw = !cursor.isNull(4) && cursor.getInt(4) != 0;
+                    String previous = lookupUserAvatar(userAvatars, uid);
+                    if (snoovatar == null && matrixAvatar == null && isSnoovatarUrl(previous)) continue;
                     String chosen = pickUserAvatar(uid, snoovatar, iconUrl, matrixAvatar, isNsfw);
+                    if (previous != null && snoovatar == null && matrixAvatar == null && !isNsfw) continue;
                     if (chosen != null && !chosen.isEmpty()) {
                         putUserAvatar(userAvatars, uid, chosen);
                     }
@@ -254,7 +249,6 @@ final class ChatCache {
             } catch (RuntimeException ignored) {}
 
             // Room membership can carry a different portrait for the same sender in each chat.
-            Map<String, String> portraits = new HashMap<>();
             Map<String, String> partnerNames = new HashMap<>();
             try (Cursor cursor = db.query("SELECT m.roomId,m.userId,m.avatarUrl,m.displayName "
                     + "FROM room_member_summary m JOIN room_summary r ON r.roomId=m.roomId WHERE "
@@ -294,8 +288,8 @@ final class ChatCache {
                         directUserId = roomHero.get(id);
                     }
                     boolean isGroup = !isDirect && "private_group".equals(roomType);
-                    if (isDirect && directUserId != null && rawAvatar == null) {
-                        rawAvatar = portraits.get(eventKey(id, directUserId));
+                    if (isDirect && directUserId != null) {
+                        rawAvatar = portraits.getOrDefault(eventKey(id, directUserId), rawAvatar);
                     }
                     String avatar = isDirect
                             ? resolveAvatarUrl(userAvatars, directUserId, rawAvatar)
@@ -350,10 +344,10 @@ final class ChatCache {
                     String title = titles.get(roomId);
                     if (title == null) continue;
                     String key = eventKey(roomId, eventId);
-                    if (byKey.containsKey(key)) continue;
+                    if (blocked.contains(key) || byKey.containsKey(key)) continue;
 
                     String unsigned = cursor.getString(9);
-                    if (isRedactedUnsigned(unsigned)) continue;
+                    if (isRedactedUnsigned(unsigned)) { blocked.add(key); continue; }
 
                     String raw = cursor.getString(6);
                     // Relations belong to the original event, even after an edit.
@@ -384,7 +378,7 @@ final class ChatCache {
                             cursor.getString(7), raw, pinnedKeys.contains(key));
                     if (msg != null) {
                         byKey.put(key, msg);
-                    }
+                    } else blocked.add(key);
                 }
             }
 
@@ -393,7 +387,7 @@ final class ChatCache {
             for (Map.Entry<String, JSONObject> embedded : embeddedPinnedEvents.entrySet()) {
                 checkCancelled();
                 String key = embedded.getKey();
-                if (byKey.containsKey(key)) continue;
+                if (blocked.contains(key) || byKey.containsKey(key)) continue;
                 JSONObject ev = embedded.getValue();
                 int sep = key.indexOf('\0');
                 String roomId = key.substring(0, sep);
@@ -433,10 +427,12 @@ final class ChatCache {
                 if (live == null || live.id == null) continue;
                 String key = eventKey(onlyRoomId, live.id);
                 if (live.redacted || isDeletedPlaceholder(live.body)) {
+                    blocked.add(key);
                     byKey.remove(key);
                     continue;
                 }
                 if (live.body.isEmpty() && live.media.isEmpty()) {
+                    blocked.add(key);
                     byKey.remove(key);
                     continue;
                 }
@@ -446,8 +442,9 @@ final class ChatCache {
                 int mediaHeight = existing != null ? existing.mediaHeight : 0;
                 String senderId = (live.senderId != null && !live.senderId.isEmpty())
                         ? live.senderId : (existing != null ? existing.senderId : "");
-                String fallbackAv = cleanUrl(live.avatar);
+                String fallbackAv = portraits.get(eventKey(onlyRoomId, senderId));
                 if (fallbackAv == null && existing != null) fallbackAv = existing.avatar;
+                if (fallbackAv == null) fallbackAv = cleanUrl(live.avatar);
                 String avatar = resolveAvatarUrl(userAvatars, senderId, fallbackAv);
                 String sender = (live.sender != null && !live.sender.isEmpty())
                         ? live.sender : (existing != null ? existing.sender : "");
@@ -499,7 +496,7 @@ final class ChatCache {
         }
         ChatSearchIndex index = new ChatSearchIndex(new ArrayList<>(byKey.values()), currentUserId);
         return new ChatCache(rooms, roomById, index, pinnedKeys, unresolved, userAvatars,
-                hasPinState, cacheOk, currentUserId);
+                hasPinState, cacheOk, currentUserId, blocked);
     }
 
     static boolean isSnoovatarUrl(String url) {
@@ -535,22 +532,23 @@ final class ChatCache {
         return s.isEmpty() ? null : s;
     }
 
-    /** Matches Reddit's ChatAvatarResolver (tjo0.e) priority: snoovatar -> isNsfw default -> icon -> default. */
+    /** Prefer the chat Snoovatar and Matrix portrait before a profile fallback. */
     static String pickUserAvatar(String userId, String snoovatarUrl, String iconUrl,
                                  String matrixAvatarUrl, boolean isNsfw) {
         if (snoovatarUrl != null && !snoovatarUrl.isEmpty()) return snoovatarUrl;
         if (isNsfw) return defaultRedditAvatarUrl(userId);
+        if (matrixAvatarUrl != null && (matrixAvatarUrl.startsWith("https://")
+                || matrixAvatarUrl.startsWith("mxc://"))) return matrixAvatarUrl;
         if (iconUrl != null && !iconUrl.isEmpty()) return iconUrl;
-        if (matrixAvatarUrl != null && matrixAvatarUrl.startsWith("http")) return matrixAvatarUrl;
         String fallback = defaultRedditAvatarUrl(userId);
         return fallback != null ? fallback : matrixAvatarUrl;
     }
 
     static String resolveAvatarUrl(Map<String, String> userAvatars, String userId, String fallback) {
+        String known = lookupUserAvatar(userAvatars, userId);
         if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("mxc://"))) {
             return fallback;
         }
-        String known = lookupUserAvatar(userAvatars, userId);
         if (known != null && !known.isEmpty()) return known;
         if (fallback != null && fallback.startsWith("http")) return fallback;
         String defaultUrl = defaultRedditAvatarUrl(userId);
@@ -688,7 +686,7 @@ final class ChatCache {
         }
     }
 
-    private static boolean hasReplies(JSONObject unsigned) {
+    static boolean hasReplies(JSONObject unsigned) {
         JSONObject relations = unsigned == null ? null : unsigned.optJSONObject("m.relations");
         JSONObject thread = relations == null ? null : relations.optJSONObject("m.thread");
         return thread != null && thread.optInt("count", 0) > 0;
@@ -712,7 +710,7 @@ final class ChatCache {
         }
     }
 
-    private static boolean isDeletedPlaceholder(String body) {
+    static boolean isDeletedPlaceholder(String body) {
         return "[removed]".equals(body) || "[deleted]".equals(body);
     }
 
@@ -722,7 +720,7 @@ final class ChatCache {
         return colon > 1 ? senderId.substring(1, colon) : senderId;
     }
 
-    private static String eventKey(String roomId, String eventId) {
+    static String eventKey(String roomId, String eventId) {
         return roomId + "\0" + eventId;
     }
 

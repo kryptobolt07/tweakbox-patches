@@ -28,8 +28,7 @@ import java.lang.ref.WeakReference;
 
 
 /**
- * Full-width launch target aligned to list gutters. Does zero indexing or keyboard work
- * until tapped. Restores global results cleanly on Back after a cross-room result jump.
+ * Full-width launch target aligned to list gutters. Prepares a session snapshot off the UI thread. Restores global results cleanly on Back after a cross-room result jump.
  */
 final class ChatHomeLauncher extends FrameLayout {
     static WeakReference<ChatHomeLauncher> active = new WeakReference<>(null);
@@ -82,6 +81,7 @@ final class ChatHomeLauncher extends FrameLayout {
         Object activeSession = next == null ? null : next.session();
         if (activeSession != null) {
             HOME_STATE.syncSession(activeSession);
+            if (HOME_STATE.directory.snapshot == null) HOME_STATE.directory.prepare(getContext(), activeSession);
         }
         if (mode != null && !mode.isNavigating() && !mode.isForSession(activeSession)) {
             mode.close(false);

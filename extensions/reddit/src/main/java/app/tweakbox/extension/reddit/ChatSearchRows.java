@@ -449,6 +449,14 @@ final class ChatSearchRows extends BaseAdapter {
                 ChatPeople.bindAvatar(avatar, session, nextUrl, person.group);
             }
             name.setText(ChatSearchHighlight.markAll(person.name, nameHighlightTerms, highlightColor));
+            name.setCompoundDrawablesRelative(null, null, null, null);
+            if (person.pinned) {
+                android.graphics.drawable.Drawable pin = context.getDrawable(icon(context, "icon_pin_12_fill")).mutate();
+                pin.setTint(color(context, "rdt_meta_text_color"));
+                pin.setBounds(0, 0, dp(context, 14), dp(context, 14));
+                name.setCompoundDrawablePadding(dp(context, 5));
+                name.setCompoundDrawablesRelative(null, null, pin, null);
+            }
             String sub;
             if (item.subtitle != null) {
                 sub = item.subtitle;

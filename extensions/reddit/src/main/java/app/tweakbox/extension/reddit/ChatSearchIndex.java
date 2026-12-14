@@ -29,7 +29,8 @@ final class ChatSearchIndex {
 
     final Set<String> ids = new HashSet<>();
     final List<SenderOption> senders = new ArrayList<>();
-    private final List<Message> messages;
+    final List<Message> messages;
+    final Map<String, List<Message>> byRoom = new HashMap<>();
     private final Map<String, List<SenderOption>> sendersByRoom = new HashMap<>();
     private String lastPlainQuery;
     private List<Match> lastPlainMatches;
@@ -94,6 +95,7 @@ final class ChatSearchIndex {
         this.messages = sorted;
         for (Message m : sorted) {
             ids.add(m.id);
+            byRoom.computeIfAbsent(m.roomId, ignored -> new ArrayList<>()).add(m);
         }
         buildSenders(sorted, currentUserId);
     }
@@ -201,7 +203,7 @@ final class ChatSearchIndex {
         return search(query, Category.MESSAGES);
     }
 
-    List<Match> search(ChatQuery query, Category category) throws InterruptedException {
+    synchronized List<Match> search(ChatQuery query, Category category) throws InterruptedException {
         if (category == Category.MESSAGES && query.plain) {
             String foldedQuery = query.highlight;
             if (foldedQuery.equals(lastPlainQuery) && lastPlainMatches != null) return lastPlainMatches;

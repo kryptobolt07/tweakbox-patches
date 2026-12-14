@@ -1,49 +1,56 @@
 # Reddit — Search history, storage and performance
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-13`
+- **Updated:** `2026-12-14`
 - **Verified:** `2026.49.0`
-- **Summary:** Proposed shared local reader, optional account store, gap scheduling, consistency rules and offline tests for stage C.
+- **Summary:** Private per-account SQLite history, backward paging, restart coverage and performance checks.
 
-[ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) is proposed. The prototype is offline and memory-only.
+[ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) covers opt-in persistence. Session-only mode retains the same search and paging behavior until the current session ends.
+
+## Session paging contract
+
+At `@v2026.49.0` use Reddit Android’s v3 rooms with state and timeline, account data for pinned room IDs, and room events with before, after, seq, include and optional parent. Keep one writer per session. Deduplicate room IDs and page cursors. Reserve one history job at a time. Do not repeat completed reads on query edits, navigation, pause or a change of search scope. Prefer SDK events, then consume received timeline chunks before requesting older pages. Use distinct cursor ranges for threads. Never infer that the gap between two isolated events is covered.
+
+Restart restores saved positions and recomputes SDK-only coverage from current local rows. A failed response, overlapping server page or Reddit’s own requests can still produce overlap. Make no claim of complete history from the directory, a short response, a stalled cursor or an exhausted memory budget. Keep search usable on partial data. Separate pins on conversations from pinned events in each room.
 
 ## What the user sees
 
 | Action | Immediate result | History traffic initiated by search |
 |---|---|---|
-| Open Chats home | Existing list and search launcher | None |
+| Open Chats home | Prepare search and discover rooms | Refresh directory and pins if stale or missing local rooms |
 | Open search | Recents and locally available categories | None |
 | Type, filter, clear, switch tabs or return | Read the same local snapshot, show coverage and update as local data arrives | None |
 | Search a single room | Current visible messages and locally available older matches for that room | None |
 | Search globally | Same rows across eligible conversations. Restricting to one chat has the same semantics as opening it directly. | None |
-| Choose **Search older messages** | Explain save option if disabled. Show target, progress and Stop. Continue displaying results. | Only unresolved, safely bounded gaps in the selected scope |
+| Choose **Search older messages** | Offer Save and search or This session. Show progress, Pause and Continue. | Only unresolved, safely bounded gaps in the selected scope |
 | Repeat a covered search or switch entry | Reuse committed rows, coverage and ongoing work | None for covered or already reserved windows |
 
-Keep scope, results and progress separate. Example labels include “47 matches in saved history”, “Checking older messages · 3 of 8 chats”, “No matches in available history” and “Paused · Continue”. Offer older history only where a real gap remains. Explain an unsafe gap as “Some history is unavailable”. Show a last-synced marker offline. Never label an incomplete search “No messages ever”. A list of known chats can itself be partial.
+Limit each session backfill action to ten requests or 15 seconds between dispatches. Rotate through the remaining conversations. Pause after the current request, on closing search, on rate limits or at an estimated memory budget. Continue from the next uncovered position. Keep raw pages, tokens and queries out of the index.
 
 ## One reader for both entry points
 
-1. Capture the active session generation and the eligible joined room IDs. A room query intersects that set with one stable ID. Resolve names in pickers to IDs. Immediately remove hidden, left or inaccessible rooms. If scope cannot be established, fail closed.
-2. Read the SDK locally in bounded batches. The presentation snapshot can paint the current room early. Reconcile it with SDK events, live changes and optional saved rows before reporting settled counts. Feed both screens through the same visibility, edit, ordering and matching functions. Coalesce updates per room. Cache the decoded projection across query edits. Never reload every room on a timeline object change.
-3. Treat changed chunk revisions, edits, redactions, membership events and invalidations as targeted work. Reconcile changed or uncertain local ranges before considering network. A high timestamp alone misses out-of-order events and edits. A new head adds only a new gap. Preserve older verified ranges unless their generation is invalidated. If incremental markers are unreliable, rescan local metadata, then reproject changed rows. SDK eviction alone proves neither deletion nor visibility. Suppress unverifiable rows pending reconciliation.
-4. Use one event identity per account and room. Attach thread membership independently, so a reply present in two streams appears once. A confirmed event replaces its pending echo. Resolve edits by validated version order. A redaction or removal wins over older pages and late edits. Remove body, links, media descriptors and search keys in the same transaction. Keep a minimal suppression marker while the parent could reappear.
-5. Each result page and count belongs to one revision. Sort by original send time descending with stable room and event ID tie-breakers. Use the entire tuple as the continuation key. On changes invalidate affected pages, preserve the visible event anchor and recompute counts. Never append a page from an earlier query, account or revision.
+1. Intersect the active account’s joined rooms with the requested IDs. Resolve picker labels to IDs. Exclude hidden, left and inaccessible rooms. Fail closed when scope is unknown.
+2. Reconcile SDK events, live presentation and optional saved history with shared visibility, edit and ordering rules. Coalesce changes by room. Reuse decoded messages across query edits.
+3. Reconcile changed chunks, edits, redactions and membership before considering network. Timestamps alone miss out-of-order events. A new head opens only a new gap. Preserve older verified ranges. SDK eviction proves neither deletion nor visibility. Suppress uncertain rows until verified.
+4. Identify events by account, room and event ID. Track thread membership separately. Confirmed messages replace pending echoes. Validate edit sender and version. Deletions beat stale pages and edits. Erase content and search keys together and keep a suppression marker while a parent could reappear.
+5. Use one revision for rows and counts. Order by descending original time with stable room and event ID ties. Use the full tuple for continuation. Invalidate changed pages, preserve the visible event anchor and discard stale callbacks.
 
-## Storage proposal
+## Persistent storage
 
-Use one private, backup-excluded database per account. Bind ownership to the verified homeserver and stable account identity, with an opaque file name. Session changes invalidate all open handles and queued callbacks. One writer, short transactions and bounded reader batches. Without the store, query SDK data with the same semantics.
+Choose **Save and search** once, or enable saving from **Filters → Search storage**. After a restart, restore rows only for rooms confirmed accessible by the SDK or fresh directory. Publish locally verified results before waiting on the network. Reuse directory freshness for ten minutes when all stored rooms are still known and visible locally. A missing or stale roster needs a new membership check. Directory responses may include overlapping timeline heads.
 
-| Logical data | Contents and keys |
+The account file lives in Android’s private no-backup directory. Its name hashes the fixed homeserver and Matrix ID. Android sandboxing applies. There is no separate database encryption. Session replacement revokes the old writer and callbacks. Saved rows remain for that account across logout until explicitly cleared. A hidden, departed or inaccessible room loses its rows and coverage on reconciliation.
+
+| SQLite table | Purpose |
 |---|---|
-| Conversations and people | Stable IDs, display metadata references, eligibility revision and participant identities. Refresh labels separately from messages. |
-| Messages | Unique room and event ID, sender ID, original time, latest version, text once, attachment flags and minimal jump metadata. Use integer local keys for repeated identities. |
-| Relations | Thread membership, structured mention targets if available, pending edit identity and deletion markers. Keep no previous text versions. |
-| Coverage | Room, stream, cursor family and generation, verified boundaries, head and end evidence, continuation and last successful local reconciliation. Keep disjoint intervals disjoint. |
-| Work | Active interval reservation, owner generation, expiry, retry-after and stop reason. Never store the search query as part of a job. |
+| room | Integer key per room and per-chat opt-out |
+| message | One row per room and event including the current body, minimal media references, sender, time, edit and thread metadata or a deletion marker |
+| stream | Highest observed position and compact disjoint intervals per room and parent thread. Only positions observed by the extension survive. |
+| metadata | Last successful discovery time |
 
-Index per-room chronological paging and global chronological paging with deterministic tie-breakers. Add sender or type indexes only when measured plans justify their write and storage cost. Avoid raw JSON, avatar bytes, thumbnails, result caches on disk and duplicate per-room/global bodies. Keep queries and recents in session memory only.
+One writer saves changed rows and coverage together per page. A failed transaction preserves the previous checkpoint. Rebuild the in-memory search index on a worker and reuse it for typing and tabs. No avatar bytes, downloaded media or duplicate global message bodies. Limit the file to 64 MiB and check for 16 MiB free on open. The session ingestion budget still applies. Storage errors pause paging and expose recovery.
 
-Show logical and actual disk usage including journals and indexes. Offer per-chat removal, delete-all and disable. Stop writers before deletion, detach readers, remove companion files and verify no callback can recreate the store. Exclude deliberately cleared scopes from automatic persistence until the user opts back in. Clearing this index leaves Reddit's cache intact. Purge on logout or loss of access. On account switch revoke the prior generation synchronously and never show its data to the new account. Pause ingestion at the storage budget or low free space. No silent eviction with intact coverage. An explicit trim invalidates the corresponding intervals atomically.
+Clearing one chat deletes its rows and intervals together. SQLite can reuse freed pages so file size need not fall. Automatic saves skip it until another explicit backfill. Disable and clear all closes the file and deletes the database for this account. Both actions leave Reddit’s cache intact.
 
 ## Query cost
 
@@ -54,6 +61,8 @@ Show logical and actual disk usage including journals and indexes. Offer per-cha
 
 ## Gap scheduler
 
+These are validation targets, including live checks still pending. The current implementation is described above.
+
 The SDK has token pagination and a sequence-based room events path [note:chat-search]. Do not translate a token into a sequence number or assume contiguous dates. Verify direction, inclusivity, stream membership, maximum page size and terminal signals on the Android path. Reddit Tweaks' backward cursor rules are a test hypothesis. Treat main timelines and each thread independently.
 
 1. Import validated SDK coverage and known individual event positions first. Distinguish a stored event from proof of continuity around it. Record complete page boundaries even when no message matches. A filtered result, minimum timestamp, empty local query or oldest cached event never proves the beginning of a room.
@@ -63,7 +72,7 @@ The SDK has token pagination and a sequence-based room events path [note:chat-se
 5. Validate the response against the reserved stream. Commit visible events, tombstones, actual proven coverage and the next cursor together, then release the reservation. Merge only adjacent verified intervals of the same cursor family and generation. Never mark an entire requested range covered solely because the call succeeded. Unexpected duplicate events are idempotent. Reject stale owners.
 6. On restart, reconcile expired work against SDK and durable progress before retry. Never replay committed windows. If a response could have been lost before commit, mark uncertain and require explicit resume after reconciliation. Completion requires a verified head, continuous coverage to a supported end marker and a known complete room and thread inventory. Never infer a stopping boundary from timestamps alone.
 
-**Example using inclusive sequence positions** — Known ranges are 1–60 and 81–100. The SDK also has position 70. Global and room searches together can reserve only 71–80 and 61–69. If native paging supplies 76–80 before dispatch, the first request shrinks to 71–75. A server that cannot express these exact windows gets no request. After both gaps commit, changing words, switching screens and restarting require zero history requests for 1–100.
+**Gap fixture** — With 0–60, 70 and 81–100 present, request 71–80 and 61–69. Receiving 76–80 before dispatch shrinks the first window to 71–75.
 
 ## Proof gates
 
@@ -73,4 +82,4 @@ The SDK has token pagination and a sequence-based room events path [note:chat-se
 | H2 | Fake pager records exact requested intervals. Assert zero for covered, offline, cancelled, unsupported, hidden and concurrent duplicate work. Cover split gaps, native updates before send, token mismatch, overlap, no progress and budget exhaustion. |
 | H3 | Kill before and after commit, expire leases, swap accounts mid-read, delete during a write and simulate disk full. Verify coverage never outruns durable rows and no old session can repaint or recreate data. |
 | H4 | Compare cold and warm runs at 20k and 100k rows. Record p50 and p95 first-page and count latency separately, peak heap, disk bytes per message, rows decoded and requests. Initial warm p95 target is 150 ms after debounce on the reference emulator. Measure before tuning. |
-| H5 | Confirm S2 ownership, deletion, consent and bounded paging semantics before enabling storage or any history traffic. Validate against the pinned SDK and a controlled fixture. Keep unproven paths disabled. |
+| H5 | Check storage consent, ownership, deletion, restart behavior and live paging boundaries. Validate against the pinned SDK and a controlled fixture. Keep unproven paths disabled. |
