@@ -6,11 +6,14 @@ import static app.tweakbox.extension.reddit.ChatSearchUi.color;
 import static app.tweakbox.extension.reddit.ChatSearchUi.dp;
 import static app.tweakbox.extension.reddit.ChatSearchUi.text;
 
-import android.app.Activity;
+import android.animation.ArgbEvaluator;
 import android.animation.ValueAnimator;
-import android.graphics.Color;
+import android.app.Activity;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
+import android.text.Layout;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.HorizontalScrollView;
@@ -42,9 +45,6 @@ final class ChatSearchTabs {
         tabScroller.setFillViewport(false);
         tabStrip.setPaddingRelative(dp(activity, 8), 0, dp(activity, 20), 0);
 
-        int brand = accent(activity);
-        int fg = color(activity, "rdt_body_text_color");
-        int muted = color(activity, "rdt_meta_text_color");
         View selectedView = null;
 
         for (int i = 0; i < tabs.size(); i++) {
@@ -59,9 +59,12 @@ final class ChatSearchTabs {
                 tabStrip.addView(item, new LinearLayout.LayoutParams(-2, dp(activity, 48)));
             }
             boolean selected = tab == activeTab;
-            item.update(tabLabel.apply(tab), selected, selected ? fg : muted, brand);
+            item.update(tabLabel.apply(tab), selected);
             if (selected) selectedView = item;
         }
+
+        ((Strip) tabStrip).recolor();
+        tabStrip.invalidate();
 
         final View revealTarget = selectedView;
         if (reveal && revealTarget != null) {
@@ -81,10 +84,75 @@ final class ChatSearchTabs {
         }
     }
 
+    /** The sections side by side, with one underline that travels between them. */
+    static final class Strip extends LinearLayout {
+        private final Paint indicator = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final ArgbEvaluator blend = new ArgbEvaluator();
+        private final int thickness, active, idle;
+        private Object from;
+        private float remaining;
+
+        Strip(Context context) {
+            super(context);
+            setOrientation(HORIZONTAL);
+            indicator.setColor(accent(context));
+            thickness = dp(context, 3);
+            active = color(context, "rdt_body_text_color");
+            idle = color(context, "rdt_meta_text_color");
+        }
+
+        private TabItem item(Object tag) {
+            for (int i = 0; tag != null && i < getChildCount(); i++) {
+                if (tag.equals(getChildAt(i).getTag())) return (TabItem) getChildAt(i);
+            }
+            return null;
+        }
+
+        private TabItem selected() {
+            for (int i = 0; i < getChildCount(); i++) {
+                if (getChildAt(i).isSelected()) return (TabItem) getChildAt(i);
+            }
+            return null;
+        }
+
+        void move(Object tag, float part) {
+            from = part > 0f ? tag : null;
+            remaining = part;
+            recolor();
+            invalidate();
+        }
+
+        private void recolor() {
+            TabItem previous = item(from), current = selected();
+            for (int i = 0; i < getChildCount(); i++) {
+                TabItem item = (TabItem) getChildAt(i);
+                float strength = item == current ? previous == null ? 1f : 1f - remaining
+                        : item == previous ? remaining : 0f;
+                item.label.setTextColor((int) blend.evaluate(strength, idle, active));
+            }
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            super.dispatchDraw(canvas);
+            TabItem current = selected(), previous = item(from);
+            if (current == null || current.label.getLayout() == null) return;
+            float left = current.lineLeft(), right = current.lineRight();
+            if (previous != null && previous.label.getLayout() != null) {
+                left += (previous.lineLeft() - left) * remaining;
+                right += (previous.lineRight() - right) * remaining;
+            }
+            canvas.drawRoundRect(left, getHeight() - thickness, right, getHeight(),
+                    thickness / 2f, thickness / 2f, indicator);
+        }
+    }
+
+    static void move(LinearLayout strip, Object from, float remaining) { ((Strip) strip).move(from, remaining); }
+
     private static final class TabItem extends LinearLayout {
         private final TextView label;
-        private final View bar;
-        private final GradientDrawable indicator = new GradientDrawable();
+        private final int thickness;
+        /** Room the indicator keeps on each side of the title. */
+        private int margin;
         private final int minimum;
         private final int extra;
         private ValueAnimator resize;
@@ -101,19 +169,23 @@ final class ChatSearchTabs {
             label = text(activity, "Body.Small");
             label.setTypeface(label.getTypeface(), Typeface.BOLD);
             label.setSingleLine(true);
-            label.setHorizontallyScrolling(false);
             label.setPadding(0, 0, 0, 0);
-            addView(label, new LayoutParams(-1, 0, 1));
-            bar = new View(activity);
-            indicator.setCornerRadius(dp(activity, 2));
-            bar.setBackground(indicator);
-            addView(bar, new LayoutParams(minimum, dp(activity, 3)));
+            addView(label, new LayoutParams(-1, -1));
+            thickness = dp(activity, 3);
+            // Keeps the title where it was, above the indicator.
+            label.setPadding(0, 0, 0, thickness);
         }
 
-        void update(String title, boolean selected, int color, int brand) {
+        /** Follow the title as it is drawn, so the underline is centred under it at every size and in every font. */
+        private float origin() {
+            return getLeft() + label.getLeft() + label.getTotalPaddingLeft() - label.getScrollX();
+        }
+
+        float lineLeft() { return origin() + label.getLayout().getLineLeft(0) - margin; }
+        float lineRight() { return origin() + label.getLayout().getLineRight(0) + margin; }
+
+        void update(String title, boolean selected) {
             setSelected(selected);
-            label.setTextColor(color);
-            indicator.setColor(selected ? brand : Color.TRANSPARENT);
             if (title.contentEquals(label.getText())) return;
             if (resize != null) resize.cancel();
             int suffix = title.lastIndexOf(" (");
@@ -121,9 +193,10 @@ final class ChatSearchTabs {
             int width = Math.max(minimum, base + extra);
             int end = width + (int) Math.ceil(label.getPaint().measureText(title)) - base;
             label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            label.setPaddingRelative((width - base) / 2, 0, 0, 0);
+            margin = (width - base) / 2;
+            label.setPaddingRelative(margin, 0, 0, thickness);
             label.setText(title);
-            int start = bar.getLayoutParams().width;
+            int start = label.getLayoutParams().width;
             if (!isLaidOut() || !ValueAnimator.areAnimatorsEnabled() || start == end) {
                 resizeTo(end);
                 return;
@@ -135,7 +208,6 @@ final class ChatSearchTabs {
         }
 
         private void resizeTo(int width) {
-            bar.getLayoutParams().width = width;
             label.getLayoutParams().width = width;
             requestLayout();
         }

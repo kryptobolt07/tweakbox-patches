@@ -34,6 +34,9 @@ public final class ChatSearch {
     private static final HomeBindings HOME_BINDINGS = new HomeBindings();
     static final HomeSessionState HOME_STATE = new HomeSessionState();
     private static ChatSearchMode navigatingGlobal;
+    private static ChatJump jump;
+    /** The header button of the chat on screen. */
+    private static WeakReference<View> conversation = new WeakReference<>(null);
 
     private ChatSearch() {}
 
@@ -50,7 +53,21 @@ public final class ChatSearch {
         }
     }
 
+    static boolean inConversation() {
+        View chat = conversation.get();
+        return chat != null && chat.isAttachedToWindow();
+    }
+
+    static ChatJump follow(String roomId, String eventId, int newer) {
+        return jump = new ChatJump(roomId, eventId, newer);
+    }
+
     static void notifyConversationReady(Snapshot snapshot, View targetView) {
+        ChatJump open = jump;
+        if (open != null && open.room.equals(snapshot.roomId)) {
+            if (open.offer(snapshot.messages)) targetView.post(() -> { if (jump == open) scrollTo(snapshot, open.event); });
+            if (open.over()) jump = null;
+        }
         ChatSearchMode pending = navigatingGlobal;
         if (pending != null) {
             pending.onDestinationReady(snapshot, targetView);
@@ -98,6 +115,19 @@ public final class ChatSearch {
         }
     }
 
+    /** The chat can still be in place below its details. Otherwise it picks the errand up when it returns. */
+    static void runErrand() {
+        View chat = conversation.get();
+        if (chat != null) ((SearchButton) chat).run();
+    }
+
+    static Object model(Object session, String roomId) {
+        return ROOM_MODELS.get(new Snapshot(session, roomId, null, null, false));
+    }
+
+    /** The session that a chat was last shown with. */
+    static Object sessionOf(String roomId) { return ROOM_MODELS.session(roomId); }
+
     static Object model(Snapshot snapshot) {
         return snapshot == null ? null : ROOM_MODELS.get(snapshot);
     }
@@ -135,9 +165,35 @@ public final class ChatSearch {
         }
     }
 
+    // ---- Return to results --------------------------------------------------------------------
+
+    /** Called when a swipe back starts. True for a chat opened from results, whose way back is not Chats home. */
+    public static boolean returnsToResults(Object screen) {
+        try {
+            GlobalReturnState state = HOME_STATE.pendingReturn;
+            Object model = state == null ? null : state.model.get();
+            return model != null && chatModel(screen) == model;
+        } catch (RuntimeException exception) {
+            logFailure("Could not check the way back", exception);
+            return false;
+        }
+    }
+
+    /** Called right before Reddit removes a screen, while the last frame still shows it. */
+    public static void leaving(Object screen) {
+        try {
+            View chat = conversation.get();
+            if (chat != null && returnsToResults(screen)) ChatHomeLauncher.returning(chat);
+        } catch (RuntimeException exception) {
+            logFailure("Could not return to results", exception);
+        }
+    }
+
     // ---- Patch-replaced bridges ---------------------------------------------------------------
 
     private static Snapshot readSnapshot(Object viewState) { throw new IllegalStateException(); }
+    /** The view model of a chat screen, or null for any other screen. */
+    private static Object chatModel(Object screen) { throw new IllegalStateException(); }
     private static Object homeSession(Object viewModel) { throw new IllegalStateException(); }
 
     private static void renderAndroidView(Function1<Context, View> factory,
@@ -145,13 +201,13 @@ public final class ChatSearch {
         throw new IllegalStateException();
     }
 
-    private static void renderFullWidthAndroidView(Function1<Context, View> factory,
+    static void renderFullWidthAndroidView(Function1<Context, View> factory,
                                                    Function1<View, Void> update, Object composer) {
         throw new IllegalStateException();
     }
 
     private static Object newScrollToMessage(String eventId) { throw new IllegalStateException(); }
-    private static void dispatch(Object viewModel, Object event) { throw new IllegalStateException(); }
+    static void dispatch(Object viewModel, Object event) { throw new IllegalStateException(); }
 
     static void logFailure(String operation, RuntimeException exception) {
         Log.w(LOG_TAG, exception == null ? operation : operation + " (" + exception.getClass().getSimpleName() + ")");
@@ -208,16 +264,6 @@ public final class ChatSearch {
         /** Reddit has shown the conversation. Until then there is only a header. */
         final boolean ready;
 
-        /** The list holds this message, or anything at all when no message was asked for. */
-        boolean shows(String eventId) {
-            if (eventId == null) return !messages.isEmpty();
-            for (int i = messages.size() - 1; i >= 0; i--) {
-                ChatSearchIndex.VisibleEvent event = ChatSearchIndex.readMessage(messages.get(i), roomId);
-                if (event != null && eventId.equals(event.id)) return true;
-            }
-            return false;
-        }
-
         Snapshot(Object session, String roomId, String roomName, List<?> messages, boolean group) {
             this.session = session;
             this.roomId = roomId;
@@ -245,6 +291,8 @@ public final class ChatSearch {
     /** Saved global search state owned exclusively by Chats home for Back return after a jump. */
     static final class GlobalReturnState {
         final WeakReference<Object> session;
+        /** The chat that was opened from these results. */
+        WeakReference<Object> model = new WeakReference<>(null);
         final String query;
         final ChatQuery.FilterSpec filters;
         final String tabKey;
@@ -308,6 +356,12 @@ public final class ChatSearch {
 
         synchronized void saveReturn(GlobalReturnState state) {
             pendingReturn = state;
+        }
+
+        synchronized void arrived(Object model) {
+            if (pendingReturn != null && model != null && pendingReturn.model.get() == null) {
+                pendingReturn.model = new WeakReference<>(model);
+            }
         }
 
         synchronized GlobalReturnState consumeReturn(Object active) {
@@ -401,6 +455,11 @@ public final class ChatSearch {
             return slot < 0 ? null : models[slot].get();
         }
 
+        synchronized Object session(String room) {
+            for (int i = 0; i < SIZE; i++) if (room.equals(rooms[i])) return sessions[i].get();
+            return null;
+        }
+
         private int find(Snapshot snapshot) {
             for (int i = 0; i < SIZE; i++) {
                 if (sessions[i] != null && sessions[i].get() == snapshot.session
@@ -467,6 +526,27 @@ public final class ChatSearch {
             setOnClickListener(view -> open());
         }
 
+        private final Runnable errands = this::run;
+
+        /** Returning from chat details, once they have left the screen. */
+        private void run() {
+            removeCallbacks(errands);
+            if (ChatErrand.next == null || snapshot == null || !snapshot.ready || !isAttachedToWindow()) return;
+            if (ChatDetails.onScreen()) {
+                postDelayed(errands, 32);
+                return;
+            }
+            ChatErrand errand = ChatErrand.take(snapshot.roomId);
+            if (errand == null) return;
+            Snapshot chat = snapshot;
+            if (errand.event == null) {
+                post(() -> open(errand.section));
+            } else {
+                follow(chat.roomId, errand.event, errand.newer).offer(chat.messages);
+                post(() -> ChatSearch.scrollTo(chat, errand.event));
+            }
+        }
+
         void bind(Snapshot next) {
             if (next == null || snapshot == null || snapshot.session != next.session
                     || !snapshot.roomId.equals(next.roomId)) {
@@ -481,6 +561,7 @@ public final class ChatSearch {
             }
             if (next != null && next.ready && isAttachedToWindow()) {
                 notifyConversationReady(next, this);
+                run();
             }
             if (mode == null) return;
             if (!mode.isForRoom(next)) {
@@ -493,21 +574,26 @@ public final class ChatSearch {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
+            conversation = new WeakReference<>(this);
             if (snapshot != null && snapshot.ready) {
                 notifyConversationReady(snapshot, this);
+                run();
             }
         }
 
-        private void open() {
+        private void open() { open(null); }
+
+        private void open(String section) {
             if (snapshot == null || !isAttachedToWindow()) return;
-            if (mode != null) {
+            if (mode != null && section == null) {
                 mode.reopen();
                 return;
             }
+            if (mode != null) mode.close(false);
             // Clear any stale home return state when user manually opens an unrelated room search.
             HOME_STATE.clearReturn();
             try {
-                mode = ChatSearchMode.openRoom(this, snapshot, recents, () -> mode = null);
+                mode = ChatSearchMode.openRoom(this, snapshot, recents, section, () -> mode = null);
             } catch (RuntimeException exception) {
                 if (mode != null) mode.close(false);
                 mode = null;

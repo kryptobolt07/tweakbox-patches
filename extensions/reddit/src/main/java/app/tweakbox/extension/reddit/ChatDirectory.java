@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Executors;
@@ -64,6 +65,12 @@ final class ChatDirectory {
     private final Map<Object, Boolean> viewers = new HashMap<>();
     /** Rooms that refused or broke in this session. Never ask again and again. */
     private final Set<String> skipped = new HashSet<>();
+    /** Groups whose member list was asked for in this session. */
+    private final Set<String> listed = new HashSet<>();
+    /** Requests sent for the last message of a chat. A chat with nothing but other events must not ask for ever. */
+    private final Map<String, Integer> glances = new HashMap<>();
+    private static final int GLANCES = 3;
+    private volatile List<String> glancing = Collections.emptyList();
     private boolean pinsRead;
     private ScheduledFuture<?> next;
     private long nextAt;
@@ -141,6 +148,13 @@ final class ChatDirectory {
             eager = true;
         }
         wake(fresh ? delay : 0);
+    }
+
+    /** These chats are on screen. Show their last message, and ask Reddit only where it is missing or too old. */
+    synchronized void glance(List<String> rooms) {
+        if (revoked || rooms.equals(glancing)) return;
+        glancing = rooms;
+        wake(0);
     }
 
     /** The user asked to look further back than one search does by itself. */
@@ -485,7 +499,7 @@ final class ChatDirectory {
         try {
             String me = snapshot.currentUserId;
             check(me);
-            if (searching() && (advance(me, demand) || identify(me))) {
+            if (searching() && (glance(me) || advance(me, demand) || identify(me))) {
                 delay = GAP_MS;
                 commitSoon();
             }
@@ -528,7 +542,8 @@ final class ChatDirectory {
             return false;
         }
         if (wanted.whole && (resolve(me, wanted.rooms) || name(me, wanted.rooms))) return true;
-        ChatHistory.Step step = catalog.next(wanted.rooms, wanted.window, skipped);
+        Set<String> rooms = catalog.within(wanted.rooms, wanted.query);
+        ChatHistory.Step step = catalog.next(rooms, wanted.window, skipped);
         // The dates that were asked for are complete. The rest of the chat still loads, but no result waits for it.
         boolean rest = step == null && wanted.whole && wanted.window != ChatHistoryCursor.Window.ALL;
         if (rest) step = catalog.next(wanted.rooms, ChatHistoryCursor.Window.ALL, skipped);
@@ -552,9 +567,26 @@ final class ChatDirectory {
             return false;
         }
         report(rest ? Progress.IDLE : Progress.LOADING, rest ? null : step);
+        // One small answer can spare reading a whole group that these people were never in.
+        if (wanted.query != null && wanted.query.bySender(me) && people(me, step.history.state.room.id)) return true;
         spent++;
         read(me, step);
         return true;
+    }
+
+    /** One newer last message at most. These answers are kept like any other, so a search never asks for them again. */
+    private boolean glance(String me) throws IOException, InterruptedException {
+        int known = catalog.glanced();
+        for (String room : glancing) {
+            if (skipped.contains(room) || glances.getOrDefault(room, 0) >= GLANCES) continue;
+            ChatHistory.Step step = catalog.last(room, storage.older(catalog));
+            if (step == null || catalog.weight >= BUDGET) continue;
+            glances.merge(room, 1, Integer::sum);
+            read(me, step);
+            return true;
+        }
+        if (catalog.glanced() != known) commitSoon();
+        return false;
     }
 
     private void read(String me, ChatHistory.Step step) throws IOException, InterruptedException {
@@ -601,24 +633,41 @@ final class ChatDirectory {
     private boolean name(String me, Set<String> scope) throws IOException, InterruptedException {
         for (String room : catalog.anonymous(scope, Integer.MAX_VALUE)) {
             if (skipped.contains(room)) continue;
-            ask(me, room, () -> {
-                JSONObject members;
-                try {
-                    members = ChatDirectoryClient.members(session, room);
-                } catch (ChatDirectoryClient.Failure refused) {
-                    // This says nothing about the messages, so it must not count as lost access.
-                    if (refused.code == 403 || refused.code == 404) return;
-                    throw refused;
-                }
-                check(me);
-                catalog.members(room, members);
-            });
+            members(me, room, answer -> catalog.members(room, answer));
             catalog.rooms.asked(room);
-            skipped.remove(room);
             savedDirectory();
             return true;
         }
         return false;
+    }
+
+    /** Read who is in a group before its messages. Returns false when that is known, or was asked before. */
+    private boolean people(String me, String room) throws IOException, InterruptedException {
+        ChatRooms.Room group = catalog.rooms.get(room);
+        if (group == null || group.people() != null || listed.contains(room)
+                || group.type() == ChatRooms.Type.DIRECT || group.type() == ChatRooms.Type.COMMUNITY) return false;
+        members(me, room, answer -> catalog.people(room, answer));
+        listed.add(room);
+        savedDirectory();
+        return true;
+    }
+
+    private interface Answer { void use(JSONObject json) throws IOException, JSONException; }
+
+    private void members(String me, String room, Answer answer) throws IOException, InterruptedException {
+        ask(me, room, () -> {
+            JSONObject members;
+            try {
+                members = ChatDirectoryClient.members(session, room);
+            } catch (ChatDirectoryClient.Failure refused) {
+                // This says nothing about the messages, so it must not count as lost access.
+                if (refused.code == 403 || refused.code == 404) return;
+                throw refused;
+            }
+            check(me);
+            answer.use(members);
+        });
+        skipped.remove(room);
     }
 
     private interface Request { void run() throws IOException, JSONException, InterruptedException; }

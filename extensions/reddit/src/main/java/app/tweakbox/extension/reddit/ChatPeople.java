@@ -39,6 +39,10 @@ final class ChatPeople {
         final String partner;
         /** That person deleted their account. {@link #name} can still be the username they had. */
         final boolean gone;
+        /** Everyone who is or was in this group, or null when unknown. */
+        final java.util.Set<String> people;
+        /** Latest known activity in a chat. Zero when unknown. */
+        final long active;
 
         Member(String id, String displayName, String avatar, int level) {
             this(id, displayName, avatar, level, false, false);
@@ -49,7 +53,11 @@ final class ChatPeople {
         }
 
         Member(String id, String displayName, String avatar, int level, boolean room, boolean group, boolean pinned) {
-            this(id, displayName, avatar, level, room, group, pinned, null);
+            this(id, displayName, avatar, level, room, group, pinned, null, false);
+        }
+
+        static Member person(String id, String name, String avatar, boolean gone) {
+            return new Member(id, name, avatar, 0, false, false, false, null, gone);
         }
 
         /** An immutable view of one directory room, whatever its status. */
@@ -57,11 +65,11 @@ final class ChatPeople {
             this(room.id, title(room), room.avatar.isEmpty() ? null : room.avatar, 0, true,
                     room.type() != ChatRooms.Type.DIRECT
                             && (room.type() != ChatRooms.Type.UNKNOWN || room.partner.isEmpty()),
-                    room.pinned(), room);
+                    room.pinned(), room, room.gone());
         }
 
         private Member(String id, String displayName, String avatar, int level, boolean room, boolean group,
-                       boolean pinned, ChatRooms.Room source) {
+                       boolean pinned, ChatRooms.Room source, boolean gone) {
             this.pinned = pinned;
             this.room = room;
             this.group = group;
@@ -82,7 +90,9 @@ final class ChatPeople {
             placeholder = source != null && source.unnamed();
             community = source == null ? "" : source.community;
             partner = source == null || source.type() != ChatRooms.Type.DIRECT ? "" : source.partner;
-            gone = source != null && source.gone();
+            this.gone = gone;
+            active = source == null ? 0 : source.active;
+            people = source == null ? null : source.people();
             searchable = ChatSearchIndex.fold(name + "\nu/" + username + "\n" + local
                     + (community.isEmpty() ? "" : "\nr/" + community) + (gone ? "\n" + GONE : ""));
         }
@@ -96,7 +106,7 @@ final class ChatPeople {
         private static String title(ChatRooms.Room room) {
             if (!room.unnamed()) return room.name;
             switch (room.type()) {
-                case DIRECT: return room.name.startsWith("[") ? room.name : "Unknown user";
+                case DIRECT: return "Username unavailable";
                 case GROUP: return "Group chat";
                 case MODMAIL: return room.community.isEmpty() ? "Modmail" : "r/" + room.community;
                 case COMMUNITY: return room.community.isEmpty() ? "Community chat" : "r/" + room.community;

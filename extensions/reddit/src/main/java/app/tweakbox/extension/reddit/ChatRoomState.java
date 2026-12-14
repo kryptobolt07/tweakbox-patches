@@ -18,7 +18,7 @@ final class ChatRoomState {
     final Map<String, Long> named = new HashMap<>();
     /** People whose own record shows the deleted placeholder. */
     final Set<String> gone = new HashSet<>();
-    private final Set<String> others = new LinkedHashSet<>();
+    final Set<String> others = new LinkedHashSet<>();
     String id = "", kind = "", name = "", avatar, partner, community = "";
     ChatRooms.Status status = ChatRooms.Status.UNKNOWN;
     int visibility;

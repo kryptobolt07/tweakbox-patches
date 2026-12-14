@@ -72,18 +72,15 @@ final class ChatRoomFilter {
         return label(context, kinds.latest()) + (extra > 0 ? " +" + extra : "");
     }
 
-    /** Anything unusual leads, so a plain direct chat still reads as just a username. */
-    static String subtitle(Context context, ChatPeople.Member room) {
+    /** What sets a chat apart from a plain direct chat. Empty for one of those. */
+    static String badge(Context context, ChatPeople.Member room) {
         StringBuilder out = new StringBuilder();
         if (room.status != null && room.status != ChatRooms.Status.JOINED) {
             append(out, label(context, "status." + room.status));
         }
         if (room.hidden) append(out, label(context, "status.HIDDEN"));
-        if (room.gone) append(out, label(context, "status.DELETED"));
         if (room.denied) append(out, context.getString(string(context, "status_no_history")));
-        if (room.type == ChatRooms.Type.DIRECT && !room.unnamed) {
-            append(out, context.getString(string(context, "username"), room.username));
-        } else if (room.type != null) {
+        if (room.type != null && room.type != ChatRooms.Type.DIRECT) {
             append(out, label(context, "type." + room.type));
             if (!room.community.isEmpty() && !room.name.equals("r/" + room.community)) {
                 append(out, "r/" + room.community);

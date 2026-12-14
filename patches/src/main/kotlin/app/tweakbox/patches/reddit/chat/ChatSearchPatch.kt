@@ -248,6 +248,7 @@ val chatSearchPatch = patch(
 
         val navigator = installChatPeople(builder.classDef.fields, session.type)
         installHomeSearch(androidView, composerType, navigator.navigatorType, navigator.route)
+        installReturnToResults()
         installHighlights(timelineEvent, eventId)
         header.method.addInstruction(
             firstStateRead.index,

@@ -208,6 +208,48 @@ public class ChatHistoryTest {
         assertEquals(498, fallback.position);
     }
 
+    /** A people filter must not download groups that these people were never in. */
+    @Test public void knownMembersRuleOutGroups() throws Exception {
+        ChatCatalog catalog = new ChatCatalog(empty("@t2_me:reddit.com"));
+        for (String id : new String[]{"r-with", "r-without", "r-unknown"}) {
+            catalog.add(new JSONObject().put("room_id", id).put("membership", "join").put("state", new JSONArray()
+                    .put(new JSONObject().put("type", "com.reddit.chat.type")
+                            .put("content", new JSONObject().put("type", "private_group")))
+                    .put(new JSONObject().put("type", "m.room.name")
+                            .put("content", new JSONObject().put("name", "Team")))));
+        }
+        catalog.names.offer("@t2_me:reddit.com", "me", ChatNames.LIVE);
+        catalog.people("r-with", members("@t2_alice:reddit.com", "leave"));
+        catalog.people("r-without", members("@t2_bob:reddit.com", "join"));
+        java.util.Set<String> all = new java.util.HashSet<>(Arrays.asList("r-with", "r-without", "r-unknown"));
+
+        ChatQuery alice = new ChatQuery("", ChatQuery.FilterSpec.EMPTY.withFrom("@t2_alice:reddit.com", "Alice"),
+                ChatQuery.ScopeKind.GLOBAL, null, null);
+        assertTrue(alice.bySender("@t2_me:reddit.com"));
+        assertEquals(new java.util.HashSet<>(Arrays.asList("r-with", "r-unknown")), catalog.within(all, alice));
+        assertEquals(new java.util.HashSet<>(Arrays.asList("r-with", "r-unknown")),
+                catalog.within(all, new ChatQuery("from:alice")));
+        assertEquals(all, catalog.within(all, new ChatQuery("-from:alice hello")));
+        assertFalse(new ChatQuery("hello").bySender("@t2_me:reddit.com"));
+
+        ChatQuery me = new ChatQuery("", ChatQuery.FilterSpec.EMPTY.withFrom("@t2_me:reddit.com", "Me"),
+                ChatQuery.ScopeKind.GLOBAL, null, null);
+        assertFalse(me.bySender("@t2_me:reddit.com"));
+        assertEquals(all, catalog.within(all, me));
+        assertEquals("A member list must not rename the group", "Team",
+                catalog.snapshot().roomById.get("r-without").name);
+
+        // A message proves that someone joined after the list was read.
+        catalog.rooms.counterpart("r-without", "@t2_alice:reddit.com");
+        assertEquals(all, catalog.within(all, alice));
+    }
+
+    private static JSONObject members(String user, String membership) throws Exception {
+        return new JSONObject().put("chunk", new JSONArray().put(new JSONObject().put("type", "m.room.member")
+                .put("state_key", user).put("sender", user).put("content", new JSONObject()
+                        .put("membership", membership).put("displayname", user.substring(4, user.indexOf(':'))))));
+    }
+
     @Test public void queryReachesAndWindowNarrowCandidateChats() throws Exception {
         ChatCatalog catalog = new ChatCatalog(empty("me"));
         JSONObject alice = room("r-alice");

@@ -88,7 +88,6 @@ final class ChatCache {
 
     final Set<String> blocked;
     ChatBrowse browse;
-    Set<java.time.LocalDate> browseDays;
     /** Every native room row, unfiltered, for the account directory. */
     List<ChatRooms.Local> local = Collections.emptyList();
     ChatNames names = new ChatNames();
@@ -96,6 +95,17 @@ final class ChatCache {
     Stored stored;
     /** Positions of everything Reddit has cached. */
     ChatNativeCoverage coverage = new ChatNativeCoverage();
+    /** Last messages that only storage has, for chats that were on screen. */
+    Map<String, ChatSearchIndex.Message> older = Collections.emptyMap();
+    /** Chats that certainly hold no message. */
+    Set<String> silent = Collections.emptySet();
+
+    /** The newest message known in this chat, or null. */
+    ChatSearchIndex.Message latest(String room) {
+        List<ChatSearchIndex.Message> rows = index.byRoom.get(room);
+        return rows == null ? older.get(room) : rows.get(0);
+    }
+
     /** Newest and oldest time of what has not been read yet, for each chat where something is missing. */
     Map<String, long[]> missing = Collections.emptyMap();
 
@@ -126,7 +136,6 @@ final class ChatCache {
             if (room == null || !room.hidden) shown.add(match);
         }
         browse = new ChatBrowse(shown);
-        browseDays = index.activeDays(null, ChatSelections.EMPTY);
     }
 
 
@@ -295,6 +304,8 @@ final class ChatCache {
                         String snoovatar = cleanUrl(cursor.getString(2));
                         String iconUrl = cleanUrl(cursor.getString(3));
                         boolean isNsfw = !cursor.isNull(4) && cursor.getInt(4) != 0;
+                        // An empty profile left by a deleted account must not hide the portrait a chat still has.
+                        if (snoovatar == null && iconUrl == null && !isNsfw && names.deleted(keyId)) continue;
                         String chosen = pickUserAvatar(keyId, snoovatar, iconUrl, isNsfw);
                         if (chosen != null && !chosen.isEmpty()) {
                             putUserAvatar(userAvatars, matrixId, chosen);

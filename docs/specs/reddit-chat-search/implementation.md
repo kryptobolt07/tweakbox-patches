@@ -23,7 +23,7 @@ C02 adds persistence to the shared C03 reader. C05 makes it automatic. A and B r
 | R02 | Separate home and room entry, state and return paths | ChatSearch.java, ChatSearchMode.java, ChatHome.kt | R01 | X10, no room model needed at home | done |
 | R03 | Give each avatar one image or placeholder and reset on recycle | ChatAvatarView.java, ChatSearchRows.java, ChatPeople.java, ChatPeople.kt | A05 | X11, peeking Snoovatar in native proportions and circular profile icons with Glide clear | done |
 | R04 | Preserve scrollable content tabs across query changes | ChatSearchMode.java, ChatSearchRows.java, Fingerprints.kt | R02, R03 | X12, direct and group, empty and typed, 3-col Media grid, Pins, Links, user-selected tab retention | done |
-| R05 | Bind anchored menu, pickers and stable IDs to fixed scope | ChatFilters.java, ChatFilterPills.java, ChatDatePicker.java, ChatQuery.java, ChatSearchIndex.java | R02 | X13, OR, duplicate names, fixed-height calendar + Month/Year screens, scrollable inline filter pills & warnings | done |
+| R05 | Bind anchored menu, pickers and stable IDs to fixed scope | ChatFilters.java, ChatFilterPills.java, DateSheet.java, ChatQuery.java, ChatSearchIndex.java | R02 | X13, OR, duplicate names, fixed-height calendar + Month/Year screens, scrollable inline filter pills & warnings | done |
 | R06 | Check performance and package one user test build | ChatCache.java, verification record | R04, R05, C01 | X14, L0–L2, latest enabled `20261213-173626-AN4PYd` and default `20261213-154941-Sw3qZh` x86_64 | done |
 | A01 | Trace timeline, paging and session ownership | [Dossier](../../apps/reddit/README.md#chat) | — | Compare the presentation snapshot against the SDK [note:chat-search] | done |
 | A02 | Define stage A and acceptance criteria | [Product](README.md) | A01 | Review X1–X7 | done |
@@ -42,6 +42,7 @@ C02 adds persistence to the shared C03 reader. C05 makes it automatic. A and B r
 | C03 | Prepare rooms, account pins and a shared session history reader | [History](history.md) | C01 | JVM fixtures, arm64 validation and L3 request counts | doing |
 | C05 | Automatic history, settings, recovered names, titles and old chats | ChatDirectory.java, ChatStorage.java, ChatNames.java, ChatSettings.java, TweakboxSettingsPatch.kt | C02, C04 | `ChatNamesTest`, `ChatHistoryStoreTest`, L3 phone pass | done |
 | C06 | On-demand fetching, storage/age limits, deleted-account search & smooth transitions | ChatDemand.java, ChatDirectory.java, ChatHistoryCursor.java, ChatStorage.java, ChatPreferences.java, ChatSettings.java, ChatSearchMode.java, ChatSearchMotion.java | C05 | Unit tests (frontier order, date seeking, reaches, limits, migration, deleted), L3 phone pass | doing |
+| C07 | Scoped filters, last messages, deleted marker, ring, date sheet, sections, covered return and settled jumps | ChatQuery.java, ChatDirectory.java, ChatPreview.java, ChatClearButton.java, DateSheet.java, ChatResultPage.java, ChatSectionPager.java, ChatReturn.kt, ChatJump.java | C06 | `ChatHistoryTest`, `ChatPreviewTest`, `ChatJumpTest`, L3 phone pass | doing |
 | C02 | Persist normalized rows and stream coverage per account | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5, restart and rollback fixtures passed, L3 pending | doing |
 
 See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](verification.md).
@@ -64,6 +65,10 @@ See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](
 
 ## Dead ends
 
+- `@v2026.49.0` Covering Chats home only once its launcher row was attached again came too late on the way back: Reddit draws the screen below when the gesture starts. Hook the gesture and the removal ([hooks](hooks.md)).
+- `@v2026.49.0` A loading line under the section tabs competed with the underline of the active tab. Loading belongs to the search, so it is a ring in the search field.
+- `@v2026.49.0` Activity dots marked every day that had a message in memory, which on a busy account is every day. They are gone.
+- `@v2026.49.0` Sending a jump once can leave an old message at the bottom. The likely cause is that Reddit loads the page around it before anything newer. `ChatJump` sends the jump once more when later messages arrive, within 1.5 seconds. Not confirmed on a phone.
 - `@v2026.49.0` Downloading every chat's history in the background while Chats home or search was visible wasted bandwidth, battery and disk on large accounts. Fetch only what the open search needs (`ChatDemand`), read whole chats only inside a room or `In chat`, and let the user cap storage size and age in settings ([ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md)).
 - `@v2026.49.0` Keeping the global search overlay still until a chat bound, fading out abruptly on close, and sliding back without capturing the exiting chat felt jarring. Use `ChatSearchMotion` for a parallax push and a bounded `PixelCopy` slide-back.
 - `@v2026.49.0` Sliding in a copied chat header (our avatar and name) and revealing Reddit's chat once its header stood still showed an empty room that then filled and jumped. Open the chat under the results, wait for the target message and a still screen (`DestinationWatch`), then slide Reddit's own view in.

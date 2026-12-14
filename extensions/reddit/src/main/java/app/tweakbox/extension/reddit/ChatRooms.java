@@ -67,6 +67,8 @@ final class ChatRooms {
         private boolean gone;
         private boolean dirty = true;
         private ChatPeople.Member view;
+        /** Everyone who is or was in this chat. Null until Reddit has listed them. Never modified, only replaced. */
+        private Set<String> people;
 
         private Room(String id) { this.id = id; }
 
@@ -118,6 +120,7 @@ final class ChatRooms {
             return view;
         }
 
+        Set<String> people() { return people; }
         boolean pinned() { return pinned; }
         /** The other person in this direct chat deleted their account. */
         boolean gone() { return gone; }
@@ -168,7 +171,11 @@ final class ChatRooms {
         }
 
         // Activity alone reorders rows. It is not worth a disk write.
-        private void active(long value) { active = Math.max(active, value); }
+        private void active(long value) {
+            if (value <= active) return;
+            active = value;
+            view = null;
+        }
 
         long encode() {
             return flags | (long) visibility << 8 | (long) status.ordinal() << 12
@@ -330,10 +337,23 @@ final class ChatRooms {
     void checked(String id) { row(id).flag(CHECKED, true); }
     void asked(String id) { row(id).flag(ASKED, true); }
 
-    /** The other person in a direct chat, taken from a message when no state names one. */
+    /** The answer to one member-list request. Former members count, because their messages stay. */
+    void people(String id, Set<String> people) {
+        Room room = rooms.get(id);
+        if (room == null) return;
+        room.people = people;
+        room.view = null;
+    }
+
+    /** Someone else wrote in this chat. That can name a direct chat, or add a person to a known member list. */
     void counterpart(String id, String user) {
         Room room = rooms.get(id);
-        if (room != null && room.partner.isEmpty() && room.type() == Type.DIRECT) room.partner(user);
+        if (room == null) return;
+        if (room.partner.isEmpty() && room.type() == Type.DIRECT) room.partner(user);
+        if (room.people == null || room.people.contains(user)) return;
+        Set<String> people = new HashSet<>(room.people);
+        people.add(user);
+        people(id, people);
     }
 
     /** Fill gaps from what is already known about each person. Never request a profile. */

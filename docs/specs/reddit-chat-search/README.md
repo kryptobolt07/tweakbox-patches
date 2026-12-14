@@ -12,7 +12,7 @@
 - **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (index and coverage), [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) (saved by default), [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md) (on-demand fetching and storage limits)
 - **Backlog:** [T-007 and T-012](../../TODO.md)
 
-**Build `20261215-034846-0FbK1N`, 14 Dec 2026.** Saving of messages from Reddit's cache, Cached positions of every event type (no repeat requests), chats that open already loaded, Reddit's own avatar proportions, a one-line status, sticky date headers, pulsing skeletons, transparent stickers, scroll-gated fetching when local hits exist, `next_batch: null` room-list completion, full Back interception, and refresh-rate-adaptive transitions are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
+**Build `20261215-043613-dnljG9`, 15 Dec 2026.** Filtered searches that read only the chats that can match, last messages in chat rows, a bin for deleted accounts, swipeable sections, the loading ring, a reusable date sheet, results that stay covered on the way back, and jumps that leave later messages below the target are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
 
 ## Parts
 
@@ -41,7 +41,7 @@ Start where the question arises. “Who sent me the itinerary?” starts on the 
 | Chats home | A full-width **Search chats and messages** field below the Chats title and actions, above the existing list filters and first conversation. Opens global search across the account’s [chat directory](directory.md). | Restore the same home list, selected filters and scroll position. |
 | Direct or titled direct chat | Header magnifier opens search in this conversation only. | Restore the conversation and draft. |
 | Private group | Same magnifier, locked to this group, with member browsing. | Restore the group and draft. |
-| [Chat Details](../reddit-chat-details.md), when available | Search action opens the same room search. | Return to details, unless a result was selected. |
+| [Expanded Chat Details](../reddit-chat-details.md), when applied | Its Search, Media and **See all** open the same room search at that section. | Restore the conversation. The details page has closed. |
 
 The home field occupies a real row, aligned to list gutters. Keep it available on an empty list. Leave New chat, requests, discovery, app-wide search and Reddit's list filters intact. The field is a launch target with one accessible name. Prepare browse results off the UI thread on first bind. Only focus the editor after a tap. Home filters continue to organize the underlying list. The global field explicitly says it searches all eligible chats.
 
@@ -59,7 +59,7 @@ Keep a separate circular sliders button at the trailing edge of the field. Below
 | Direct | **Messages**, Media, Pins, Links | **Messages (n)**, Media, Pins, Links |
 | Group | **Members**, Messages, Media, Pins, Links | Members (n), **Messages (n)**, Media, Pins, Links |
 
-Bold marks the default. Typing preserves a manual tab choice. Applying a message type opens Messages so a previous category cannot hide hits. Otherwise start with the indicated result default. Underline the active tab in Reddit's orange accent (`rdt_ds_color_upvote`), reveal it on selection and keep uniform tab targets. Preserve each tab's scroll anchor.
+Bold marks the default. Typing preserves a manual tab choice. Applying a message type opens Messages so a previous category cannot hide hits. Otherwise start with the indicated result default. Underline the active tab in Reddit's orange accent (`rdt_ds_color_upvote`), reveal it on selection and keep uniform tab targets. Preserve each tab's scroll anchor. Swipe sideways over the results to turn to the next section. The underline travels with the finger, and slides the same way after a tap.
 
 - **Global** focuses the field on entry. All shows recent queries as a compact horizontal chip bar when empty, up to three chats with a See all action, and matching messages. Chats stays visible even when date/sender/has filters are active (listing chats with matching activity). Media and Links narrow the same hits.
 - **In a room** open with the keyboard down so the first tab is usable immediately. Focus on the empty editor shows up to six room-local recent queries in a compact horizontal chip bar with Clear.
@@ -69,7 +69,7 @@ Bold marks the default. Typing preserves a manual tab choice. Applying a message
 
 ### Filters
 
-Tap the trailing sliders button (`icon_filter_24`) to open a compact `Filter results…` menu aligned to the end of the field. Selecting any item immediately collapses the menu. `From`, `In chat` and `Message type` run inline using the main search bar (`from:` / `in:` / `has:` token + live suggestion rows). `Filter by date` opens a standalone fixed-height bottom-sheet calendar (`ChatDatePicker`: `On | Before | After | Between`, presets, activity dots, and dedicated Month/Year sub-screens with Back navigation).
+Tap the trailing sliders button (`icon_filter_24`) to open a compact `Filter results…` menu aligned to the end of the field. Selecting any item immediately collapses the menu. `From`, `In chat` and `Message type` run inline using the main search bar (`from:` / `in:` / `has:` token + live suggestion rows). `Filter by date` opens a standalone fixed-height bottom-sheet calendar (`DateSheet`: `On | Before | After | Between`, presets, and Month/Year sub-screens with Back navigation). The year list scrolls from this year back to the year Reddit introduced chat (`ChatFilters.CHAT_INTRODUCED`, 1 June 2017, when [testing began](https://www.digitaltrends.com/?p=1407846)), and earlier days cannot be picked. The sheet takes its bounds from the caller, so other features can reuse it.
 
 | Action | Behaviour |
 |---|---|
@@ -77,7 +77,7 @@ Tap the trailing sliders button (`icon_filter_24`) to open a compact `Filter res
 | In chat | Global only. Select one or more eligible conversations inline. Clearing returns to global selection. |
 | Chat type or status | Global only. Direct, Group, Modmail, Community, Other. Joined, Hidden, Request, Left, Banned, Status unknown, Deleted account. Only values present are offered, with counts. Alone it opens Chats. |
 | Message type | Threads, Link, Image, GIF and Sticker. Threads (`has:thread`) shows each available starting message once, using Matrix reply relations or a positive thread count. Ordinary quoted replies do not create threads. |
-| Filter by date | Combined `On | Before | After | Between` bottom sheet with 1-tap presets and fixed-height Month (4×3) and Year (4×3) sub-screens. |
+| Filter by date | Combined `On | Before | After | Between` bottom sheet with 1-tap presets, a Month (4×3) screen and a scrolling year list. |
 
 From, In chat, Chat type or status and Message type keep checked rows while typing. Apply commits the draft and Back discards it. Match any selection within each filter and require every active filter. On accepts separate calendar days across months. Before and After each use one cutoff and Between uses an inclusive pair. The From pill stacks up to three avatars, newest on top. Grouped pills show the last selection and +N. Tap to expand the picker with one removable pill per selection. Backspace in an empty picker removes the newest selection. The collapsed × clears that filter. Center the underline under the label with 4 dp extra per side and a 68 dp minimum, capped by the available tab width. Preserve the horizontal position of pills and tabs independently when returning from a result.
 
@@ -86,7 +86,7 @@ Mentions is omitted where structured mention targets are absent (`2026.49.0`). E
 ### Navigation and feedback
 
 - In a room, selecting a message invokes Reddit's scroll and flash and collapses to the match bar. Tapping the header search icon or match-bar list button reopens results; close restores the draft.
-- Global opens a chat at the selected event once it is ready: the results stay, with the moving line, until Reddit's own chat below them has its messages and stops moving, then that chat slides in. It never shows an empty or copied chat page. After 2.5 seconds it shows whatever Reddit shows. Back captures the exiting chat with `PixelCopy` (bounded to ~50 ms on `onPreDraw`, falling back to a plain slide) and slides it away over the parallax-returning results, restored synchronously from the cached snapshot at the exact tab, pagination limit, and `(scrollIndex, scrollTop)` position. Global search open/close and the in-room match bar animate smoothly and respect disabled system animations.
+- Global opens a chat at the selected event once it is ready: the results stay, with the ring in the search field, until Reddit's own chat below them has its messages and stops moving, then that chat slides in. It never shows an empty or copied chat page. After 2.5 seconds it shows whatever Reddit shows. Back captures the exiting chat with `PixelCopy` (bounded to ~50 ms on `onPreDraw`, falling back to a plain slide) and slides it away over the parallax-returning results, restored synchronously from the cached snapshot at the exact tab, pagination limit, and `(scrollIndex, scrollTop)` position. Global search open/close and the in-room match bar animate smoothly and respect disabled system animations.
 - Back dismisses the topmost picker sub-screen, menu or keyboard first, then the search surface. Support predictive Back, rotation preservation, and clean clear on account swap.
 - Distinguish loading, no matches, unavailable cache and coverage. Offer Retry on read errors, Search messages on empty content tabs, and Clear filters when filters eliminate hits.
 
@@ -100,9 +100,11 @@ Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_
 
 **Directory discovery (current)** — [List every room](directory.md) Reddit has shown this account, labelled by type and status. Show the saved or local list immediately and page the server list only when none is complete. Account pins order Chats. A room’s Pins tab represents pinned messages only. Preserve list position as results arrive.
 
-**Older history** — Search fetches older messages [on demand](history.md#what-the-user-sees): completely inside a room or `In chat` selection, and newest-frontier-first until the page settles (or a per-search request cap pauses with **Keep searching**) in global search. A thin moving line and `N+ matches` show unfinished scope. One line at the end of the list says *Searched back to \<date\>* and offers to continue. **Tweakbox settings → Chat search** switches between saved, session-only and off, chooses whether Reddit's cached messages are saved too ([default](../../decisions/0016-reddit-chat-save-cached-messages.md)), sets optional size and age limits, shows what is stored and clears it. Both entry points share [coverage](history.md). Search terms stay local.
+**Older history** — Search fetches older messages [on demand](history.md#what-the-user-sees): completely inside a room or `In chat` selection, and newest-frontier-first until the page settles (or a per-search request cap pauses with **Keep searching**) in global search. A ring around the clear button of the search field and `N+ matches` show unfinished scope. One line at the end of the list says *Searched back to \<date\>* and offers to continue. **Tweakbox settings → Chat search** switches between saved, session-only and off, chooses whether Reddit's cached messages are saved too ([default](../../decisions/0016-reddit-chat-save-cached-messages.md)), sets optional size and age limits, shows what is stored and clears it. Both entry points share [coverage](history.md). Search terms stay local.
 
-**Names and deleted accounts** — Show the person's old username for deleted accounts wherever [Reddit's records still hold it](directory.md#names), in results, filters and the conversation title, while keeping a separate deleted flag so typing `deleted`, `from:deleted` or choosing **Deleted account** still finds them.
+**Names and deleted accounts** — Show the person's old username for deleted accounts wherever [Reddit's records still hold it](directory.md#names), in results, filters and the conversation title, followed by a small bin. Without any name the row says **Username unavailable**. A separate deleted flag means that typing `deleted`, `from:deleted` or choosing **Deleted account** still finds them.
+
+**Last messages** — A chat row shows its last message, with the time at the end of the name. Own messages start with *You:*, messages in groups with their author, and media reads *Sent an image*, *a GIF* or *a sticker*. Where the message is missing or older than the chat's activity, search asks Reddit for it, [only for rows on screen](history.md#what-the-user-sees). A chat that has none says **No messages yet**.
 
 **Room search availability** — Show the header icon in every joined chat of any type, and in an old chat that Reddit opens as a temporary preview when the directory proves the account is still in it. Keep it while messages load.
 

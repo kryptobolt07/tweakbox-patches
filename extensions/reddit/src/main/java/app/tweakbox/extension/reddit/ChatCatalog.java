@@ -26,6 +26,8 @@ final class ChatCatalog {
     private ChatCache base;
     private String syncedPins;
     long weight;
+    private final Map<String, ChatSearchIndex.Message> older = new HashMap<>();
+    private final Set<String> silent = new HashSet<>();
     /** Saved messages older than this are searched in storage instead of memory. Zero keeps everything in memory. */
     long floor;
 
@@ -115,6 +117,22 @@ final class ChatCatalog {
         rooms.merge(state);
     }
 
+    /** Answer to one member-list request for a group. It must not rename the group. */
+    void people(String id, JSONObject raw) throws IOException, JSONException {
+        rooms.people(id, read(ChatRoomState.members(id, raw)).others);
+    }
+
+    /** The chats that can still hold a match, as far as their members are known. */
+    Set<String> within(Set<String> wanted, ChatQuery query) {
+        if (query == null) return wanted;
+        Set<String> result = new HashSet<>();
+        for (String id : wanted) {
+            ChatRooms.Room room = rooms.get(id);
+            if (room != null && query.reaches(room.member(), base.currentUserId, names)) result.add(id);
+        }
+        return result;
+    }
+
     private ChatRoomState read(JSONObject raw) throws IOException {
         ChatRoomState state = ChatRoomState.read(raw, base.currentUserId);
         if (state.id.isEmpty()) throw new IOException();
@@ -170,6 +188,8 @@ final class ChatCatalog {
     /** Forget downloaded messages and positions. The room list and names stay for this session. */
     void clearHistory() {
         floor = 0;
+        older.clear();
+        silent.clear();
         for (Map.Entry<String, ChatHistory> entry : histories.entrySet()) {
             ChatHistory previous = entry.getValue();
             weight -= previous.weight;
@@ -212,6 +232,33 @@ final class ChatCatalog {
         }
         return best;
     }
+
+    /**
+     * The request that would bring a newer last message for this chat, or null when the newest one is known. A chat
+     * without any message is remembered as silent. {@code stored} may read the saved messages.
+     */
+    ChatHistory.Step last(String id, ChatCache.Stored stored) {
+        ChatHistory history = histories.get(id);
+        ChatRooms.Room room = rooms.get(id);
+        if (history == null || room == null || !room.readable()) return null;
+        List<ChatSearchIndex.Message> here = cached(id);
+        long newest = here.isEmpty() ? 0 : here.get(0).timestamp;
+        for (ChatSearchIndex.Message row : history.rows()) newest = Math.max(newest, row.timestamp);
+        if (newest == 0 && stored != null && !older.containsKey(id)) {
+            stored.read(id, new ChatQuery(""), row -> {
+                older.put(id, row);
+                return false;
+            });
+        }
+        ChatSearchIndex.Message saved = older.get(id);
+        if (saved != null) newest = Math.max(newest, saved.timestamp);
+        ChatHistory.Step step = history.next(new ChatHistoryCursor.Window(newest + 1, Long.MAX_VALUE), room.active);
+        if (step == null && newest == 0) silent.add(id);
+        return step;
+    }
+
+    /** Changes whenever {@link #last} learned something without a request. */
+    int glanced() { return older.size() + silent.size(); }
 
     /** Rooms known only by ID. One bounded state read each, ever, and only while search is open. */
     List<String> unresolved(Set<String> selected, int limit) {
@@ -307,6 +354,13 @@ final class ChatCatalog {
                 keys, Collections.emptyList(), base.userAvatars, !keys.isEmpty(), true, base.currentUserId, hidden);
         result.names = names;
         result.missing = Collections.unmodifiableMap(missing);
+        result.silent = new HashSet<>(silent);
+        result.older = new HashMap<>();
+        for (ChatSearchIndex.Message row : older.values()) {
+            if (rooms.readable(row.roomId) && !hidden.contains(ChatCache.eventKey(row.roomId, row.id))) {
+                result.older.put(row.roomId, row.labelled(names, null));
+            }
+        }
         return result;
     }
 

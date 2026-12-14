@@ -363,6 +363,20 @@ final class ChatQuery {
         return false;
     }
 
+    /** A match must come from certain people, so knowing who is in a group can rule it out. */
+    boolean bySender(String me) {
+        for (Term term : required) {
+            if (term.kind == Term.KIND_FROM_ID && !term.selection.contains(me)) return true;
+        }
+        if (alternatives.isEmpty()) return false;
+        for (List<Term> alternative : alternatives) {
+            boolean named = false;
+            for (Term term : alternative) named |= term.kind == Term.KIND_FROM_TEXT && !term.negative;
+            if (!named) return false;
+        }
+        return true;
+    }
+
     private static void in(StringBuilder sql, List<String> values, String column, ChatSelections selection) {
         // SQLite limits bound values. A large selection is left to evaluate().
         if (selection.ids().isEmpty() || selection.ids().size() > 200) return;
@@ -588,22 +602,33 @@ final class ChatQuery {
             if (until != Long.MIN_VALUE) bounds[1] = Math.min(bounds[1], until);
         }
 
-        /** Only two people write in a direct chat. Nothing is assumed about any other chat. */
+        /** Only its members write in a chat. Nothing is assumed about a chat whose members are unknown. */
         boolean reaches(ChatPeople.Member room, String me, ChatNames names) {
-            boolean direct = !room.partner.isEmpty() && me != null;
+            Set<String> people = room.partner.isEmpty() ? room.people : Collections.singleton(room.partner);
             switch (kind) {
                 case KIND_UNSATISFIABLE: return false;
                 case KIND_IN_ID: return selection.contains(room.id);
                 case KIND_IN_TEXT: return ChatSearchIndex.fold(room.name).contains(value);
-                case KIND_FROM_ID: return !direct || selection.contains(room.partner) || selection.contains(me);
+                case KIND_FROM_ID:
+                    if (me == null || people == null || selection.contains(me)) return true;
+                    for (String id : selection.ids()) {
+                        // A message without an account ID is matched by its author's name instead.
+                        if (id.charAt(0) != '@' || people.contains(id)) return true;
+                    }
+                    return false;
                 case KIND_FROM_TEXT:
-                    if (!direct) return true;
-                    String own = names.get(me), other = names.get(room.partner);
-                    return own == null || other == null || room.gone || ChatSearchIndex.fold(own).equals(value)
-                            || ChatSearchIndex.fold(other).equals(value) || ChatSearchIndex.fold(me).equals(value)
-                            || ChatSearchIndex.fold(room.partner).equals(value);
+                    if (me == null || people == null || wrote(me, names)) return true;
+                    for (String id : people) if (names.deleted(id) || wrote(id, names)) return true;
+                    return false;
                 default: return true;
             }
+        }
+
+        /** Also true while the person's name is unknown. */
+        private boolean wrote(String person, ChatNames names) {
+            String name = names.get(person);
+            return name == null || ChatSearchIndex.fold(name).equals(value)
+                    || ChatSearchIndex.fold(person).equals(value);
         }
 
         int test(ChatSearchIndex.Message message) {

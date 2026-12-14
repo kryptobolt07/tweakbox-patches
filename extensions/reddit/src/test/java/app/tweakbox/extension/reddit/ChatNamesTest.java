@@ -68,7 +68,7 @@ public class ChatNamesTest {
         ChatCatalog catalog = new ChatCatalog(empty("me"));
         catalog.add(chat("!one", member(GONE, "me", "[deleted]", "my_own_name")));
         assertNull(catalog.names.get(GONE));
-        assertEquals("Unknown user", catalog.snapshot().roomById.get("!one").name);
+        assertEquals("Username unavailable", catalog.snapshot().roomById.get("!one").name);
         assertTrue(catalog.snapshot().roomById.get("!one").placeholder);
     }
 

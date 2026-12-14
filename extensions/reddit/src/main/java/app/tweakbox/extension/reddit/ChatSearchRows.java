@@ -172,6 +172,7 @@ final class ChatSearchRows extends BaseAdapter {
     private int year;
     private String currentUserId;
     private Map<String, ChatPeople.Member> roomById = Collections.emptyMap();
+    private ChatCache cache;
     private List<Item> items = Collections.emptyList();
     private List<String> nameHighlightTerms = Collections.emptyList();
 
@@ -192,7 +193,8 @@ final class ChatSearchRows extends BaseAdapter {
         fullDate = new SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "yMMMd"), locale);
     }
 
-    void setIdentityContext(String userId, Map<String, ChatPeople.Member> rooms) {
+    void setIdentityContext(String userId, Map<String, ChatPeople.Member> rooms, ChatCache cache) {
+        this.cache = cache;
         this.currentUserId = userId;
         this.roomById = rooms == null ? Collections.emptyMap() : rooms;
     }
@@ -241,6 +243,11 @@ final class ChatSearchRows extends BaseAdapter {
 
     private String formatClockTime(long stamp) {
         return stamp <= 0 ? "" : clock.format(stamp);
+    }
+
+    /** A list of chats needs the clock only for today. */
+    private String formatDay(long stamp) {
+        return stamp <= 0 ? "" : stamp >= today ? clock.format(stamp) : formatDayHeading(stamp);
     }
 
     private String formatCompactTime(long stamp) {
@@ -415,7 +422,9 @@ final class ChatSearchRows extends BaseAdapter {
         private static final String UNBOUND = "\0UNBOUND";
         final ChatAvatarView avatar;
         final TextView name;
+        final TextView time;
         final TextView subtitle;
+        final TextView kind;
         final TextView badge;
         final ImageView check;
         String boundAvatar = UNBOUND;
@@ -440,13 +449,28 @@ final class ChatSearchRows extends BaseAdapter {
             name.setTextColor(bodyColor);
             name.setSingleLine();
             name.setEllipsize(TextUtils.TruncateAt.END);
-            col.addView(name);
+            LinearLayout top = new LinearLayout(context);
+            top.setGravity(Gravity.CENTER_VERTICAL);
+            top.addView(name, new LayoutParams(0, -2, 1));
+            time = text(context, "Meta");
+            time.setTextColor(metaColor);
+            time.setPaddingRelative(dp(context, 8), 0, 0, 0);
+            top.addView(time);
+            col.addView(top, -1, -2);
 
             subtitle = text(context, "Body.Small");
             subtitle.setTextColor(metaColor);
             subtitle.setSingleLine();
             subtitle.setEllipsize(TextUtils.TruncateAt.END);
-            col.addView(subtitle);
+            LinearLayout bottom = new LinearLayout(context);
+            bottom.setGravity(Gravity.CENTER_VERTICAL);
+            bottom.addView(subtitle, new LayoutParams(0, -2, 1));
+            kind = text(context, "Meta");
+            kind.setTextColor(metaColor);
+            kind.setSingleLine();
+            kind.setPaddingRelative(dp(context, 8), 0, 0, 0);
+            bottom.addView(kind);
+            col.addView(bottom, -1, -2);
             addView(col, new LayoutParams(0, -2, 1));
 
             badge = text(context, "Meta");
@@ -472,7 +496,9 @@ final class ChatSearchRows extends BaseAdapter {
                 boundAvatar = bindKey;
                 ChatPeople.bindAvatar(avatar, session, nextUrl, person.group);
             }
-            name.setText(ChatSearchHighlight.markAll(person.name, nameHighlightTerms, highlightColor));
+            SpannableStringBuilder title = new SpannableStringBuilder(
+                    ChatSearchHighlight.markAll(person.name, nameHighlightTerms, highlightColor));
+            name.setText(person.gone ? title.append(ChatPreview.name(context, "", true)) : title);
             name.setCompoundDrawablesRelative(null, null, null, null);
             if (person.pinned) {
                 android.graphics.drawable.Drawable pin = context.getDrawable(icon(context, "icon_pin_12_fill")).mutate();
@@ -482,16 +508,27 @@ final class ChatSearchRows extends BaseAdapter {
                 name.setCompoundDrawablesRelative(null, null, pin, null);
             }
             String sub;
+            ChatSearchIndex.Message last = person.room && cache != null ? cache.latest(person.id) : null;
             if (item.subtitle != null) {
                 sub = item.subtitle;
-            } else if (person.room) {
-                sub = ChatRoomFilter.subtitle(context, person);
+            } else if (last != null) {
+                sub = ChatPreview.text(context, last, person.group, currentUserId);
+            } else if (person.room && cache != null && cache.silent.contains(person.id)) {
+                sub = context.getString(string(context, "no_messages"));
+            } else if (person.room && (person.unnamed || person.group)) {
+                sub = "";
             } else {
                 String handle = context.getString(string(context, "username"), person.username);
                 sub = handle.equalsIgnoreCase(person.name) ? "" : handle;
             }
             subtitle.setText(sub);
-            subtitle.setVisibility(sub.isEmpty() ? View.GONE : View.VISIBLE);
+            String label = person.room ? ChatRoomFilter.badge(context, person) : "";
+            // Without a message the label takes the start of the line instead of floating at its end.
+            if (sub.isEmpty()) subtitle.setText(label);
+            kind.setText(sub.isEmpty() ? "" : label);
+            kind.setVisibility(sub.isEmpty() || label.isEmpty() ? View.GONE : View.VISIBLE);
+            subtitle.setVisibility(sub.isEmpty() && label.isEmpty() ? View.GONE : View.VISIBLE);
+            time.setText(formatDay(Math.max(person.active, last == null ? 0 : last.timestamp)));
             badge.setText(person.host ? context.getString(string(context, "host")) : "");
             badge.setVisibility(person.host ? View.VISIBLE : View.GONE);
             check.setVisibility(item.selected ? View.VISIBLE : View.GONE);
@@ -556,6 +593,10 @@ final class ChatSearchRows extends BaseAdapter {
         String na = stripHandle(a);
         String nb = stripHandle(b);
         return !na.isEmpty() && na.equalsIgnoreCase(nb);
+    }
+
+    private CharSequence byline(ChatSearchIndex.Message message) {
+        return ChatPreview.name(context, ChatPreview.author(context, message), message.gone);
     }
 
     private static String stripHandle(String value) {
@@ -704,11 +745,11 @@ final class ChatSearchRows extends BaseAdapter {
             boolean showYouPrefix = false;
             if (globalDirect) {
                 // A chat nobody could name yet still has a named person in its messages.
-                sender.setText(roomMeta.placeholder && !isSelf && !ChatNames.weak(msg.sender)
-                        ? msg.sender : roomMeta.name);
+                sender.setText(ChatPreview.name(context, roomMeta.placeholder && !isSelf
+                        && !ChatNames.weak(msg.sender) ? msg.sender : roomMeta.name, roomMeta.gone));
                 showYouPrefix = isSelf;
             } else if (globalGroup) {
-                String primaryName = isSelf ? roomMeta.name : msg.sender;
+                CharSequence primaryName = isSelf ? roomMeta.name : byline(msg);
                 showYouPrefix = isSelf;
                 if (!isSelf && !msg.roomName.isEmpty() && !sameIdentity(msg.roomName, msg.sender)) {
                     SpannableStringBuilder sb = new SpannableStringBuilder(primaryName);
@@ -724,14 +765,14 @@ final class ChatSearchRows extends BaseAdapter {
                 boolean appendRoom = item.showRoomLabel && !msg.roomName.isEmpty()
                         && !sameIdentity(msg.roomName, msg.sender);
                 if (appendRoom) {
-                    SpannableStringBuilder sb = new SpannableStringBuilder(msg.sender);
+                    SpannableStringBuilder sb = new SpannableStringBuilder(byline(msg));
                     int sepStart = sb.length();
                     sb.append(" · ").append(msg.roomName);
                     sb.setSpan(new ForegroundColorSpan(metaColor), sepStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     sb.setSpan(new StyleSpan(Typeface.NORMAL), sepStart, sb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     sender.setText(sb);
                 } else {
-                    sender.setText(isSelf ? context.getString(string(context, "you")) : msg.sender);
+                    sender.setText(isSelf ? context.getString(string(context, "you")) : byline(msg));
                 }
             }
 
@@ -976,7 +1017,7 @@ final class ChatSearchRows extends BaseAdapter {
             }
             body.setText(ChatSearchHighlight.markAll(snippet, item.match.matchedTerms, highlightColor));
             String stamp = formatCompactTime(msg.timestamp);
-            meta.setText(msg.sender.isEmpty() ? stamp : msg.sender + " · " + stamp);
+            meta.setText(msg.sender.isEmpty() ? stamp : new SpannableStringBuilder(byline(msg)).append(" · " + stamp));
             meta.setVisibility(View.VISIBLE);
         }
     }
@@ -1030,9 +1071,10 @@ final class ChatSearchRows extends BaseAdapter {
             domain.setText(item.link.domain);
             url.setText(ChatSearchHighlight.markAll(item.link.display, item.match.matchedTerms, highlightColor));
             String stamp = formatCompactTime(msg.timestamp);
-            String prefix = !msg.roomName.isEmpty() && item.showRoomLabel
-                    ? msg.roomName + " · " + msg.sender : msg.sender;
-            meta.setText(prefix.isEmpty() ? stamp : prefix + " · " + stamp);
+            SpannableStringBuilder line = new SpannableStringBuilder();
+            if (!msg.roomName.isEmpty() && item.showRoomLabel) line.append(msg.roomName).append(" · ");
+            if (!msg.sender.isEmpty()) line.append(byline(msg)).append(" · ");
+            meta.setText(line.append(stamp));
         }
     }
 }

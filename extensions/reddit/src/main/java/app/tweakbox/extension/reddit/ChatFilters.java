@@ -26,15 +26,16 @@ import android.widget.TextView;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
-import java.util.Collections;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Anchored filter menu (Screenshot 1 pattern adapted to Reddit).
- * Delegates date selection to {@link ChatDatePicker} and inline From/In/Has picking to the main search bar.
+ * Delegates date selection to {@link DateSheet} and inline From/In/Has picking to the main search bar.
  */
 final class ChatFilters {
+    /** Reddit first tested chat in the summer of 2017. No message can be older. */
+    private static final LocalDate CHAT_INTRODUCED = LocalDate.of(2017, 6, 1);
+
     enum DraftFilter { FROM, IN_CHAT, HAS, KIND }
 
     interface Listener {
@@ -47,10 +48,9 @@ final class ChatFilters {
     private final ViewGroup overlayHost;
     private final ChatQuery.ScopeKind scopeKind;
     private final Listener listener;
-    private final ChatDatePicker datePicker;
+    private final DateSheet dates;
 
     private ChatQuery.FilterSpec spec = ChatQuery.FilterSpec.EMPTY;
-    private Set<LocalDate> activeDays = Collections.emptySet();
     private FrameLayout scrim;
 
     ChatFilters(Context context, ViewGroup overlayHost, ChatQuery.ScopeKind scopeKind, Listener listener) {
@@ -58,15 +58,11 @@ final class ChatFilters {
         this.overlayHost = overlayHost;
         this.scopeKind = scopeKind;
         this.listener = listener;
-        this.datePicker = new ChatDatePicker(context, overlayHost);
+        this.dates = new DateSheet(context, overlayHost);
     }
 
     ChatQuery.FilterSpec spec() { return spec; }
-    boolean isOpen() { return scrim != null || datePicker.isOpen(); }
-
-    void setActiveDays(Set<LocalDate> days) {
-        this.activeDays = days == null ? Collections.emptySet() : days;
-    }
+    boolean isOpen() { return scrim != null || dates.isOpen(); }
 
     void restore(ChatQuery.FilterSpec restored) {
         this.spec = restored == null ? ChatQuery.FilterSpec.EMPTY : restored;
@@ -113,15 +109,37 @@ final class ChatFilters {
 
     void openDatePicker() {
         dismissAll();
-        datePicker.show(spec, activeDays, new ChatDatePicker.Callback() {
-            @Override public void onDateApplied(ChatQuery.FilterSpec next, boolean added) {
-                apply(next, added);
-                listener.onMenuDismissed();
-            }
-            @Override public void onDateDismissed() {
-                listener.onMenuDismissed();
-            }
-        });
+        dates.show(context.getText(string(context, "menu_date")), chosenDates(), CHAT_INTRODUCED, LocalDate.now(),
+                new DateSheet.Callback() {
+                    @Override public void onDateApplied(DateSheet.Choice choice) {
+                        apply(withDates(choice), choice != null);
+                        listener.onMenuDismissed();
+                    }
+
+                    @Override public void onDateDismissed() { listener.onMenuDismissed(); }
+                });
+    }
+
+    private DateSheet.Choice chosenDates() {
+        if (spec.dateOn != null && spec.dateRangeEnd != null) {
+            return DateSheet.Choice.between(spec.dateOn, spec.dateRangeEnd);
+        }
+        if (spec.dateOn != null) return DateSheet.Choice.on(spec.days);
+        if (spec.dateBefore != null && spec.dateAfter != null) {
+            return DateSheet.Choice.between(spec.dateAfter.plusDays(1), spec.dateBefore.minusDays(1));
+        }
+        if (spec.dateBefore != null) return DateSheet.Choice.before(spec.dateBefore);
+        return spec.dateAfter == null ? null : DateSheet.Choice.after(spec.dateAfter);
+    }
+
+    private ChatQuery.FilterSpec withDates(DateSheet.Choice choice) {
+        if (choice == null) return clearDate(spec);
+        switch (choice.mode) {
+            case BEFORE: return clearDate(spec).withBefore(choice.first());
+            case AFTER: return clearDate(spec).withAfter(choice.first());
+            case BETWEEN: return spec.withOn(choice.first(), choice.end);
+            default: return spec.withDays(choice.days);
+        }
     }
 
     String compactDateLabel() {
@@ -157,7 +175,7 @@ final class ChatFilters {
     }
 
     boolean handleBack() {
-        if (datePicker.handleBack()) {
+        if (dates.handleBack()) {
             listener.onMenuDismissed();
             return true;
         }
@@ -169,7 +187,7 @@ final class ChatFilters {
     }
 
     void dismissAll() {
-        datePicker.dismiss();
+        dates.dismiss();
         if (scrim != null && scrim.getParent() == overlayHost) {
             overlayHost.removeView(scrim);
         }
@@ -268,18 +286,7 @@ final class ChatFilters {
                 context.getString(string(context, "menu_date")),
                 activeDate,
                 "icon_calendar_fill",
-                () -> {
-                    dismissAll();
-                    datePicker.show(spec, activeDays, new ChatDatePicker.Callback() {
-                        @Override public void onDateApplied(ChatQuery.FilterSpec next, boolean added) {
-                            apply(next, added);
-                            listener.onMenuDismissed();
-                        }
-                        @Override public void onDateDismissed() {
-                            listener.onMenuDismissed();
-                        }
-                    });
-                },
+                this::openDatePicker,
                 activeDate == null ? null : () -> commitAndDismiss(clearDate(spec), false)));
 
         if (!spec.isEmpty()) {

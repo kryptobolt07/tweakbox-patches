@@ -17,30 +17,31 @@ final class ChatDemand {
     /** The oldest result needed now. Zero when the results do not fill the screen yet. */
     final long settled;
     final boolean whole;
-    private final boolean criteria;
+    /** What a match must satisfy. Rules out more chats once their members are known. Null for complete chats. */
+    final ChatQuery query;
 
     private ChatDemand(String key, Set<String> rooms, ChatHistoryCursor.Window window, long settled,
-                       boolean whole, boolean criteria) {
+                       boolean whole, ChatQuery query) {
         this.key = key;
         this.rooms = rooms;
         this.window = window;
         this.settled = settled;
         this.whole = whole;
-        this.criteria = criteria;
+        this.query = query;
     }
 
     /** Complete chats. The wanted dates come first. */
     static ChatDemand chats(String key, Set<String> rooms, ChatHistoryCursor.Window window) {
-        return new ChatDemand(key, rooms, window, 0, true, true);
+        return new ChatDemand(key, rooms, window, 0, true, null);
     }
 
     /** Enough results from any of these chats. */
     static ChatDemand results(String key, Set<String> rooms, ChatHistoryCursor.Window window, long settled,
-                              boolean criteria) {
-        return new ChatDemand(key, rooms, window, settled, false, criteria);
+                              ChatQuery query) {
+        return new ChatDemand(key, rooms, window, settled, false, query);
     }
 
     int budget(boolean metered) {
-        return whole ? Integer.MAX_VALUE : !criteria ? BROWSE : metered ? SEARCH_METERED : SEARCH;
+        return whole ? Integer.MAX_VALUE : query == null ? BROWSE : metered ? SEARCH_METERED : SEARCH;
     }
 }

@@ -7,6 +7,7 @@ import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.newInstance
+import app.morphe.patcher.opcode
 import app.morphe.patcher.string
 import com.android.tools.smali.dexlib2.Opcode
 
@@ -24,6 +25,77 @@ internal const val CHAT_V2_HOME_SCREEN = "Lcom/reddit/matrix/feature/home/v2/Cha
 internal const val CHAT_HOME_VIEW_MODEL = "Lcom/reddit/matrix/feature/home/ChatHomeViewModel;"
 internal const val CHAT_V2_HOME_VIEW_MODEL = "Lcom/reddit/matrix/feature/home/v2/ChatV2HomeViewModel;"
 internal const val CREDENTIALS = "Lorg/matrix/android/sdk/api/auth/data/Credentials;"
+
+internal const val CHAT_SCREEN = "Lcom/reddit/matrix/feature/chat/ChatScreen;"
+
+// Every way out of a screen removes its entry here: the header arrow, the back button and a finished swipe.
+internal object RemoveScreenFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/navstack/NavStackHostImpl\$removeEntryAt\$2;",
+    name = "invokeSuspend",
+    filters = listOf(
+        methodCall(definingClass = "Ljava/util/List;", name = "get"),
+        opcode(Opcode.CHECK_CAST, location = MatchAfterWithin(4)),
+        fieldAccess(opcode = Opcode.IGET_OBJECT, location = MatchAfterWithin(2)),
+    ),
+)
+
+// A swipe back shows the screen below from its first movement.
+internal object StartBackSwipeFingerprint : Fingerprint(
+    returnType = "Ljava/lang/Object;",
+    parameters = listOf(),
+    filters = listOf(
+        methodCall(definingClass = "Lkotlin/Pair;", name = "component1"),
+        opcode(Opcode.CHECK_CAST, location = MatchAfterWithin(3)),
+        methodCall(definingClass = "Lkotlin/Pair;", name = "component2"),
+        opcode(Opcode.CHECK_CAST, location = MatchAfterWithin(3)),
+        methodCall(returnType = "V", parameters = listOf(), location = MatchAfterWithin(3)),
+        fieldAccess(
+            definingClass = "Lcom/reddit/navstack/AttachLifecycleCallCoordinator\$PredictiveBackDestinationState;",
+            name = "InProgress",
+        ),
+    ),
+)
+
+internal object ChatScreenModelFingerprint : Fingerprint(
+    definingClass = CHAT_SCREEN,
+    returnType = CHAT_VIEW_MODEL,
+    parameters = listOf(),
+)
+
+internal const val ROOM_SETTINGS_SCREEN = "Lcom/reddit/matrix/feature/roomsettings/RoomSettingsScreen;"
+internal const val ROOM_SETTINGS_VIEW_MODEL = "Lcom/reddit/matrix/feature/roomsettings/RoomSettingsViewModel;"
+private const val FUNCTION_0 = "Lkotlin/jvm/functions/Function0;"
+
+internal object RoomSettingsRenderFingerprint : Fingerprint(
+    definingClass = ROOM_SETTINGS_SCREEN,
+    returnType = "V",
+    filters = listOf(
+        literal(-0x103953a7),
+        methodCall(definingClass = ROOM_SETTINGS_SCREEN, returnType = ROOM_SETTINGS_VIEW_MODEL),
+        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately()),
+    ),
+)
+
+// The second filter is the row with the avatar and the name.
+internal object DirectSettingsFingerprint : Fingerprint(
+    returnType = "V",
+    filters = listOf(
+        literal(-0x7501ece8),
+        methodCall(parameters = listOf("Lcom/reddit/matrix/domain/model/RedditUser;", FUNCTION_0, "L", "I"), returnType = "V"),
+    ),
+)
+
+internal object GroupSettingsFingerprint : Fingerprint(
+    returnType = "V",
+    filters = listOf(
+        literal(-0x6ce12206),
+        methodCall(parameters = listOf("L", "L", FUNCTION_0, "Ljava/lang/String;", "L", "I", "I"), returnType = "V"),
+    ),
+)
+
+internal object MuteChatFingerprint : Fingerprint(strings = listOf("OnMuteNotificationPress(newValue="))
+
+internal object LeaveSettingsFingerprint : Fingerprint(name = "hashCode", filters = listOf(literal(-0x46577399)))
 
 // Compose group keys for the pinned build. The first object field read follows the skip branch.
 internal object ChatHeaderActionsFingerprint : Fingerprint(

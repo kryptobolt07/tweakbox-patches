@@ -67,8 +67,7 @@ final class ChatFilterSuggestions {
             String sub = option.duplicateName
                     ? activity.getString(string(activity, "username"), option.username) + " · " + option.shortId()
                     : activity.getString(string(activity, "username"), option.username);
-            if (gone) sub = ChatRoomFilter.label(activity, "status.DELETED") + " · " + sub;
-            ChatPeople.Member asMember = new ChatPeople.Member(option.id, title, option.avatar, 0, false, false);
+            ChatPeople.Member asMember = ChatPeople.Member.person(option.id, title, option.avatar, gone);
             out.add(ChatSearchRows.Item.person(asMember, sub, draftSelections.senders.contains(option.id)));
         }
         return out;

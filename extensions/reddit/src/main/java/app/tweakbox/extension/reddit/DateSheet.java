@@ -20,29 +20,59 @@ import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.Month;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.time.format.TextStyle;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Locale;
-import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 
 /**
- * Standalone Reddit-themed Bottom Sheet Calendar picker (On / Before / After / Between).
- * Uses a constant-height stage with dedicated Month (4x3) and Year (4x3, 12-year page) sub-screens
- * equipped with a Back button so sheet dimensions never jump across months or picker views.
+ * Bottom sheet calendar: single days, before, after, or a range. It knows nothing about who asks. The caller names the
+ * sheet, sets the first and last day that make sense, and gets a {@link Choice} back.
+ * Its height never changes between months and the month and year lists.
  */
-final class ChatDatePicker {
-    private enum Mode { ON, BEFORE, AFTER, BETWEEN }
+final class DateSheet {
+    enum Mode { ON, BEFORE, AFTER, BETWEEN }
     private enum Screen { CALENDAR, MONTHS, YEARS }
 
+    /** Days for {@link Mode#ON}. Otherwise one day, and the last day of a range. */
+    static final class Choice {
+        final Mode mode;
+        final SortedSet<LocalDate> days;
+        final LocalDate end;
+
+        private Choice(Mode mode, SortedSet<LocalDate> days, LocalDate end) {
+            this.mode = mode;
+            this.days = days;
+            this.end = end;
+        }
+
+        static Choice on(Collection<LocalDate> days) { return new Choice(Mode.ON, new TreeSet<>(days), null); }
+        static Choice before(LocalDate day) { return one(Mode.BEFORE, day, null); }
+        static Choice after(LocalDate day) { return one(Mode.AFTER, day, null); }
+        /** Both ends count. */
+        static Choice between(LocalDate start, LocalDate end) {
+            return start.equals(end) ? on(Collections.singleton(start)) : one(Mode.BETWEEN, start, end);
+        }
+
+        private static Choice one(Mode mode, LocalDate day, LocalDate end) {
+            return new Choice(mode, new TreeSet<>(Collections.singleton(day)), end);
+        }
+
+        LocalDate first() { return days.first(); }
+    }
+
     interface Callback {
-        void onDateApplied(ChatQuery.FilterSpec next, boolean added);
+        /** Null when the user cleared the date. */
+        void onDateApplied(Choice choice);
         void onDateDismissed();
     }
 
@@ -51,7 +81,7 @@ final class ChatDatePicker {
     private FrameLayout scrim;
     private Runnable onBackAction;
 
-    ChatDatePicker(Context context, ViewGroup overlayHost) {
+    DateSheet(Context context, ViewGroup overlayHost) {
         this.context = context;
         this.overlayHost = overlayHost;
     }
@@ -78,9 +108,9 @@ final class ChatDatePicker {
         onBackAction = null;
     }
 
-    void show(ChatQuery.FilterSpec current, Set<LocalDate> activeDays, Callback callback) {
+    /** {@code current} may be null. Days outside {@code earliest} and {@code latest} cannot be chosen or browsed. */
+    void show(CharSequence title, Choice current, LocalDate earliest, LocalDate latest, Callback callback) {
         dismiss();
-        final Set<LocalDate> days = activeDays == null ? Collections.emptySet() : activeDays;
         final int brand = accent(context);
         final int brandSoft = Color.argb(0x28, Color.red(brand), Color.green(brand), Color.blue(brand));
         final int surface = color(context, "rdt_body_color");
@@ -96,28 +126,15 @@ final class ChatDatePicker {
         final LocalDate[] primary = {null};
         final LocalDate[] secondary = {null};
 
-        if (current.dateOn != null && current.dateRangeEnd != null && !current.dateRangeEnd.equals(current.dateOn)) {
-            mode[0] = Mode.BETWEEN;
-            primary[0] = current.dateOn;
-            secondary[0] = current.dateRangeEnd;
-        } else if (current.dateOn != null) {
-            mode[0] = Mode.ON;
-            primary[0] = current.dateOn;
-        } else if (current.dateBefore != null && current.dateAfter != null) {
-            mode[0] = Mode.BETWEEN;
-            primary[0] = current.dateAfter.plusDays(1);
-            secondary[0] = current.dateBefore.minusDays(1);
-        } else if (current.dateBefore != null) {
-            mode[0] = Mode.BEFORE;
-            primary[0] = current.dateBefore;
-        } else if (current.dateAfter != null) {
-            mode[0] = Mode.AFTER;
-            primary[0] = current.dateAfter;
+        final TreeSet<LocalDate> picked = new TreeSet<>();
+        if (current != null) {
+            mode[0] = current.mode;
+            primary[0] = current.first();
+            secondary[0] = current.end;
+            if (current.mode == Mode.ON) picked.addAll(current.days);
         }
-        final java.util.TreeSet<LocalDate> picked = new java.util.TreeSet<>();
-        if (mode[0] == Mode.ON) picked.addAll(current.days);
-        final YearMonth[] shownMonth = {YearMonth.from(primary[0] != null ? primary[0] : today)};
-        final int[] yearPageEnd = {today.getYear()};
+        final YearMonth first = YearMonth.from(earliest), last = YearMonth.from(latest);
+        final YearMonth[] shownMonth = {clamp(YearMonth.from(primary[0] != null ? primary[0] : latest), first, last)};
 
         scrim = new FrameLayout(context);
         scrim.setBackgroundColor(Color.argb(0x66, 0, 0, 0));
@@ -165,7 +182,7 @@ final class ChatDatePicker {
         header.setPaddingRelative(dp(context, 18), dp(context, 4), dp(context, 18), dp(context, 8));
 
         TextView titleView = text(context, "Body");
-        titleView.setText(string(context, "menu_date"));
+        titleView.setText(title);
         titleView.setTypeface(titleView.getTypeface(), Typeface.BOLD);
         titleView.setTextColor(fg);
         header.addView(titleView, new LinearLayout.LayoutParams(0, -2, 1));
@@ -260,8 +277,7 @@ final class ChatDatePicker {
         footer.setGravity(Gravity.CENTER_VERTICAL);
         footer.setPaddingRelative(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 18));
 
-        boolean hasActive = current.dateOn != null || current.dateBefore != null || current.dateAfter != null;
-        if (hasActive) {
+        if (current != null) {
             TextView clearBtn = text(context, "Body.Small");
             clearBtn.setText(string(context, "clear_recent"));
             clearBtn.setTextColor(brand);
@@ -272,7 +288,7 @@ final class ChatDatePicker {
             clearBtn.setBackgroundResource(attribute(context, android.R.attr.selectableItemBackground));
             clearBtn.setOnClickListener(v -> {
                 dismiss();
-                callback.onDateApplied(clearDate(current), false);
+                callback.onDateApplied(null);
             });
             footer.addView(clearBtn);
         }
@@ -337,7 +353,7 @@ final class ChatDatePicker {
         subRule.setBackgroundColor(line);
         subScreen.addView(subRule, new LinearLayout.LayoutParams(-1, Math.max(1, dp(context, 1) / 2)));
 
-        // Sub-screen pager bar (<  2026  > or <  2015 – 2026  >)
+        // Months belong to one year at a time. Years are one list.
         LinearLayout subNav = new LinearLayout(context);
         subNav.setOrientation(LinearLayout.HORIZONTAL);
         subNav.setGravity(Gravity.CENTER_VERTICAL);
@@ -360,7 +376,11 @@ final class ChatDatePicker {
         subGrid.setOrientation(LinearLayout.VERTICAL);
         subGrid.setGravity(Gravity.CENTER_VERTICAL);
         subGrid.setPaddingRelative(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 24));
-        subScreen.addView(subGrid, new LinearLayout.LayoutParams(-1, 0, 1f));
+        ScrollView subScroll = new ScrollView(context);
+        subScroll.setFillViewport(true);
+        subScroll.setVerticalFadingEdgeEnabled(true);
+        subScroll.addView(subGrid, new FrameLayout.LayoutParams(-1, -2));
+        subScreen.addView(subScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         // MATCH_PARENT height ensures subScreen always matches calendarScreen's exact measured height!
         stage.addView(subScreen, new FrameLayout.LayoutParams(-1, -1));
@@ -382,7 +402,6 @@ final class ChatDatePicker {
         };
 
         render[0] = () -> {
-            YearMonth maxYm = YearMonth.from(today);
             boolean onSub = screen[0] != Screen.CALENDAR;
             // Keep calendarScreen INVISIBLE (not GONE) when on subScreen so stage height stays 100% locked!
             calendarScreen.setVisibility(onSub ? View.INVISIBLE : View.VISIBLE);
@@ -390,65 +409,45 @@ final class ChatDatePicker {
 
             if (onSub) {
                 subGrid.removeAllViews();
-                if (screen[0] == Screen.YEARS) {
-                    subTitle.setText(string(context, "select_year"));
-                    int startYear = yearPageEnd[0] - 11;
-                    subRangeLabel.setText(startYear + " – " + yearPageEnd[0]);
-                    subNextBtn.setEnabled(yearPageEnd[0] < today.getYear());
-                    subNextBtn.setAlpha(subNextBtn.isEnabled() ? 1f : 0.28f);
+                boolean years = screen[0] == Screen.YEARS;
+                int year = shownMonth[0].getYear();
+                subNav.setVisibility(years ? View.GONE : View.VISIBLE);
+                subTitle.setText(string(context, years ? "select_year" : "select_month"));
+                subRangeLabel.setText(String.valueOf(year));
+                enable(subPrevBtn, year > first.getYear());
+                enable(subNextBtn, year < last.getYear());
 
-                    for (int r = 0; r < 4; r++) {
-                        LinearLayout row = new LinearLayout(context);
+                int choices = years ? last.getYear() - first.getYear() + 1 : 12;
+                LinearLayout row = null;
+                for (int i = 0; i < choices; i++) {
+                    if (i % 3 == 0) {
+                        row = new LinearLayout(context);
                         row.setOrientation(LinearLayout.HORIZONTAL);
-                        for (int c = 0; c < 3; c++) {
-                            int y = startYear + r * 3 + c;
-                            boolean future = y > today.getYear();
-                            boolean sel = y == shownMonth[0].getYear();
-                            TextView cell = gridChoiceCell(String.valueOf(y), sel, future, brand, fg, field);
-                            if (!future) {
-                                cell.setOnClickListener(v -> {
-                                    int clampedMonth = (y == today.getYear()
-                                            && shownMonth[0].getMonthValue() > today.getMonthValue())
-                                            ? today.getMonthValue() : shownMonth[0].getMonthValue();
-                                    shownMonth[0] = YearMonth.of(y, clampedMonth);
-                                    screen[0] = Screen.CALENDAR;
-                                    render[0].run();
-                                });
-                            }
-                            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(context, 52), 1f);
-                            lp.setMargins(dp(context, 6), dp(context, 6), dp(context, 6), dp(context, 6));
-                            row.addView(cell, lp);
-                        }
+                        // An unfinished last row keeps its cells in the same columns.
+                        row.setWeightSum(3f);
                         subGrid.addView(row);
                     }
-                } else {
-                    subTitle.setText(string(context, "select_month"));
-                    subRangeLabel.setText(String.valueOf(shownMonth[0].getYear()));
-                    subNextBtn.setEnabled(shownMonth[0].getYear() < today.getYear());
-                    subNextBtn.setAlpha(subNextBtn.isEnabled() ? 1f : 0.28f);
-
-                    for (int r = 0; r < 4; r++) {
-                        LinearLayout row = new LinearLayout(context);
-                        row.setOrientation(LinearLayout.HORIZONTAL);
-                        for (int c = 0; c < 3; c++) {
-                            int mNum = r * 3 + c + 1;
-                            YearMonth ym = YearMonth.of(shownMonth[0].getYear(), mNum);
-                            boolean future = ym.isAfter(maxYm);
-                            boolean sel = ym.equals(shownMonth[0]);
-                            String label = Month.of(mNum).getDisplayName(TextStyle.SHORT_STANDALONE, locale);
-                            TextView cell = gridChoiceCell(label, sel, future, brand, fg, field);
-                            if (!future) {
-                                cell.setOnClickListener(v -> {
-                                    shownMonth[0] = ym;
-                                    screen[0] = Screen.CALENDAR;
-                                    render[0].run();
-                                });
-                            }
-                            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(context, 52), 1f);
-                            lp.setMargins(dp(context, 6), dp(context, 6), dp(context, 6), dp(context, 6));
-                            row.addView(cell, lp);
-                        }
-                        subGrid.addView(row);
+                    YearMonth target = years ? YearMonth.of(first.getYear() + i, shownMonth[0].getMonth())
+                            : YearMonth.of(year, i + 1);
+                    boolean outside = !years && (target.isBefore(first) || target.isAfter(last));
+                    boolean chosen = target.equals(shownMonth[0]);
+                    TextView cell = gridChoiceCell(years ? String.valueOf(target.getYear())
+                            : target.getMonth().getDisplayName(TextStyle.SHORT_STANDALONE, locale),
+                            chosen, outside, brand, fg, field);
+                    if (!outside) {
+                        cell.setOnClickListener(v -> {
+                            shownMonth[0] = clamp(target, first, last);
+                            screen[0] = Screen.CALENDAR;
+                            render[0].run();
+                        });
+                    }
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(context, 52), 1f);
+                    lp.setMargins(dp(context, 6), dp(context, 6), dp(context, 6), dp(context, 6));
+                    row.addView(cell, lp);
+                    if (chosen) {
+                        View shown = row;
+                        subScroll.post(() -> subScroll.scrollTo(0,
+                                shown.getTop() - (subScroll.getHeight() - shown.getHeight()) / 2));
                     }
                 }
                 return;
@@ -495,8 +494,8 @@ final class ChatDatePicker {
             monthChip.setText(monthName);
             yearChip.setText(String.valueOf(shownMonth[0].getYear()));
 
-            nextMonthBtn.setEnabled(shownMonth[0].isBefore(maxYm));
-            nextMonthBtn.setAlpha(nextMonthBtn.isEnabled() ? 1f : 0.28f);
+            enable(prevMonthBtn, shownMonth[0].isAfter(first));
+            enable(nextMonthBtn, shownMonth[0].isBefore(last));
 
             dayGrid.removeAllViews();
             LocalDate firstOfMonth = shownMonth[0].atDay(1);
@@ -512,7 +511,7 @@ final class ChatDatePicker {
                     FrameLayout cell = new FrameLayout(context);
                     if (dayNum >= 1 && dayNum <= daysInMonth) {
                         LocalDate cellDate = shownMonth[0].atDay(dayNum);
-                        boolean isFuture = cellDate.isAfter(today);
+                        boolean outside = cellDate.isAfter(latest) || cellDate.isBefore(earliest);
                         boolean isPrimary = mode[0] == Mode.ON ? picked.contains(cellDate) : cellDate.equals(primary[0]);
                         boolean isSecondary = mode[0] == Mode.BETWEEN && cellDate.equals(secondary[0]);
                         boolean isEndpoint = isPrimary || isSecondary;
@@ -520,12 +519,11 @@ final class ChatDatePicker {
                         if (mode[0] == Mode.BETWEEN && primary[0] != null && secondary[0] != null) {
                             isInRange = cellDate.isAfter(primary[0]) && cellDate.isBefore(secondary[0]);
                         } else if (mode[0] == Mode.BEFORE && primary[0] != null) {
-                            isInRange = cellDate.isBefore(primary[0]);
+                            isInRange = cellDate.isBefore(primary[0]) && !outside;
                         } else if (mode[0] == Mode.AFTER && primary[0] != null) {
-                            isInRange = cellDate.isAfter(primary[0]) && !isFuture;
+                            isInRange = cellDate.isAfter(primary[0]) && !outside;
                         }
                         boolean isToday = cellDate.equals(today);
-                        boolean hasActivity = days.contains(cellDate);
 
                         if (isInRange) {
                             View band = new View(context);
@@ -553,23 +551,11 @@ final class ChatDatePicker {
                             dayView.setTypeface(dayView.getTypeface(), Typeface.BOLD);
                         } else {
                             dayView.setTextColor(fg);
-                            if (isFuture) dayView.setAlpha(0.28f);
+                            if (outside) dayView.setAlpha(0.28f);
                         }
                         cell.addView(dayView, new FrameLayout.LayoutParams(dp(context, 34), dp(context, 34), Gravity.CENTER));
 
-                        if (hasActivity && !isFuture) {
-                            View dot = new View(context);
-                            GradientDrawable dotBg = new GradientDrawable();
-                            dotBg.setShape(GradientDrawable.OVAL);
-                            dotBg.setColor(isEndpoint ? Color.WHITE : brand);
-                            dot.setBackground(dotBg);
-                            FrameLayout.LayoutParams dotLp = new FrameLayout.LayoutParams(
-                                    dp(context, 4), dp(context, 4), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-                            dotLp.bottomMargin = dp(context, 2);
-                            cell.addView(dot, dotLp);
-                        }
-
-                        if (!isFuture) {
+                        if (!outside) {
                             cell.setBackgroundResource(attribute(context, android.R.attr.selectableItemBackgroundBorderless));
                             cell.setOnClickListener(v -> {
                                 if (mode[0] == Mode.ON) {
@@ -621,19 +607,19 @@ final class ChatDatePicker {
 
         addPresetChip(presetsRow, context.getString(string(context, "today")), field, fg, () -> {
             dismiss();
-            callback.onDateApplied(current.withOn(today, null), true);
+            callback.onDateApplied(Choice.between(today, today));
         });
         addPresetChip(presetsRow, context.getString(string(context, "yesterday")), field, fg, () -> {
             dismiss();
-            callback.onDateApplied(current.withOn(today.minusDays(1), null), true);
+            callback.onDateApplied(Choice.between(today.minusDays(1), today.minusDays(1)));
         });
         addPresetChip(presetsRow, context.getString(string(context, "last_7_days")), field, fg, () -> {
             dismiss();
-            callback.onDateApplied(current.withOn(today.minusDays(6), today), true);
+            callback.onDateApplied(Choice.between(today.minusDays(6), today));
         });
         addPresetChip(presetsRow, context.getString(string(context, "last_30_days")), field, fg, () -> {
             dismiss();
-            callback.onDateApplied(current.withOn(today.minusDays(29), today), true);
+            callback.onDateApplied(Choice.between(today.minusDays(29), today));
         });
 
         monthChip.setOnClickListener(v -> {
@@ -641,65 +627,35 @@ final class ChatDatePicker {
             render[0].run();
         });
         yearChip.setOnClickListener(v -> {
-            int y = shownMonth[0].getYear();
-            int end = today.getYear();
-            while (end - 11 > y) end -= 12;
-            yearPageEnd[0] = end;
             screen[0] = Screen.YEARS;
             render[0].run();
         });
 
         prevMonthBtn.setOnClickListener(v -> {
-            shownMonth[0] = shownMonth[0].minusMonths(1);
+            shownMonth[0] = clamp(shownMonth[0].minusMonths(1), first, last);
             render[0].run();
         });
         nextMonthBtn.setOnClickListener(v -> {
-            YearMonth maxYm = YearMonth.from(today);
-            YearMonth next = shownMonth[0].plusMonths(1);
-            shownMonth[0] = next.isAfter(maxYm) ? maxYm : next;
+            shownMonth[0] = clamp(shownMonth[0].plusMonths(1), first, last);
             render[0].run();
         });
-
         subPrevBtn.setOnClickListener(v -> {
-            if (screen[0] == Screen.YEARS) {
-                yearPageEnd[0] -= 12;
-            } else {
-                shownMonth[0] = shownMonth[0].minusYears(1);
-            }
+            shownMonth[0] = clamp(shownMonth[0].minusYears(1), first, last);
             render[0].run();
         });
         subNextBtn.setOnClickListener(v -> {
-            YearMonth maxYm = YearMonth.from(today);
-            if (screen[0] == Screen.YEARS) {
-                yearPageEnd[0] = Math.min(today.getYear(), yearPageEnd[0] + 12);
-            } else {
-                YearMonth next = shownMonth[0].plusYears(1);
-                shownMonth[0] = next.isAfter(maxYm) ? maxYm : next;
-            }
+            shownMonth[0] = clamp(shownMonth[0].plusYears(1), first, last);
             render[0].run();
         });
 
         applyBtn.setOnClickListener(v -> {
             if (primary[0] == null) return;
-            ChatQuery.FilterSpec next;
-            switch (mode[0]) {
-                case BEFORE:
-                    next = clearDate(current).withBefore(primary[0]);
-                    break;
-                case AFTER:
-                    next = clearDate(current).withAfter(primary[0]);
-                    break;
-                case BETWEEN:
-                    LocalDate end = secondary[0] != null ? secondary[0] : primary[0];
-                    next = current.withOn(primary[0], end.equals(primary[0]) ? null : end);
-                    break;
-                case ON:
-                default:
-                    next = current.withDays(picked);
-                    break;
-            }
+            Choice choice = mode[0] == Mode.BEFORE ? Choice.before(primary[0])
+                    : mode[0] == Mode.AFTER ? Choice.after(primary[0])
+                    : mode[0] == Mode.ON ? Choice.on(picked)
+                    : Choice.between(primary[0], secondary[0] != null ? secondary[0] : primary[0]);
             dismiss();
-            callback.onDateApplied(next, true);
+            callback.onDateApplied(choice);
         });
 
         render[0].run();
@@ -787,8 +743,13 @@ final class ChatDatePicker {
         parent.addView(chip, lp);
     }
 
-    private static ChatQuery.FilterSpec clearDate(ChatQuery.FilterSpec current) {
-        return current.withDays(java.util.Collections.emptySet());
+    static YearMonth clamp(YearMonth month, YearMonth first, YearMonth last) {
+        return month.isBefore(first) ? first : month.isAfter(last) ? last : month;
+    }
+
+    private static void enable(View button, boolean enabled) {
+        button.setEnabled(enabled);
+        button.setAlpha(enabled ? 1f : 0.28f);
     }
 
     private static String formatDate(LocalDate date, Locale locale) {

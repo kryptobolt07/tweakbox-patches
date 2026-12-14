@@ -53,7 +53,7 @@ Reddit replaces a deleted account's profile name with `[deleted]`, but the perso
 3. Sender names on messages.
 4. The room's member list, on the route Reddit's own member loader uses (`_matrix/client/r0/rooms/{roomId}/members`). Asked once, and only for a direct chat that nothing above could name.
 
-Names apply when results are published, so a late name also fixes earlier rows and titles. A person no source can name stays **Unknown user** or Reddit's own placeholder. The conversation header uses the same names. Reddit's own Chats list does not.
+Names apply when results are published, so a late name also fixes earlier rows and titles. A person no source can name is shown as **Username unavailable**. The conversation header uses the same names. Reddit's own Chats list does not.
 
 ## Requests
 
@@ -64,13 +64,14 @@ Names apply when results are published, so a late name also fixes earlier rows a
 | Restart in session-only mode | One traversal per app process |
 | New, changed or left rooms | None. Native sync already reports them. |
 | Search open | One state read, without messages, per room of unknown status. One member list per direct chat that still has no name. Each room is asked once, ever. Chats home does not trigger these lookups. |
+| Filter by people | One member list per group that the search would read next and whose members are unknown. The answer names everyone who is or was there and is saved as account IDs with the directory. |
 | Chat search off | None |
 
 A missing type or portrait never triggers a request. An expired saved cursor restarts once. A repeated cursor, or three pages without a new room, stops the traversal, marks the list partial and waits a day. Short and empty pages are not treated as the end.
 
 ## Storage
 
-The directory shares the account file and the setting in [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) and [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md). Directory version 2 triggers one refresh on upgrade so existing files pick up the `gone` flag. Each page's rooms commit with the position after it. Only changed rooms are rewritten. Raw responses, tokens and member lists are not stored. Session-only mode keeps everything in memory. Clearing deletes it with the messages.
+The directory shares the account file and the setting in [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) and [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md). Directory version 2 triggers one refresh on upgrade so existing files pick up the `gone` flag. Each page's rooms commit with the position after it. Only changed rooms are rewritten. Raw responses and tokens are not stored. Of a member list only the account IDs are. Session-only mode keeps everything in memory. Clearing deletes it with the messages.
 
 ## Counts and diagnosis
 

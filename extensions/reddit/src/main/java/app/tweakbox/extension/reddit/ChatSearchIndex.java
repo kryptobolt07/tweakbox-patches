@@ -1,8 +1,5 @@
 package app.tweakbox.extension.reddit;
 
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -169,32 +166,6 @@ final class ChatSearchIndex {
 
     int totalMessages() {
         return messages.size();
-    }
-
-    // Bound the calendar cache to one immutable room selection per index.
-    private ChatSelections dayRooms;
-    private String dayRoom;
-    private ZoneId dayZone;
-    private Set<LocalDate> dayCache;
-
-    /** Returns local calendar days with at least one cached message in this index (for calendar activity dots). */
-    synchronized Set<LocalDate> activeDays(String onlyRoomId, ChatSelections rooms) {
-        Set<LocalDate> days = new HashSet<>();
-        ZoneId zone = ZoneId.systemDefault();
-        if (rooms == dayRooms && java.util.Objects.equals(dayRoom, onlyRoomId) && zone.equals(dayZone)) {
-            return dayCache;
-        }
-        for (Message m : messages) {
-            if (m.timestamp <= 0) continue;
-            if (onlyRoomId != null && !onlyRoomId.isEmpty() && !onlyRoomId.equals(m.roomId)) continue;
-            if (rooms != ChatSelections.EMPTY && !rooms.contains(m.roomId)) continue;
-            days.add(Instant.ofEpochMilli(m.timestamp).atZone(zone).toLocalDate());
-        }
-        dayRooms = rooms;
-        dayRoom = onlyRoomId;
-        dayZone = zone;
-        dayCache = Collections.unmodifiableSet(days);
-        return dayCache;
     }
 
     List<SenderOption> sendersForRooms(ChatSelections rooms, ChatSelections selected) {

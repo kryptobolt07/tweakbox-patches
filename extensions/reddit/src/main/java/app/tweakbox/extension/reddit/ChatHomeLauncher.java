@@ -33,7 +33,8 @@ import java.lang.ref.WeakReference;
 final class ChatHomeLauncher extends FrameLayout {
     static WeakReference<ChatHomeLauncher> active = new WeakReference<>(null);
     private HomeBinding binding;
-    private ChatSearchMode mode;
+    /** One global search at a time. It can start before Reddit has built this view again. See {@link #returning}. */
+    private static ChatSearchMode mode;
 
     ChatHomeLauncher(Context context) {
         super(context);
@@ -84,14 +85,33 @@ final class ChatHomeLauncher extends FrameLayout {
             if (HOME_STATE.directory.snapshot == null) HOME_STATE.directory.prepare(getContext(), activeSession);
             HOME_STATE.directory.attend(this, isAttachedToWindow() && getWindowVisibility() == VISIBLE, false);
         }
-        if (mode != null && !mode.isNavigating() && !mode.isForSession(activeSession)) {
+        if (mode != null && activeSession != null && !mode.isNavigating() && !mode.isForSession(activeSession)) {
             mode.close(false);
         }
         tryRestoreImmediately();
     }
 
+    static boolean shown() {
+        ChatHomeLauncher launcher = active.get();
+        return launcher != null && launcher.isAttachedToWindow();
+    }
+
+    /** Reddit is about to leave a chat that was opened from results. Cover it before Chats home can show. */
+    static void returning(View chat) {
+        if (mode != null || !chat.isAttachedToWindow()) return;
+        HomeBinding home = ChatSearch.latestHomeBinding();
+        Object screen = home == null ? null : home.screen.get();
+        GlobalReturnState state = HOME_STATE.pendingReturn;
+        Object session = state == null ? null : state.session.get();
+        if (screen == null || session == null) return;
+        HOME_STATE.consumeReturn(session);
+        start(chat, session, screen, state);
+    }
+
     void tryRestoreImmediately() {
         if (mode != null || !isAttachedToWindow()) return;
+        // Chats home can be in place below a chat that is still open.
+        if (HOME_STATE.pendingReturn != null && ChatSearch.inConversation()) return;
         HomeBinding activeBinding = binding != null ? binding : ChatSearch.latestHomeBinding();
         if (activeBinding == null) return;
         Object activeSession = activeBinding.session();
@@ -110,8 +130,12 @@ final class ChatHomeLauncher extends FrameLayout {
         Object screen = binding.screen.get();
         if (session == null || screen == null) return;
         HOME_STATE.syncSession(session);
+        start(this, session, screen, restore);
+    }
+
+    private static void start(View anchor, Object session, Object screen, GlobalReturnState restore) {
         try {
-            mode = ChatSearchMode.openGlobal(this, session, screen, HOME_STATE, restore, () -> mode = null);
+            mode = ChatSearchMode.openGlobal(anchor, session, screen, HOME_STATE, restore, () -> mode = null);
         } catch (RuntimeException exception) {
             if (mode != null) mode.close(false);
             mode = null;
@@ -143,7 +167,8 @@ final class ChatHomeLauncher extends FrameLayout {
     @Override
     protected void onDetachedFromWindow() {
         HOME_STATE.directory.attend(this, false, false);
-        if (mode != null) {
+        // A search that started on the way back belongs to the view that comes next.
+        if (mode != null && active.get() == this) {
             if (mode.isNavigating()) {
                 // Hand ownership to navigatingGlobal so the overlay stays up until the chat draws.
                 mode = null;
