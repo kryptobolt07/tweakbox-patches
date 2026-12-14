@@ -1,3 +1,9 @@
+## [1.1.0-dev.9](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.8...v1.1.0-dev.9) (2026-12-14)
+
+### 🐛 Bug Fixes
+
+* **reddit:** native avatars, back handling, sticky dates, skeletons, scroll-gated fetch and adaptive transitions ([eb2009a](https://github.com/kryptobolt07/tweakbox-patches/commit/eb2009a7ccc1b377d2ec884248734f62e7f42771))
+
 ## [1.1.0-dev.8](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.7...v1.1.0-dev.8) (2026-12-14)
 
 ### ✨ New Features
