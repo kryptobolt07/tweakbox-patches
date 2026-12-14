@@ -20,6 +20,7 @@ final class ChatPreferences {
 
     private static final String MEGABYTES = "saved_megabytes";
     private static final String DAYS = "saved_days";
+    private static final String COPIES = "save_cached";
     /** Offered limits. Zero means no limit and is the default. */
     static final int[] SIZES = {0, 50, 100, 250, 500, 1000};
     static final int[] AGES = {0, 30, 90, 180, 365, 730};
@@ -30,6 +31,10 @@ final class ChatPreferences {
     static int days(Context context) { return Math.max(0, preferences(context).getInt(DAYS, 0)); }
     static void megabytes(Context context, int value) { preferences(context).edit().putInt(MEGABYTES, value).apply(); }
     static void days(Context context, int value) { preferences(context).edit().putInt(DAYS, value).apply(); }
+
+    /** Also save messages that Reddit has cached now and may remove later. The default. */
+    static boolean copies(Context context) { return preferences(context).getBoolean(COPIES, true); }
+    static void copies(Context context, boolean value) { preferences(context).edit().putBoolean(COPIES, value).apply(); }
 
     private static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences(FILE, Context.MODE_PRIVATE);

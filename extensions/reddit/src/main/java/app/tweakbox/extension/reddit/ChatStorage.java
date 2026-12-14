@@ -19,6 +19,9 @@ final class ChatStorage {
     /** Messages sent before this are not saved. */
     private long kept;
     private int unchecked;
+    /** Also save what Reddit has cached. */
+    private boolean copying;
+    private ChatCacheCopy copy = new ChatCacheCopy();
     private boolean restored;
     private boolean listed;
     /** Saving stopped. Downloads then stay in memory for this session. */
@@ -54,12 +57,16 @@ final class ChatStorage {
     private void limits(Context context) {
         bytes = (long) ChatPreferences.megabytes(context) << 20;
         age = ChatPreferences.days(context) * 86_400_000L;
+        copying = ChatPreferences.copies(context);
     }
 
     /** Use changed limits now, also for accounts that are not active. */
     void limit(Context context, ChatCatalog catalog) {
         limits(context);
-        if (store != null) enforce(catalog);
+        if (store != null) {
+            enforce(catalog);
+            if (restored) copy.refresh(catalog);
+        }
         for (File other : files(context)) {
             if (store != null && other.equals(file)) continue;
             try (ChatHistoryDatabase closed = new ChatHistoryDatabase(other, false)) {
@@ -124,6 +131,16 @@ final class ChatStorage {
         store.saveAll(catalog);
         catalog.trim(budget);
         saveDirectory(catalog, pages);
+        copy.refresh(catalog);
+    }
+
+    /** Save a little more of Reddit's cache. Returns false when nothing is left to do. */
+    boolean copy(ChatCatalog catalog) {
+        if (store == null || !copying || copy.done()) return false;
+        requireSpace();
+        int written = copy.step(catalog, store, kept);
+        if (written > 0 && bytes > 0 && (++unchecked >= 25 || copy.done())) enforce(catalog);
+        return !copy.done();
     }
 
     /** Start saving in the middle of a session. The file may be new, so write every room and name once. */
@@ -163,6 +180,7 @@ final class ChatStorage {
             }
 
             @Override public int count(String room) { return open.countOlder(floor, room); }
+            @Override public long floor() { return floor; }
         };
     }
 
@@ -175,6 +193,7 @@ final class ChatStorage {
     void close() {
         store = null;
         restored = listed = false;
+        copy = new ChatCacheCopy();
         if (database != null) {
             database.close();
             database = null;

@@ -59,6 +59,25 @@ final class ChatSearchIndex {
         }
     }
 
+    /** Position of a message in Reddit's cache, and the edit that its text comes from. */
+    static final class Cached {
+        /** First message of the thread. Null in the main stream. */
+        final String stream;
+        final long position;
+        final String edit;
+        final long edited;
+
+        Cached(String stream, long position, String edit, long edited) {
+            this.stream = stream;
+            this.position = position;
+            this.edit = edit;
+            this.edited = edited;
+        }
+
+        /** Grows when the message is edited or gets its first reply. Zero for a message that never changed. */
+        long version(Message row) { return edited * 2 + (row.threadRoot ? 1 : 0); }
+    }
+
     /** Sender identity option for the From filter picker, keyed by stable Matrix userId. */
     static final class SenderOption {
         final String id;
@@ -139,6 +158,13 @@ final class ChatSearchIndex {
             return a.displayName.compareToIgnoreCase(b.displayName);
         });
         return list;
+    }
+
+    /** Messages sent before {@code time}. */
+    int countBefore(long time) {
+        int count = 0;
+        while (count < messages.size() && messages.get(messages.size() - 1 - count).timestamp < time) count++;
+        return count;
     }
 
     int totalMessages() {
@@ -291,6 +317,8 @@ final class ChatSearchIndex {
         boolean threadRoot;
         /** The sender deleted their account. */
         boolean gone;
+        /** Where Reddit's cache has this message. Null for messages from anywhere else. */
+        Cached cached;
 
         Message(String id, String senderId, String sender, long timestamp, String body,
                 String avatar, String roomId, String roomName, String media,

@@ -182,6 +182,7 @@ public class ChatHistoryStoreTest {
                 store.older(floor + 1, room, query, visitor);
             }
             @Override public int count(String room) { return store.countOlder(floor, room); }
+            @Override public long floor() { return floor; }
         };
     }
 

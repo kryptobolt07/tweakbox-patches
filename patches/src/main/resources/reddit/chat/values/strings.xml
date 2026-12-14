@@ -170,6 +170,11 @@
     <string name="tweakbox_reddit_chat_search_saved_oldest">Oldest message</string>
     <string name="tweakbox_reddit_chat_search_saved_size">Space used</string>
     <string name="tweakbox_reddit_chat_search_saved_size_of">%1$s of %2$s</string>
+    <string name="tweakbox_reddit_chat_search_copies">Messages to save</string>
+    <string name="tweakbox_reddit_chat_search_copies_all">All</string>
+    <string name="tweakbox_reddit_chat_search_copies_downloads">Downloads only</string>
+    <string name="tweakbox_reddit_chat_search_copies_all_detail">All: also messages Reddit has on this device now and may remove later</string>
+    <string name="tweakbox_reddit_chat_search_copies_downloads_detail">Downloads only: just what search loads itself. Uses less space, but search may load some messages again</string>
     <string name="tweakbox_reddit_chat_search_limit_size">Storage limit</string>
     <string name="tweakbox_reddit_chat_search_limit_age">Keep messages for</string>
     <string name="tweakbox_reddit_chat_search_limit_none">No limit</string>

@@ -104,6 +104,17 @@ final class ChatHistoryCursor {
         }
     }
 
+    boolean saved(long position) { return saved.at(position) != null; }
+
+    /** Storage now holds these positions. Returns false when it already did. */
+    boolean keep(ChatHistoryRanges stored) {
+        if (saved.covers(stored)) return false;
+        saved.add(stored);
+        empty = false;
+        changed = true;
+        return true;
+    }
+
     long ceiling() { return head; }
     String ranges() { return empty ? "empty" : saved.encode(); }
 

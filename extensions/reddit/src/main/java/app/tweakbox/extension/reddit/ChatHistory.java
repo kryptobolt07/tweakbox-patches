@@ -206,6 +206,56 @@ final class ChatHistory {
         for (ChatHistoryCursor thread : threads.values()) thread.forget(position, time);
     }
 
+    /** The main stream, or a thread whose first message is known. Otherwise null. */
+    ChatHistoryCursor stream(String parent) { return parent == null ? main : threads.get(parent); }
+
+    /** Take over a message from Reddit's cache, to be saved with the next write. */
+    void adopt(ChatSearchIndex.Message row) {
+        if (removed.contains(row.id) || rows.putIfAbsent(row.id, row) != null) return;
+        if (row.threadRoot) roots.add(row.id);
+        dirty.add(row.id);
+        positions.put(row.id, row.cached.position);
+        revise(row);
+    }
+
+    /** Reddit's cache can have a newer edit of a message that search downloaded. */
+    void revise(ChatSearchIndex.Message row) {
+        if (row.cached == null || row.cached.edit == null || removed.contains(row.id)) return;
+        ChatSearchIndex.Message prior = edits.get(row.id);
+        if (prior != null && prior.timestamp >= row.cached.edited) return;
+        dirty.add(row.id);
+        edits.put(row.id, new ChatSearchIndex.Message(row.cached.edit, row.senderId, row.sender, row.cached.edited,
+                row.body, row.avatar, row.roomId, row.roomName, row.media, row.mediaUrl, row.mediaWidth,
+                row.mediaHeight, row.pinned));
+    }
+
+    /** Undo {@link #adopt} in memory. Reddit's cache still has these messages. */
+    void release(java.util.List<ChatSearchIndex.Message> adopted) {
+        for (ChatSearchIndex.Message row : adopted) {
+            if (!rows.remove(row.id, row)) continue;
+            dirty.remove(row.id);
+            positions.remove(row.id);
+            ChatSearchIndex.Message edit = edits.get(row.id);
+            if (edit != null && edit.id.equals(row.cached.edit)) edits.remove(row.id);
+        }
+    }
+
+    /** Reddit removed this from its cache. Search keeps showing it. */
+    void hold(ChatSearchIndex.Message row) {
+        if (row.cached == null || removed.contains(row.id)) return;
+        if (rows.containsKey(row.id)) {
+            revise(row);
+            return;
+        }
+        ChatHistoryCursor stream = stream(row.cached.stream);
+        adopt(row);
+        weight += cost(row);
+        if (stream != null && stream.saved(row.cached.position)) {
+            dirty.remove(row.id);
+            positions.remove(row.id);
+        }
+    }
+
     boolean deleted(String id) { return removed.contains(id); }
     boolean root(String id) { return roots.contains(id); }
     ChatSearchIndex.Message original(String id) { return rows.get(id); }

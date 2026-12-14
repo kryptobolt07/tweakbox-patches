@@ -85,6 +85,34 @@ final class ChatNativeCoverage {
         }
     }
 
+    /**
+     * Count these positions as saved. Call this only when every message at them is written too. Positions up to a
+     * message from before {@code kept} do not count, because that message is not saved.
+     */
+    boolean claim(ChatHistory history, long kept, Iterable<ChatSearchIndex.Message> messages) {
+        Room room = rooms.get(history.state.room.id);
+        if (room == null) return false;
+        Map<String, Long> cuts = new HashMap<>();
+        for (ChatSearchIndex.Message row : messages) {
+            if (row.timestamp >= kept || row.cached == null) continue;
+            cuts.merge(row.cached.stream == null ? "" : row.cached.stream, row.cached.position, Math::max);
+        }
+        boolean claimed = false;
+        for (Map.Entry<String, ChatHistoryRanges> entry : room.streams.entrySet()) {
+            ChatHistoryCursor stream = history.stream(entry.getKey().isEmpty() ? null : entry.getKey());
+            if (stream == null) continue;
+            ChatHistoryRanges ranges = entry.getValue();
+            Long cut = cuts.get(entry.getKey());
+            if (cut != null) {
+                ranges = new ChatHistoryRanges();
+                ranges.add(entry.getValue());
+                ranges.cut(cut, kept);
+            }
+            claimed |= stream.keep(ranges);
+        }
+        return claimed;
+    }
+
     /** Tell one chat's streams what does not need a request. */
     void apply(ChatHistory history, long active) {
         Room room = rooms.get(history.state.room.id);

@@ -50,7 +50,7 @@ final class ChatCache {
 
     private static final String EVENTS_SELECT =
             "SELECT e.roomId,e.eventId,e.originServerTs,e.sender,t.senderName,t.senderAvatar,"
-                    + "e.content,e.type,t.hasAggregation,e.unsignedData FROM event e "
+                    + "e.content,e.type,t.hasAggregation,e.unsignedData,t.parentId,t.seqId,t.scope FROM event e "
                     + "JOIN timeline_event t ON t.roomId=e.roomId AND t.eventId=e.eventId "
                     + "JOIN room_summary r ON r.roomId=e.roomId WHERE ";
 
@@ -61,7 +61,7 @@ final class ChatCache {
 
     // Only real m.replace edits have editionEventType IS NULL; com.reddit.* rows are previews/moderation.
     private static final String EDITS_SELECT =
-            "SELECT d.roomId,d.parentEventId,d.content FROM edition_of_event d "
+            "SELECT d.roomId,d.parentEventId,d.content,d.eventId,d.timestamp FROM edition_of_event d "
                     + "JOIN room_summary r ON r.roomId=d.roomId WHERE ";
 
     private static final String EDITS_FILTER =
@@ -113,7 +113,9 @@ final class ChatCache {
     /** Visits saved messages newest first until the visitor returns false. */
     interface Stored {
         void read(String room, ChatQuery query, java.util.function.Predicate<ChatSearchIndex.Message> visitor);
+        /** Saved messages sent before {@link #floor}. */
         int count(String room);
+        long floor();
     }
 
     /** Hidden chats answer a search or a filter. They do not appear on a screen nobody has searched yet. */
@@ -135,7 +137,9 @@ final class ChatCache {
         int total = index.totalMessages();
         if (stored == null) return total;
         try {
-            return total + stored.count(room);
+            // Storage also has most of what Reddit cached from before that time. Count those messages once.
+            int here = index.countBefore(stored.floor());
+            return total - here + Math.max(here, stored.count(room));
         } catch (RuntimeException closed) {
             return total;
         }
@@ -265,6 +269,7 @@ final class ChatCache {
         ChatNames names = new ChatNames();
         Map<String, String> titles = new HashMap<>();
         Map<String, String> edits = new HashMap<>();
+        Map<String, ChatSearchIndex.Cached> editions = new HashMap<>();
         Map<String, String> userAvatars = new HashMap<>();
         Set<String> blocked = new HashSet<>();
         Map<String, String> portraits = new HashMap<>();
@@ -439,6 +444,7 @@ final class ChatCache {
                     String key = eventKey(cursor.getString(0), cursor.getString(1));
                     if (!edits.containsKey(key) && !cursor.isNull(2)) {
                         edits.put(key, cursor.getString(2));
+                        editions.put(key, new ChatSearchIndex.Cached(null, -1, cursor.getString(3), cursor.getLong(4)));
                     }
                 }
             }
@@ -470,10 +476,12 @@ final class ChatCache {
                             collectThreadParent(threadRoots, roomId, new JSONObject(raw));
                         } catch (JSONException ignored) { }
                     }
+                    ChatSearchIndex.Cached edition = null;
                     if (cursor.getInt(8) != 0) {
                         String edited = edits.get(key);
                         if (edited != null && !edited.isEmpty()) {
                             raw = edited;
+                            edition = editions.get(key);
                         }
                     }
 
@@ -487,6 +495,12 @@ final class ChatCache {
                             cursor.getString(7), raw, pinnedKeys.contains(key));
                     if (msg != null) {
                         byKey.put(key, msg);
+                        if (!cursor.isNull(11) && cursor.isNull(12)) {
+                            String stream = cursor.getString(10);
+                            msg.cached = new ChatSearchIndex.Cached(stream == null || stream.isEmpty() ? null : stream,
+                                    cursor.getLong(11), edition == null ? null : edition.edit,
+                                    edition == null ? 0 : edition.edited);
+                        }
                     } else blocked.add(key);
                 }
             }

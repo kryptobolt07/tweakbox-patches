@@ -47,6 +47,8 @@ final class ChatDirectory {
     private static final long RETRY_MS = 60_000;
     private static final long MAX_RETRY_MS = 1_800_000;
     private static final long LOCAL_REFRESH_MS = 30_000;
+    /** Leaves room for a query or a request between two batches. */
+    private static final long COPY_GAP_MS = 60;
     private static final long PUBLISH_MS = 700;
     /** Pause between requests. */
     private static final long GAP_MS = 200;
@@ -243,6 +245,7 @@ final class ChatDirectory {
             } catch (RuntimeException failure) {
                 storage.failure();
             }
+            wake(0);
             done.run();
         });
     }
@@ -501,6 +504,15 @@ final class ChatDirectory {
             else if (delay > 0) publish(snapshot);
         }
         if (delay < 0) {
+            // Search comes first. Saving what Reddit has cached fills the quiet time.
+            try {
+                if (storage.copy(catalog)) {
+                    wake(COPY_GAP_MS);
+                    return;
+                }
+            } catch (RuntimeException unavailable) {
+                storage.failure();
+            }
             // Nothing is needed. Try the list again later if it did not finish.
             if (!incomplete) return;
             delay = Math.max(1000, refreshAt - SystemClock.elapsedRealtime());

@@ -7,7 +7,7 @@
 
 ## Recommendation
 
-Keep [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md). Read Reddit’s cache first. With saving enabled, retain a compact searchable copy of downloaded history and commit its verified positions in the same transaction. An index of native row IDs alone would lose both snippets and exact matching after cleanup. A saved cursor without those bodies would conceal the gap.
+Keep [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md). Read Reddit’s cache first. With saving enabled, retain a compact searchable copy of downloaded history and, by default, of [Reddit’s cached messages](../../decisions/0016-reddit-chat-save-cached-messages.md), and commit its verified positions in the same transaction. An index of native row IDs alone would lose both snippets and exact matching after cleanup. A saved cursor without those bodies would conceal the gap.
 
 ## Native path
 

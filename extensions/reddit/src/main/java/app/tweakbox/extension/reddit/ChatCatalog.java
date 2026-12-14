@@ -33,7 +33,7 @@ final class ChatCatalog {
     ChatCatalog(ChatCache cache) { base = cache; }
 
     void local(Object session, ChatCache cache) {
-        base = cache;
+        replace(cache);
         rooms.sdk(cache.local);
         try (Cursor c = ChatCache.readSession(session, "SELECT type,contentStr FROM user_account_data "
                 + "WHERE type IN ('com.reddit.pinned_rooms','m.direct')")) {
@@ -49,6 +49,34 @@ final class ChatCatalog {
         names.addAll(cache.names);
         rooms.people(names, cache.userAvatars);
         prune();
+    }
+
+    /** Reddit trims its cache by itself. What it dropped since the last read stays searchable. */
+    void replace(ChatCache cache) {
+        ChatCache before = base;
+        base = cache;
+        if (before == null) return;
+        for (ChatSearchIndex.Message row : before.index.messages) {
+            if (cache.index.ids.contains(row.id)
+                    || cache.blocked.contains(ChatCache.eventKey(row.roomId, row.id))) continue;
+            ChatHistory history = histories.get(row.roomId);
+            if (history == null) continue;
+            long weighed = history.weight;
+            history.hold(row);
+            weight += history.weight - weighed;
+        }
+    }
+
+    java.util.Collection<String> cachedRooms() { return base.index.byRoom.keySet(); }
+
+    List<ChatSearchIndex.Message> cached(String room) {
+        return base.index.byRoom.getOrDefault(room, Collections.emptyList());
+    }
+
+    boolean isCached(String event) { return base != null && base.index.ids.contains(event); }
+
+    boolean claim(ChatHistory history, long kept) {
+        return base.coverage.claim(history, kept, cached(history.state.room.id));
     }
 
     /** Reapply synced pins only when they change, so they cannot undo a newer server answer. */

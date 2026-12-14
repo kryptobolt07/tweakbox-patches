@@ -100,6 +100,11 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 
 ### On-demand fetching, limits, deleted accounts and transitions
 
+`20261215-034846-0FbK1N` (replaces `20261215-033439-4eYARF`), same patches, both applied with fingerprint validation. `./gradlew check buildAndroid` passed with **48 JVM tests**, 6 of them new: each cached message is written once, only new and changed ones later, limits, removal by Reddit during and between sessions, a failed write, and counts. 100,000 synthetic messages with the production tables took 24 MB. **Not tested on a phone.** Check on top of the lists below:
+
+- Open Chats and wait. In **Tweakbox settings → Chat search** the saved message count grows by itself, then stops. Scrolling Chats stays smooth meanwhile.
+- **Messages to save** offers **All** and **Downloads only**. With the second one the count only grows after a search loads older messages.
+
 `20261215-033439-4eYARF` (replaces `20261215-030457-3aeJMV`), same patches, both applied with fingerprint validation. `./gradlew check buildAndroid` passed with **42 JVM tests**, 4 of them new: cached events that are not messages, requests only below the cache, shared requests for scattered holes, and thread time bounds. **Not tested on a phone.** Check on top of the list below:
 
 - Search a word with a date filter and scroll to the end. *Searched back to \<date\>* is never newer than the last result, and dates that Reddit has cached load without a pause.

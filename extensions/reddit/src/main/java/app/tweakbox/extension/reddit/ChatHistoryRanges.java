@@ -29,6 +29,14 @@ final class ChatHistoryRanges {
         for (Span span : other.ranges.values()) add(span.start, span.end, span.first, span.last);
     }
 
+    boolean covers(ChatHistoryRanges other) {
+        for (Span span : other.ranges.values()) {
+            Span here = at(span.start);
+            if (here == null || here.end < span.end) return false;
+        }
+        return true;
+    }
+
     /** The newest known part, or null. */
     Span newest() { return ranges.isEmpty() ? null : ranges.lastEntry().getValue(); }
 

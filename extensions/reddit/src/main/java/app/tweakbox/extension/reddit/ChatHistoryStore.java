@@ -204,6 +204,11 @@ final class ChatHistoryStore {
             return;
         }
         String edit = row.text(11);
+        if (catalog.isCached(id)) {
+            // Reddit's cache has it in memory already. A second copy would only push out older messages.
+            history.restore(id, null, null, row.number(9) != 0);
+            return;
+        }
         long before = history.weight;
         history.restore(id, row.number(3) > 0 ? message(history, row, id, row.number(3)) : null,
                 edit == null ? null : message(history, row, edit, row.number(12)), row.number(9) != 0);
@@ -375,8 +380,24 @@ final class ChatHistoryStore {
         for (ChatHistory history : catalog.histories.values()) {
             if (!catalog.rooms.lost(history.state.room.id)) written.add(history);
         }
-        db.transaction(() -> { for (ChatHistory history : written) write(history); });
-        for (ChatHistory history : written) history.saved();
+        save(written);
+    }
+
+    /** Several chats at once. One transaction costs about the same for one chat as for many. */
+    void save(java.util.Collection<ChatHistory> histories) {
+        db.transaction(() -> { for (ChatHistory history : histories) write(history); });
+        for (ChatHistory history : histories) history.saved();
+    }
+
+    /** See {@link ChatSearchIndex.Cached#version}. Only messages that ever changed. */
+    Map<String, Long> versions(String room) {
+        Map<String, Long> result = new HashMap<>();
+        Long id = ids.get(room);
+        if (id != null) db.read("SELECT event,edited,root FROM message WHERE r=" + id + " AND (root=1 OR edited>0)", row -> {
+            result.put(row.text(0), row.number(1) * 2 + row.number(2));
+            return true;
+        });
+        return result;
     }
 
     void savePage(ChatHistory history) {

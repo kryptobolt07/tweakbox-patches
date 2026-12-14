@@ -54,6 +54,7 @@ final class ChatSettings {
     private final TextView chats;
     private final TextView oldest;
     private final TextView size;
+    private final TextView copies;
     private final TextView sizeLimit;
     private final TextView ageLimit;
     private final TextView note;
@@ -96,6 +97,7 @@ final class ChatSettings {
         ruleParams.topMargin = dp(activity, 6);
         ruleParams.bottomMargin = dp(activity, 2);
         saved.addView(rule, ruleParams);
+        copies = choice("copies", v -> pickCopies());
         sizeLimit = choice("limit_size", v -> pickSizeLimit());
         ageLimit = choice("limit_age", v -> pickAgeLimit());
         updateLimits();
@@ -194,6 +196,7 @@ final class ChatSettings {
     }
 
     private void updateLimits() {
+        copies.setText(string(activity, ChatPreferences.copies(activity) ? "copies_all" : "copies_downloads"));
         sizeLimit.setText(sizeLabel(ChatPreferences.megabytes(activity)));
         ageLimit.setText(ageLabel(ChatPreferences.days(activity)));
     }
@@ -214,6 +217,17 @@ final class ChatSettings {
                     resource(activity, "plurals", ChatSearchUi.PREFIX + "limit_years"), years, years);
         }
         return activity.getString(string(activity, "limit_days"), days);
+    }
+
+    private void pickCopies() {
+        boolean current = ChatPreferences.copies(activity);
+        CharSequence[] labels = {activity.getString(string(activity, "copies_all_detail")),
+                activity.getString(string(activity, "copies_downloads_detail"))};
+        pick("copies", labels, current ? 0 : 1, which -> {
+            if ((which == 0) == current) return;
+            ChatPreferences.copies(activity, which == 0);
+            applyLimit();
+        });
     }
 
     private void pickSizeLimit() {
