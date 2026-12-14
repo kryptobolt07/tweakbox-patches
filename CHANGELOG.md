@@ -1,3 +1,9 @@
+## [1.1.0-dev.7](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.6...v1.1.0-dev.7) (2026-12-14)
+
+### ✨ New Features
+
+* Load and save Reddit chat history automatically and recover names ([69c9d75](https://github.com/kryptobolt07/tweakbox-patches/commit/69c9d75e8abce7428c22d7f4e82e598e0ab75600))
+
 ## [1.1.0-dev.6](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.5...v1.1.0-dev.6) (2026-12-14)
 
 ### ✨ New Features
