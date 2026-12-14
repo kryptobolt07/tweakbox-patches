@@ -50,6 +50,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
@@ -151,7 +152,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     }
 
     private void updateHistoryAction() {
-        historyAction.update(isGlobal() ? activeFilters.rooms.ids() : Collections.singleton(roomId()),
+        historyAction.update(isGlobal() ? ChatRoomFilter.scope(allRooms, activeFilters).ids()
+                        : Collections.singleton(roomId()),
                 draftFilter != null || activeTab == Tab.MEMBERS || (activeTab == Tab.CHATS && !directory.incomplete));
     }
 
@@ -763,7 +765,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     && input.getText().length() == 0) {
                 if (draftFilter != null) {
                     String last = draftFilter == ChatFilters.DraftFilter.FROM ? draftSelections.fromSenderId
-                            : draftFilter == ChatFilters.DraftFilter.IN_CHAT ? draftSelections.inRoomId : draftSelections.hasType;
+                            : draftFilter == ChatFilters.DraftFilter.IN_CHAT ? draftSelections.inRoomId
+                            : draftFilter == ChatFilters.DraftFilter.KIND ? draftSelections.kinds.latest()
+                            : draftSelections.hasType;
                     if (last == null) cancelInlineFilter();
                     else toggleDraft(last, null);
                     return true;
@@ -1283,7 +1287,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         renderUi(true);
 
         input.requestFocus();
-        if (draft != ChatFilters.DraftFilter.HAS) {
+        if (draft != ChatFilters.DraftFilter.HAS && draft != ChatFilters.DraftFilter.KIND) {
             showKeyboard();
         } else {
             hideKeyboard();
@@ -1296,6 +1300,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             case FROM: draftSelections = draftSelections.withFrom(id, name); break;
             case IN_CHAT: draftSelections = draftSelections.withInRoom(id, name); break;
             case HAS: draftSelections = draftSelections.withHas(id); break;
+            case KIND: draftSelections = draftSelections.withKind(id); break;
         }
         updateFilterAffordances();
         renderUi(false);
@@ -1336,6 +1341,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         switch (draft) {
             case FROM: return activity.getString(string(activity, "hint_from"));
             case IN_CHAT: return activity.getString(string(activity, "hint_in"));
+            case KIND: return activity.getString(string(activity, "hint_kind"));
             case HAS:
             default: return activity.getString(string(activity, "hint_has"));
         }
@@ -1349,6 +1355,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         if (!wasSearching && nowSearching) {
             browseStripScrollX = tabScroller.getScrollX();
             priorBrowseTab = activeTab;
+        }
+        // Choosing only types or statuses asks for a list of chats.
+        if (messageFilterAdded && isGlobal() && !next.kinds.ids().isEmpty() && !next.hasMessageConstraint()) {
+            activeTab = Tab.CHATS;
         }
         // A newly applied constraint must show all matching kinds, even from a narrower tab.
         if (messageFilterAdded && (activeTab == Tab.MEMBERS || next.hasType != null
@@ -1417,6 +1427,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                         if (kind == ChatFilterPills.Kind.IN_CHAT) onStartInlineFilter(ChatFilters.DraftFilter.IN_CHAT);
                         else if (kind == ChatFilterPills.Kind.FROM) onStartInlineFilter(ChatFilters.DraftFilter.FROM);
                         else if (kind == ChatFilterPills.Kind.HAS) onStartInlineFilter(ChatFilters.DraftFilter.HAS);
+                        else if (kind == ChatFilterPills.Kind.KIND) onStartInlineFilter(ChatFilters.DraftFilter.KIND);
                         else if (kind == ChatFilterPills.Kind.DATE) {
                             if (keyboardVisible()) hideKeyboard();
                             filters.openDatePicker();
@@ -1518,7 +1529,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                         snapshotMessages, roomModel, shared);
                 if (submitted != revision) return;
 
-                ChatQuery parsed = new ChatQuery(words, filterSpec, scopeKind, roomId(), roomName());
+                ChatSelections rooms = isGlobal() ? ChatRoomFilter.scope(loaded.rooms, filterSpec) : ChatSelections.EMPTY;
+                ChatQuery parsed = new ChatQuery(words, isGlobal() ? filterSpec.withRooms(rooms) : filterSpec,
+                        scopeKind, roomId(), roomName());
                 ChatBrowse matches = !parsed.hasCriteria && loaded.browse != null ? loaded.browse
                         : new ChatBrowse(loaded.index.search(parsed, ChatSearchIndex.Category.MESSAGES));
                 List<ChatSearchIndex.Match> msgs = matches.messages;
@@ -1544,7 +1557,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                         }
                         directory = activeChats;
                     } else {
-                        directory = ChatSearchWorker.filterDirectory(loaded.rooms, words);
+                        directory = ChatSearchWorker.filterDirectory(
+                                ChatRoomFilter.filter(loaded.rooms, filterSpec.kinds), words);
                     }
                 } else if (scopeKind == ChatQuery.ScopeKind.GROUP) {
                     directory = worker.findRoomMembers(roomModel, loaded, words);
@@ -1552,7 +1566,6 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     directory = Collections.emptyList();
                 }
 
-                ChatSelections rooms = isGlobal() ? filterSpec.rooms : ChatSelections.EMPTY;
                 List<ChatSearchIndex.SenderOption> senderOptions = loaded.index.sendersForRooms(rooms, filterSpec.senders);
                 java.util.Set<java.time.LocalDate> days = loaded.index.activeDays(isGlobal() ? null : roomId(), rooms);
 
@@ -1751,8 +1764,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 emptyState.setVisibility(View.VISIBLE);
                 emptyIcon.setImageResource(icon(activity, "icon_search_24"));
                 emptyTitle.setText(string(activity, draftFilter == ChatFilters.DraftFilter.IN_CHAT
+                        || draftFilter == ChatFilters.DraftFilter.KIND
                         ? "no_chats" : "no_senders"));
                 emptyBody.setText(string(activity, draftFilter == ChatFilters.DraftFilter.IN_CHAT
+                        || draftFilter == ChatFilters.DraftFilter.KIND
                         ? "empty_chats_hint" : "empty_members_hint"));
                 emptyBody.setVisibility(View.VISIBLE);
                 emptyAction.setVisibility(View.GONE);
@@ -1934,9 +1949,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     private ChatSearchRows.Item chatRowItem(ChatPeople.Member chat) {
         Integer hitCount = roomMatchCounts.get(chat.id);
         if (hitCount != null && hitCount > 0) {
-            String base = chat.group ? activity.getString(string(activity, "group"))
-                    : activity.getString(string(activity, "username"), chat.username);
-            return ChatSearchRows.Item.person(chat, plural("count", hitCount) + " · " + base, false);
+            return ChatSearchRows.Item.person(chat, plural("count", hitCount) + " · "
+                    + ChatRoomFilter.subtitle(activity, chat), false);
         }
         return ChatSearchRows.Item.person(chat);
     }
@@ -2129,6 +2143,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 input.setSelection(input.length());
                 break;
             case ChatSearchRows.TYPE_PERSON:
+                if (item.person.room && !item.person.openable()) {
+                    Toast.makeText(activity, string(activity, "chat_unavailable"), Toast.LENGTH_SHORT).show();
+                    break;
+                }
                 rememberQuery();
                 if (item.person.room) {
                     if (homeState != null) homeState.recordRecentChat(session, item.person);

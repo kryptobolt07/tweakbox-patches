@@ -34,6 +34,21 @@ final class ChatFilterSuggestions {
             return out;
         }
 
+        if (draftFilter == ChatFilters.DraftFilter.KIND) {
+            for (String[] opt : ChatRoomFilter.OPTIONS) {
+                String label = activity.getString(string(activity, opt[1]));
+                ChatSelections only = ChatSelections.of(java.util.Collections.singleton(opt[0]));
+                int count = ChatRoomFilter.filter(allRooms, only).size();
+                boolean chosen = draftSelections.kinds.contains(opt[0]);
+                if ((count > 0 || chosen) && (needle.isEmpty() || ChatSearchIndex.fold(label).contains(needle))) {
+                    out.add(ChatSearchRows.Item.filterOption(opt[0], label,
+                            activity.getResources().getQuantityString(
+                                    ChatSearchUi.resource(activity, "plurals", ChatSearchUi.PREFIX + "chats"), count, count), opt[2], chosen));
+                }
+            }
+            return out;
+        }
+
         if (draftFilter == ChatFilters.DraftFilter.IN_CHAT) {
             for (ChatPeople.Member room : allRooms) {
                 if (needle.isEmpty() || room.searchable.contains(needle)) {

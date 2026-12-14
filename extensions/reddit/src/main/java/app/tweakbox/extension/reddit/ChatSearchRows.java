@@ -461,8 +461,7 @@ final class ChatSearchRows extends BaseAdapter {
             if (item.subtitle != null) {
                 sub = item.subtitle;
             } else if (person.room) {
-                sub = person.group ? context.getString(string(context, "group"))
-                        : context.getString(string(context, "username"), person.username);
+                sub = ChatRoomFilter.subtitle(context, person);
             } else {
                 String handle = context.getString(string(context, "username"), person.username);
                 sub = handle.equalsIgnoreCase(person.name) ? "" : handle;

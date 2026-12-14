@@ -38,6 +38,7 @@ C02 adds opt-in persistence to the shared C03 reader. A and B record prototype w
 | B02 | Add filters, phrases, boolean operators and date ranges | ChatQuery.java, ChatFilters.java | B01 | Synthetic query checks | done |
 | B03 | Exercise cache, navigation and filters in one device pass | Verification record below | B01, B02, R06 | X8–X14 on x86_64 first | todo |
 | C01 | Unify local reader and verify room parity | [History](history.md) | R02 | H1, H4 (65/65 offline SQLite & perf checks pass) | done |
+| C04 | Inventory every room before filtering and reconcile counts | [Directory](directory.md) | C01 | `ChatRoomsTest` passed, arm64 comparison pending | doing |
 | C03 | Prepare rooms, account pins and a shared session history reader | [History](history.md) | C01 | JVM fixtures, arm64 validation and L3 request counts | doing |
 | C02 | Persist normalized rows and stream coverage per account | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5, restart and rollback fixtures passed, L3 pending | doing |
 
@@ -51,9 +52,15 @@ See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](
 
 ## Room directory
 
-@v2026.49.0 The Android room API exposes v3 rooms and room events. Follow the browser reference for cursor progression only. Start at Chats home. Read account pins separately from room state, merge joined visible private groups and direct chats, and include state and timeline in one paginated room traversal. Process the directory before requesting individual history pages. Reuse SDK rows, account pins and completed pages across both search surfaces. Keep credentials inside the fixed-host read client. See [history](history.md) for scope and limits.
+`@v2026.49.0` `ChatRooms` owns one record per room and the aggregate counts. `ChatRoomState` reads a server entry without judging it. `ChatCatalog` creates a `ChatHistory` only for readable rooms. `ChatRoomPages` resumes one traversal that includes state and timeline. `ChatRoomFilter` holds the type and status tokens and labels. `ChatDirectory` applies the sources in order on its single writer. Rules, requests and limits are in [directory](directory.md).
 
 ## Dead ends
+
+- `@v2026.49.0` Filtering rooms while reading them hid the reason for every missing chat. Register each ID first and decide access afterwards.
+- `@v2026.49.0` Treating a directory as fresh only while every saved room was also in Reddit's cache forced a new traversal after each restart, because Reddit drops inactive rooms. Keep the directory and apply native changes to it.
+- `@v2026.49.0` One state request per untyped room delayed the whole list and dropped refused rooms. Show a fallback name instead.
+
+- `@v2026.49.0` An ID-only index over Reddit’s database loses matches during [startup eviction](native-paging.md#what-survives-a-restart). Driving a live timeline for backfill can also refresh room previews. Prefer read-only reuse and investigate transport separately.
 
 - `@v2026.49.0` Session-only coverage replayed old pages after process death. Persisting a cursor alone would skip missing bodies after a failed write or SDK eviction. Commit projected rows and coverage in one transaction, then recompute SDK-only positions at startup.
 

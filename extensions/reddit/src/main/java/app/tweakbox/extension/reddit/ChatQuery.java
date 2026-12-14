@@ -33,9 +33,11 @@ final class ChatQuery {
 
     /** Immutable structured filter selections from the anchored menu. */
     static final class FilterSpec {
-        static final FilterSpec EMPTY = new FilterSpec(ChatSelections.EMPTY, ChatSelections.EMPTY, ChatSelections.EMPTY, Collections.emptySet(), null, null, null);
+        static final FilterSpec EMPTY = new FilterSpec(ChatSelections.EMPTY, ChatSelections.EMPTY, ChatSelections.EMPTY, Collections.emptySet(), null, null, null, ChatSelections.EMPTY);
 
         final ChatSelections rooms, senders, types;
+        /** Room types and statuses. These narrow chats and need no message. */
+        final ChatSelections kinds;
         final Set<LocalDate> days;
         final String inRoomId;
         final String inRoomLabel;
@@ -49,7 +51,8 @@ final class ChatQuery {
 
         FilterSpec(ChatSelections rooms, ChatSelections senders,
                    ChatSelections types, Set<LocalDate> days, LocalDate dateRangeEnd,
-                   LocalDate dateBefore, LocalDate dateAfter) {
+                   LocalDate dateBefore, LocalDate dateAfter, ChatSelections kinds) {
+            this.kinds = kinds;
             this.rooms = rooms;
             this.senders = senders;
             this.inRoomId = rooms.latest();
@@ -74,6 +77,7 @@ final class ChatQuery {
             if (inRoomId != null) n++;
             if (fromSenderId != null) n++;
             if (hasType != null) n++;
+            if (!kinds.ids().isEmpty()) n++;
             if (dateOn != null) n++;
             if (dateBefore != null) n++;
             if (dateAfter != null) n++;
@@ -87,37 +91,47 @@ final class ChatQuery {
 
         FilterSpec withInRoom(String id, String label) {
             return new FilterSpec(rooms.toggle(id, label), senders,
-                    types, days, dateRangeEnd, dateBefore, dateAfter);
+                    types, days, dateRangeEnd, dateBefore, dateAfter, kinds);
         }
 
         FilterSpec withFrom(String id, String label) {
             return new FilterSpec(rooms, senders.toggle(id, label),
-                    types, days, dateRangeEnd, dateBefore, dateAfter);
+                    types, days, dateRangeEnd, dateBefore, dateAfter, kinds);
         }
 
         FilterSpec withHas(String type) {
             return new FilterSpec(rooms, senders,
-                    types.toggle(type, type), days, dateRangeEnd, dateBefore, dateAfter);
+                    types.toggle(type, type), days, dateRangeEnd, dateBefore, dateAfter, kinds);
+        }
+
+        FilterSpec withKind(String kind) {
+            return new FilterSpec(rooms, senders, types, days, dateRangeEnd, dateBefore, dateAfter,
+                    kinds.toggle(kind, kind));
+        }
+
+        /** Resolve room constraints to IDs, once per query. Messages carry no room type. */
+        FilterSpec withRooms(ChatSelections resolved) {
+            return new FilterSpec(resolved, senders, types, days, dateRangeEnd, dateBefore, dateAfter, kinds);
         }
 
         FilterSpec withOn(LocalDate start, LocalDate endInclusive) {
             return new FilterSpec(rooms, senders,
-                    types, Collections.singleton(start), endInclusive, null, null);
+                    types, Collections.singleton(start), endInclusive, null, null, kinds);
         }
 
         FilterSpec withDays(Set<LocalDate> dates) {
             return new FilterSpec(rooms, senders, types,
-                    Collections.unmodifiableSet(new java.util.TreeSet<>(dates)), null, null, null);
+                    Collections.unmodifiableSet(new java.util.TreeSet<>(dates)), null, null, null, kinds);
         }
 
         FilterSpec withBefore(LocalDate date) {
             return new FilterSpec(rooms, senders,
-                    types, Collections.emptySet(), null, date, dateAfter);
+                    types, Collections.emptySet(), null, date, dateAfter, kinds);
         }
 
         FilterSpec withAfter(LocalDate date) {
             return new FilterSpec(rooms, senders,
-                    types, Collections.emptySet(), null, dateBefore, date);
+                    types, Collections.emptySet(), null, dateBefore, date, kinds);
         }
 
         /** Returns true if before/after bounds leave zero possible days (before <= after + 1). */
@@ -131,7 +145,8 @@ final class ChatQuery {
                     + "|" + (hasType == null ? "" : "has=" + types.signature())
                     + "|" + (dateOn == null ? "" : "on=" + days + (dateRangeEnd == null ? "" : ".." + dateRangeEnd))
                     + "|" + (dateBefore == null ? "" : "before=" + dateBefore)
-                    + "|" + (dateAfter == null ? "" : "after=" + dateAfter);
+                    + "|" + (dateAfter == null ? "" : "after=" + dateAfter)
+                    + (kinds.ids().isEmpty() ? "" : "|kind=" + kinds.signature());
         }
     }
 

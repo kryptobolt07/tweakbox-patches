@@ -25,7 +25,7 @@ import android.widget.TextView;
  * an in-progress draft filter appears as a soft-tinted outlined pill right before the text cursor.
  */
 final class ChatFilterPills {
-    enum Kind { IN_CHAT, FROM, HAS, DATE }
+    enum Kind { IN_CHAT, FROM, HAS, DATE, KIND }
 
     interface Callback {
         View avatar(Kind kind, String individual);
@@ -45,10 +45,13 @@ final class ChatFilterPills {
 
         if (draft != null) {
             Kind kind = draft == ChatFilters.DraftFilter.FROM ? Kind.FROM
-                    : draft == ChatFilters.DraftFilter.IN_CHAT ? Kind.IN_CHAT : Kind.HAS;
-            ChatSelections selected = kind == Kind.FROM ? spec.senders : kind == Kind.IN_CHAT ? spec.rooms : spec.types;
+                    : draft == ChatFilters.DraftFilter.IN_CHAT ? Kind.IN_CHAT
+                    : draft == ChatFilters.DraftFilter.KIND ? Kind.KIND : Kind.HAS;
+            ChatSelections selected = kind == Kind.FROM ? spec.senders : kind == Kind.IN_CHAT ? spec.rooms
+                    : kind == Kind.KIND ? spec.kinds : spec.types;
             for (String id : selected.ids()) {
-                String label = kind == Kind.HAS ? hasLabel(ctx, id) : selected.name(id);
+                String label = kind == Kind.HAS ? hasLabel(ctx, id)
+                        : kind == Kind.KIND ? ChatRoomFilter.label(ctx, id) : selected.name(id);
                 String iconName = kind == Kind.HAS ? hasIcon(id) : draftIcon(draft);
                 addCommittedPill(ctx, container, iconName, label, kind, id, callback, count++ > 0);
             }
@@ -57,6 +60,10 @@ final class ChatFilterPills {
             if (spec.inRoomLabel != null) {
                 addCommittedPill(ctx, container, "icon_chat_fill", spec.inRoomLabel,
                         Kind.IN_CHAT, null, callback, count++ > 0);
+            }
+            if (!spec.kinds.ids().isEmpty()) {
+                addCommittedPill(ctx, container, "icon_users", ChatRoomFilter.label(ctx, spec.kinds),
+                        Kind.KIND, null, callback, count++ > 0);
             }
             if (spec.fromLabel != null) {
                 addCommittedPill(ctx, container, "icon_user_fill", spec.fromLabel,
@@ -205,6 +212,7 @@ final class ChatFilterPills {
         switch (draft) {
             case IN_CHAT: return "icon_chat_fill";
             case FROM: return "icon_user_fill";
+            case KIND: return "icon_users";
             case HAS:
             default: return "icon_attach";
         }
@@ -214,6 +222,7 @@ final class ChatFilterPills {
         switch (draft) {
             case IN_CHAT: return ctx.getString(string(ctx, "prefix_in"));
             case FROM: return ctx.getString(string(ctx, "prefix_from"));
+            case KIND: return ctx.getString(string(ctx, "prefix_kind"));
             case HAS:
             default: return ctx.getString(string(ctx, "prefix_has"));
         }

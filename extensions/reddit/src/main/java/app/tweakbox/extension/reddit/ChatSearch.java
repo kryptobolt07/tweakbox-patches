@@ -156,6 +156,9 @@ public final class ChatSearch {
         Log.w(LOG_TAG, exception == null ? operation : operation + " (" + exception.getClass().getSimpleName() + ")");
     }
 
+    /** Totals only. Callers must never pass an identifier, name, cursor or message. */
+    static void logCounts(String counts) { Log.i(LOG_TAG, counts); }
+
     // ---- Snapshots & bindings -----------------------------------------------------------------
 
     static final class Snapshot {

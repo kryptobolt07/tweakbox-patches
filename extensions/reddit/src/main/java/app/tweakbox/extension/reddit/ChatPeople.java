@@ -22,6 +22,14 @@ final class ChatPeople {
         final boolean group;
         final boolean pinned;
         final String searchable;
+        // Rooms only. People keep the defaults.
+        final ChatRooms.Type type;
+        final ChatRooms.Status status;
+        final boolean hidden;
+        final boolean denied;
+        final boolean readable;
+        final boolean unnamed;
+        final String community;
 
         Member(String id, String displayName, String avatar, int level) {
             this(id, displayName, avatar, level, false, false);
@@ -32,6 +40,19 @@ final class ChatPeople {
         }
 
         Member(String id, String displayName, String avatar, int level, boolean room, boolean group, boolean pinned) {
+            this(id, displayName, avatar, level, room, group, pinned, null);
+        }
+
+        /** An immutable view of one directory room, whatever its status. */
+        Member(ChatRooms.Room room) {
+            this(room.id, title(room), room.avatar.isEmpty() ? null : room.avatar, 0, true,
+                    room.type() != ChatRooms.Type.DIRECT
+                            && (room.type() != ChatRooms.Type.UNKNOWN || room.partner.isEmpty()),
+                    room.pinned(), room);
+        }
+
+        private Member(String id, String displayName, String avatar, int level, boolean room, boolean group,
+                       boolean pinned, ChatRooms.Room source) {
             this.pinned = pinned;
             this.room = room;
             this.group = group;
@@ -42,7 +63,33 @@ final class ChatPeople {
             username = name.startsWith("u/") ? name.substring(2) : name;
             this.avatar = avatar;
             host = level >= 100;
-            searchable = ChatSearchIndex.fold(name + "\nu/" + username + "\n" + local);
+            type = source == null ? null : source.type();
+            status = source == null ? null : source.status;
+            hidden = source != null && source.visibility == 2;
+            denied = source != null && source.denied();
+            readable = source != null && source.readable();
+            // A titled direct chat has a subject, not a username.
+            unnamed = source != null && (source.unnamed() || "reddit_titled_direct".equals(source.kind));
+            community = source == null ? "" : source.community;
+            searchable = ChatSearchIndex.fold(name + "\nu/" + username + "\n" + local
+                    + (community.isEmpty() ? "" : "\nr/" + community));
+        }
+
+        /** Native can show every room it knows except one the account has left or was refused. */
+        boolean openable() {
+            return status != ChatRooms.Status.LEFT && status != ChatRooms.Status.BANNED
+                    && !(denied && status != ChatRooms.Status.JOINED);
+        }
+
+        private static String title(ChatRooms.Room room) {
+            if (!room.unnamed()) return room.name;
+            switch (room.type()) {
+                case DIRECT: return "Direct chat";
+                case GROUP: return "Group chat";
+                case MODMAIL: return room.community.isEmpty() ? "Modmail" : "r/" + room.community;
+                case COMMUNITY: return room.community.isEmpty() ? "Community chat" : "r/" + room.community;
+                default: return "Unnamed chat";
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package app.tweakbox.extension.reddit;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -19,7 +20,7 @@ public class ChatHistoryTest {
                 Collections.emptyList(), Collections.emptyMap(), false, true, owner, Collections.emptySet());
     }
 
-    static JSONObject room(String id) throws Exception {
+    static JSONObject room(String id) throws JSONException {
         JSONArray state = new JSONArray()
                 .put(new JSONObject().put("type", "com.reddit.chat.type")
                         .put("content", new JSONObject().put("type", "direct")))
@@ -29,13 +30,19 @@ public class ChatHistoryTest {
         return new JSONObject().put("room_id", id).put("membership", "join").put("state", state);
     }
 
-    static JSONObject message(int seq) throws Exception {
+    static ChatRoomState state(String id) throws Exception {
+        ChatCatalog catalog = new ChatCatalog(empty("me"));
+        catalog.add(room(id));
+        return catalog.histories.get(id).state;
+    }
+
+    static JSONObject message(int seq) throws JSONException {
         return new JSONObject().put("event_id", "$" + seq).put("type", "m.room.message")
                 .put("seq_id", "r.s" + seq).put("sender", "peer").put("origin_server_ts", 1000 + seq)
                 .put("content", new JSONObject().put("msgtype", "m.text").put("body", "message " + seq));
     }
 
-    @Test public void traverseOnceResumeAtFailedPageAndPinOnlyVisibleRooms() throws Exception {
+    @Test public void traverseOnceResumeAtFailedPageAndKeepEveryRoom() throws Exception {
         ChatCatalog catalog = new ChatCatalog(empty("me"));
         ChatRoomPages pages = new ChatRoomPages();
         JSONObject first = new JSONObject().put("rooms", new JSONArray().put(room("a"))
@@ -48,31 +55,22 @@ public class ChatHistoryTest {
             if (calls.size() == 2) throw new IOException();
             return cursor == null ? first : last;
         };
-        assertThrows(IOException.class, () -> pages.collect(catalog, source));
-        pages.collect(catalog, source);
-        pages.collect(catalog, source);
+        assertThrows(IOException.class, () -> pages.collect(catalog, source, () -> {}));
+        pages.collect(catalog, source, () -> {});
+        pages.collect(catalog, source, () -> {});
         assertEquals(Arrays.asList(null, "after-a", "after-a"), calls);
-        catalog.pins(new JSONObject().put("rooms", new JSONArray().put("hidden").put("b").put("b")), true);
+        catalog.pins(new JSONObject().put("rooms", new JSONArray().put("hidden").put("b").put("b")));
         ChatCache snapshot = catalog.snapshot();
-        assertEquals(2, snapshot.rooms.size());
-        assertEquals("b", snapshot.rooms.get(0).id);
-        assertTrue(snapshot.rooms.get(0).pinned);
-        assertFalse(snapshot.rooms.get(1).pinned);
-        assertEquals("mxc://chat/b", snapshot.rooms.get(0).avatar);
-    }
-
-    @Test public void requestOnlyMissingJoinedRoomStateOnce() throws Exception {
-        ChatCatalog catalog = new ChatCatalog(empty("me"));
-        catalog.add(room("known"));
-        catalog.add(room("other").put("membership", "leave"));
-        catalog.add(room("missing").put("state", new JSONArray()));
-        JSONObject response = room("missing");
-        List<String> requests = new ArrayList<>();
-        ChatRoomPages.Source source = id -> { requests.add(id); return response; };
-        catalog.resolveMissing(source);
-        catalog.resolveMissing(source);
-        assertEquals(Collections.singletonList("missing"), requests);
-        assertEquals(2, catalog.snapshot().rooms.size());
+        assertEquals(4, snapshot.rooms.size());
+        assertEquals("hidden", snapshot.rooms.get(0).id);
+        assertTrue(snapshot.rooms.get(0).pinned && snapshot.rooms.get(0).hidden);
+        assertEquals("b", snapshot.rooms.get(1).id);
+        assertEquals("mxc://chat/b", snapshot.rooms.get(1).avatar);
+        assertFalse(snapshot.rooms.get(2).pinned);
+        assertEquals(ChatRooms.Status.REQUEST, snapshot.roomById.get("invite").status);
+        // A request is listed, but nothing may read its messages.
+        assertFalse(catalog.histories.containsKey("invite"));
+        assertTrue(catalog.histories.containsKey("hidden"));
     }
 
     @Test public void cyclicRoomCursorDoesNotLoopOrRetryCompletedPages() throws Exception {
@@ -81,8 +79,8 @@ public class ChatHistoryTest {
         JSONObject same = new JSONObject().put("rooms", new JSONArray()).put("next_batch", "same");
         List<String> calls = new ArrayList<>();
         ChatRoomPages.Source source = cursor -> { calls.add(cursor); return same; };
-        assertThrows(IOException.class, () -> pages.collect(catalog, source));
-        assertThrows(IOException.class, () -> pages.collect(catalog, source));
+        assertThrows(IOException.class, () -> pages.collect(catalog, source, () -> {}));
+        assertThrows(IOException.class, () -> pages.collect(catalog, source, () -> {}));
         assertEquals(Arrays.asList(null, "same"), calls);
     }
 
@@ -138,7 +136,7 @@ public class ChatHistoryTest {
     }
 
     @Test public void rejectsWrongRoomAndInvalidCursorWithoutAdvancing() throws Exception {
-        ChatHistory history = new ChatHistory(ChatRoomState.read(room("one"), "me", null));
+        ChatHistory history = new ChatHistory(state("one"));
         history.main.head(40);
         JSONArray wrong = new JSONArray().put(message(38).put("room_id", "two"));
         assertThrows(IOException.class, () -> history.ingest(wrong, history.main));

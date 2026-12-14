@@ -5,6 +5,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -22,14 +23,15 @@ final class ChatHistoryStore {
         @Override void close();
     }
 
-    private static final long FRESH_MS = 10 * 60_000L;
+    // Raise when stored directory rows change meaning. An unknown version starts a new traversal.
+    private static final int DIRECTORY = 1;
+    private static final String ROOM = "INSERT OR REPLACE INTO directory VALUES(?,?,?,?,?,?,?,?)";
     private static final String MESSAGE = "INSERT OR REPLACE INTO message VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)";
     private static final String STREAM = "INSERT OR REPLACE INTO stream VALUES(?,?,?,?)";
     private final Database db;
     private final Map<String, Long> ids = new HashMap<>();
     private final Set<String> excluded = new HashSet<>();
     private final Map<Long, ChatHistory> loaded = new HashMap<>();
-    private long lastSync;
     private long nextId;
 
     static String filename(String me) {
@@ -48,16 +50,18 @@ final class ChatHistoryStore {
     ChatHistoryStore(Database db) {
         this.db = db;
         db.transaction(() -> {
-            db.write("CREATE TABLE IF NOT EXISTS metadata(version INTEGER PRIMARY KEY, refreshed INTEGER)");
-            db.write("INSERT OR IGNORE INTO metadata VALUES(1,0)");
+            db.write("DROP TABLE IF EXISTS metadata");
             db.write("CREATE TABLE IF NOT EXISTS room(id INTEGER PRIMARY KEY, name TEXT UNIQUE, disabled INTEGER)");
             db.write("CREATE TABLE IF NOT EXISTS message(r INTEGER, event TEXT, sender TEXT, sent INTEGER,"
                     + "body TEXT, media TEXT, url TEXT, w INTEGER, h INTEGER, root INTEGER, deleted INTEGER,"
                     + "edit TEXT, edited INTEGER, display TEXT, PRIMARY KEY(r,event)) WITHOUT ROWID");
             db.write("CREATE TABLE IF NOT EXISTS stream(r INTEGER, parent TEXT, head INTEGER, positions TEXT,"
                     + "PRIMARY KEY(r,parent)) WITHOUT ROWID");
+            db.write("CREATE TABLE IF NOT EXISTS directory(r INTEGER PRIMARY KEY, state INTEGER, kind TEXT,"
+                    + "title TEXT, avatar TEXT, partner TEXT, community TEXT, active INTEGER)");
+            db.write("CREATE TABLE IF NOT EXISTS progress(version INTEGER PRIMARY KEY, position TEXT,"
+                    + "due INTEGER, partial INTEGER)");
         });
-        db.read("SELECT refreshed FROM metadata WHERE version=1", row -> lastSync = row.number(0));
         db.read("SELECT id,name,disabled FROM room", row -> {
             ids.put(row.text(1), row.number(0));
             nextId = Math.max(nextId, row.number(0));
@@ -65,10 +69,30 @@ final class ChatHistoryStore {
         });
     }
 
-    boolean fresh(long now, Set<String> visible) {
-        return lastSync > 0 && now >= lastSync && now - lastSync < FRESH_MS
-                && !ids.isEmpty() && visible.containsAll(ids.keySet());
+    /** Restore the directory before live sources, then the traversal position it belongs to. */
+    void directory(ChatRooms rooms, ChatRoomPages pages, long now) {
+        db.read("SELECT n.name,d.state,d.kind,d.title,d.avatar,d.partner,d.community,d.active "
+                + "FROM directory d JOIN room n ON n.id=d.r", row -> rooms.restore(row.text(0), row.number(1),
+                row.text(2), row.text(3), row.text(4), row.text(5), row.text(6), row.number(7)));
+        db.read("SELECT position,due,partial FROM progress WHERE version=" + DIRECTORY,
+                row -> pages.restore(row.text(0), row.number(1), row.number(2) != 0, now));
     }
+
+    /** A page's rooms and the position after it commit together. Message rows are separate. */
+    void saveDirectory(ChatRooms rooms, ChatRoomPages pages) {
+        List<ChatRooms.Room> changed = rooms.changed();
+        db.transaction(() -> {
+            for (ChatRooms.Room room : changed) {
+                db.write(ROOM, identify(room.id), room.encode(), optional(room.kind), optional(room.name),
+                        optional(room.avatar), optional(room.partner), optional(room.community), room.active);
+            }
+            if (pages.due > 0) db.write("INSERT OR REPLACE INTO progress VALUES(?,?,?,?)",
+                    DIRECTORY, pages.cursor(), pages.due, pages.partial() ? 1 : 0);
+        });
+        rooms.saved();
+    }
+
+    private static String optional(String value) { return value.isEmpty() ? null : value; }
 
     void clearRoom(String room) {
         db.transaction(() -> {
@@ -95,25 +119,18 @@ final class ChatHistoryStore {
         return id;
     }
 
-    /** Drop revoked rooms, including their coverage. Absence on a partial directory is not revocation. */
-    void reconcile(ChatCatalog catalog, boolean complete, long refreshed) {
-        Set<String> purge = new HashSet<>();
-        for (String room : ids.keySet()) {
-            if (catalog.excluded(room) || (complete && !catalog.histories.containsKey(room))) purge.add(room);
+    /**
+     * Drop messages and coverage of rooms with confirmed loss of access. The directory keeps its row and status.
+     * Absence from any listing is not evidence.
+     */
+    void reconcile(ChatCatalog catalog) {
+        Set<Long> purge = new HashSet<>();
+        for (Map.Entry<String, Long> entry : ids.entrySet()) {
+            if (catalog.rooms.lost(entry.getKey())) purge.add(entry.getValue());
         }
-        db.transaction(() -> {
-            for (String room : purge) {
-                long id = ids.get(room);
-                removeRows(id);
-                db.write("DELETE FROM room WHERE id=?", id);
-            }
-            if (refreshed > 0) db.write("UPDATE metadata SET refreshed=? WHERE version=1", refreshed);
-        });
-        for (String room : purge) {
-            loaded.remove(ids.remove(room));
-            excluded.remove(room);
-        }
-        if (refreshed > 0) lastSync = refreshed;
+        if (purge.isEmpty()) return;
+        db.transaction(() -> { for (long id : purge) removeRows(id); });
+        loaded.keySet().removeAll(purge);
     }
 
     void restore(ChatCatalog catalog) {
@@ -121,7 +138,7 @@ final class ChatHistoryStore {
         for (Map.Entry<String, Long> entry : ids.entrySet()) {
             String id = entry.getKey();
             ChatHistory history = catalog.histories.get(id);
-            if (history == null || loaded.get(entry.getValue()) == history || catalog.excluded(id) || excluded.contains(id)) continue;
+            if (history == null || loaded.get(entry.getValue()) == history || excluded.contains(id)) continue;
             rooms.put(entry.getValue(), history);
         }
         if (rooms.isEmpty()) return;
@@ -163,7 +180,7 @@ final class ChatHistoryStore {
         db.transaction(() -> {
             for (ChatHistory history : catalog.histories.values()) {
                 String room = history.state.room.id;
-                if (!catalog.excluded(room) && !excluded.contains(room)) write(history);
+                if (!catalog.rooms.lost(room) && !excluded.contains(room)) write(history);
             }
         });
         for (ChatHistory history : catalog.histories.values()) {

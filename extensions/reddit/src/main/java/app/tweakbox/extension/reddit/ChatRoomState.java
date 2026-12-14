@@ -4,22 +4,34 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
-/** Directory metadata, scoped to one joined conversation. */
+/** What one server response says about one room. Absent fields stay empty and never imply an answer. */
 final class ChatRoomState {
     final Map<String, String> names = new HashMap<>();
     final Map<String, String> portraits = new HashMap<>();
-    ChatPeople.Member room;
+    private final Set<String> others = new LinkedHashSet<>();
+    String id = "", kind = "", name = "", avatar, partner, community = "";
+    ChatRooms.Status status = ChatRooms.Status.UNKNOWN;
+    int visibility;
+    long active;
     JSONObject pins;
-    boolean excluded;
-    String partner;
+    /** Set after merging, for history projection only. */
+    ChatPeople.Member room;
 
     static JSONArray events(JSONObject object, String key) {
         JSONArray array = object.optJSONArray(key);
         if (array != null) return array;
         JSONObject nested = object.optJSONObject(key);
         return nested == null ? null : nested.optJSONArray("events");
+    }
+
+    static JSONArray timeline(JSONObject raw) {
+        JSONArray events = events(raw, "chunk");
+        if (events == null) events = events(raw, "timeline");
+        return events == null ? raw.optJSONArray("events") : events;
     }
 
     static String image(String url) {
@@ -29,36 +41,56 @@ final class ChatRoomState {
                 || url.startsWith("https://www.redditstatic.com/") ? url.replace("&amp;", "&") : null;
     }
 
-    static ChatRoomState read(JSONObject raw, String me, ChatPeople.Member local) {
+    /** History needs a projected room even when this session has not listed it yet. */
+    static ChatRoomState of(ChatRooms.Room room) {
+        ChatRoomState state = new ChatRoomState();
+        state.id = room.id;
+        state.room = room.member();
+        if (room.type() == ChatRooms.Type.DIRECT && !room.partner.isEmpty()) {
+            if (!room.unnamed()) state.names.put(room.partner, room.name);
+            if (!ChatRooms.weakAvatar(room.avatar)) state.portraits.put(room.partner, room.avatar);
+        }
+        return state;
+    }
+
+    static ChatRoomState read(JSONObject raw, String me) {
         ChatRoomState result = new ChatRoomState();
-        String id = raw.optString("room_id");
-        String membership = raw.optString("membership", "");
-        String kind = "", name = "", avatar = null;
-        JSONArray state = events(raw, "state");
-        JSONArray account = events(raw, "account_data");
-        result.excluded = raw.optBoolean("hidden");
-        for (JSONArray batch : new JSONArray[]{state, account}) {
+        result.id = raw.optString("room_id", "");
+        ChatRooms.Status listed = ChatRooms.Status.of(raw.optString("membership", ""));
+        ChatRooms.Status own = ChatRooms.Status.UNKNOWN;
+        if (raw.has("hidden")) result.visibility = raw.optBoolean("hidden") ? 2 : 1;
+        // Invites carry stripped state. Full state, when present, is read last and wins.
+        for (String key : new String[]{"invite_state", "state", "account_data"}) {
+            JSONArray batch = events(raw, key);
             for (int i = 0; batch != null && i < batch.length(); i++) {
                 JSONObject event = batch.optJSONObject(i);
                 JSONObject content = event == null ? null : event.optJSONObject("content");
                 if (content == null) continue;
                 switch (event.optString("type")) {
                     case "com.reddit.chat.type":
-                        kind = content.optString("type");
+                        result.kind = content.optString("type", "");
                         JSONArray participants = content.optJSONArray("participants");
                         for (int p = 0; participants != null && p < participants.length(); p++) {
-                            String uid = participants.optString(p);
-                            if (!me.equals(uid)) result.partner = uid;
+                            String uid = participants.optString(p, "");
+                            if (!uid.isEmpty() && !uid.equals(me)) result.others.add(uid);
                         }
                         break;
-                    case "com.reddit.hidden_chat": result.excluded |= content.optBoolean("hidden"); break;
-                    case "m.room.name": name = content.optString("name", ""); break;
-                    case "m.room.avatar": avatar = image(content.optString("url")); break;
+                    case "com.reddit.hidden_chat":
+                        if (content.has("hidden")) result.visibility = content.optBoolean("hidden") ? 2 : 1;
+                        break;
+                    case "com.reddit.subreddit": result.community = content.optString("name", ""); break;
+                    case "m.room.name": result.name = content.optString("name", ""); break;
+                    case "m.room.avatar": result.avatar = image(content.optString("url")); break;
                     case "m.room.pinned_events": result.pins = event; break;
                     case "m.room.member":
-                        String user = event.optString("state_key");
-                        if (me.equals(user)) membership = content.optString("membership");
-                        else if ("join".equals(content.optString("membership"))) result.partner = user;
+                        String user = event.optString("state_key", "");
+                        String membership = content.optString("membership", "");
+                        if (user.isEmpty()) break;
+                        if (user.equals(me)) own = ChatRooms.Status.of(membership);
+                        else {
+                            result.others.add(user);
+                            if ("join".equals(membership)) result.partner = user;
+                        }
                         String display = content.optString("displayname", "");
                         if (!display.isEmpty()) result.names.put(user, display);
                         String url = image(content.optString("avatar_url"));
@@ -67,31 +99,32 @@ final class ChatRoomState {
                 }
             }
         }
-        boolean group = kind.isEmpty() && local != null ? local.group : "private_group".equals(kind);
-        boolean direct = "direct".equals(kind) || "reddit_titled_direct".equals(kind);
-        result.excluded |= (!membership.isEmpty() && !"join".equalsIgnoreCase(membership))
-                || (!kind.isEmpty() && !group && !direct);
-        if (id.isEmpty() || result.excluded || (local == null && (membership.isEmpty() || kind.isEmpty()))) return result;
-        if (!group) {
-            if (name.isEmpty()) name = result.names.getOrDefault(result.partner, "");
-            avatar = result.portraits.getOrDefault(result.partner, avatar);
+        // When both exist and disagree, keep the one that grants less.
+        result.status = listed == ChatRooms.Status.UNKNOWN || (listed == ChatRooms.Status.JOINED
+                && own != ChatRooms.Status.UNKNOWN) ? own : listed;
+        boolean direct = "direct".equals(result.kind) || "reddit_titled_direct".equals(result.kind);
+        // A departed partner still names a direct chat. Several people in an untyped room name nobody.
+        if (direct ? result.partner == null && !result.others.isEmpty() : result.others.size() == 1) {
+            result.partner = result.others.iterator().next();
+        } else if (!direct) result.partner = null;
+        JSONArray events = timeline(raw);
+        for (int i = 0; events != null && i < events.length(); i++) {
+            JSONObject event = events.optJSONObject(i);
+            if (event != null) result.active = Math.max(result.active, event.optLong("origin_server_ts"));
         }
-        if (local != null) {
-            if (name.isEmpty()) name = local.name;
-            if (avatar == null) avatar = local.avatar;
-        }
-        if (name.isEmpty() && group) {
-            StringBuilder members = new StringBuilder();
-            for (Map.Entry<String, String> entry : result.names.entrySet()) {
-                if (me.equals(entry.getKey())) continue;
-                if (members.length() > 0) members.append(", ");
-                members.append(entry.getValue());
-                if (members.length() >= 64) break;
-            }
-            name = members.toString();
-        }
-        result.room = new ChatPeople.Member(id, name.isEmpty() ? (group ? "Group chat" : "Direct chat") : name,
-                avatar, 0, true, group);
         return result;
+    }
+
+    /** Native builds an unnamed group's title from its members. Keep it short. */
+    String everyone() {
+        StringBuilder members = new StringBuilder();
+        for (String user : others) {
+            String name = names.get(user);
+            if (name == null) continue;
+            if (members.length() > 0) members.append(", ");
+            members.append(name);
+            if (members.length() >= 64) break;
+        }
+        return members.toString();
     }
 }

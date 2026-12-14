@@ -140,7 +140,7 @@
     <string name="tweakbox_reddit_chat_search_history_retry">History paused · Retry</string>
     <string name="tweakbox_reddit_chat_search_storage_title">Search storage</string>
     <string name="tweakbox_reddit_chat_search_storage_wait">Finish loading your chat list before changing storage.</string>
-    <string name="tweakbox_reddit_chat_search_storage_consent">Save searchable history for this account on this device? Downloaded messages and progress will be available after restarting. You can delete them from Search storage. Reddit’s own cache is separate.</string>
+    <string name="tweakbox_reddit_chat_search_storage_consent">Save searchable history and your chat list for this account on this device? Downloaded messages and progress will be available after restarting. You can delete them from Search storage. Reddit’s own cache is separate.</string>
     <string name="tweakbox_reddit_chat_search_storage_enable">Save history</string>
     <string name="tweakbox_reddit_chat_search_storage_search">Save and search</string>
     <string name="tweakbox_reddit_chat_search_storage_once">This session</string>
@@ -150,6 +150,31 @@
     <string name="tweakbox_reddit_chat_search_storage_room">Clear this chat</string>
     <string name="tweakbox_reddit_chat_search_storage_disable">Disable and clear all</string>
     <string name="tweakbox_reddit_chat_search_storage_delete">Delete</string>
-    <string name="tweakbox_reddit_chat_search_storage_clear_all">Delete all saved search history for this account on this device and stop saving? Your Reddit chats will stay intact.</string>
+    <string name="tweakbox_reddit_chat_search_storage_clear_all">Delete all saved search history and the saved chat list for this account on this device and stop saving? Your Reddit chats will stay intact.</string>
     <string name="tweakbox_reddit_chat_search_storage_clear_room">Remove saved messages and progress for this chat? Searching older messages again will resume saving. Your Reddit chat will stay intact.</string>
+    <string name="tweakbox_reddit_chat_search_menu_kind">Chat type or status</string>
+    <string name="tweakbox_reddit_chat_search_hint_kind">Choose types or statuses…</string>
+    <string name="tweakbox_reddit_chat_search_prefix_kind">chats:</string>
+    <string name="tweakbox_reddit_chat_search_kind_direct">Direct</string>
+    <string name="tweakbox_reddit_chat_search_kind_modmail">Modmail</string>
+    <string name="tweakbox_reddit_chat_search_kind_community">Community</string>
+    <string name="tweakbox_reddit_chat_search_kind_unknown">Other type</string>
+    <string name="tweakbox_reddit_chat_search_status_joined">Joined</string>
+    <string name="tweakbox_reddit_chat_search_status_hidden">Hidden</string>
+    <string name="tweakbox_reddit_chat_search_status_request">Request</string>
+    <string name="tweakbox_reddit_chat_search_status_left">Left</string>
+    <string name="tweakbox_reddit_chat_search_status_banned">Banned</string>
+    <string name="tweakbox_reddit_chat_search_status_unknown">Status unknown</string>
+    <string name="tweakbox_reddit_chat_search_status_no_history">History unavailable</string>
+    <string name="tweakbox_reddit_chat_search_chat_unavailable">You can’t open this chat because you’re no longer in it</string>
+    <string name="tweakbox_reddit_chat_search_directory_refresh">Refresh chat list</string>
+    <string name="tweakbox_reddit_chat_search_directory_complete">Chat list: %1$d chats. Messages can be searched in %2$d.</string>
+    <string name="tweakbox_reddit_chat_search_directory_partial">Chat list: %1$d chats so far. Loading has not finished. Messages can be searched in %2$d.</string>
+    <string name="tweakbox_reddit_chat_search_directory_types">Direct %1$d · Group %2$d · Modmail %3$d · Community %4$d · Other %5$d</string>
+    <string name="tweakbox_reddit_chat_search_directory_statuses">Joined %1$d · Requests %2$d · Left %3$d · Banned %4$d · Unknown %5$d · Hidden %6$d · Unnamed %7$d · Refused %8$d</string>
+    <string name="tweakbox_reddit_chat_search_directory_sources">Found in Reddit’s app cache %1$d · Server list %2$d · Both %3$d · Only contact map %4$d · Only pins %5$d · Only saved %6$d</string>
+    <plurals name="tweakbox_reddit_chat_search_chats">
+        <item quantity="one">%d chat</item>
+        <item quantity="other">%d chats</item>
+    </plurals>
 </resources>

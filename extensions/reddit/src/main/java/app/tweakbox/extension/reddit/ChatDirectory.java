@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -19,12 +20,13 @@ import java.util.concurrent.Executors;
 final class ChatDirectory {
     private static final long RETRY_MS = 60000;
     private static final int PAGE_BUDGET = 10;
+    private static final int LOOKUP_BUDGET = 3;
+    private static final long PUBLISH_MS = 1250;
     private static final long TIME_BUDGET_MS = 15000;
     private static final long LOCAL_REFRESH_MS = 30000;
     private static final long BUDGET = Math.min(32L << 20, Runtime.getRuntime().maxMemory() / 10);
     private final ExecutorService writer = Executors.newSingleThreadExecutor();
     final ChatStorage storage = new ChatStorage();
-    private long refreshed;
     private final ChatCatalog catalog = new ChatCatalog();
     private final ChatRoomPages pages = new ChatRoomPages();
     private final Set<Runnable> listeners = new HashSet<>();
@@ -35,7 +37,12 @@ final class ChatDirectory {
     private volatile long directoryRetryAt;
     private volatile boolean revoked;
     private volatile boolean paused;
-    private volatile Set<String> finished = Collections.emptySet();
+    private volatile boolean refreshRequested;
+    /** Rooms a history search could still advance, and whether an unselected search would do any work. */
+    private volatile Set<String> open = Collections.emptySet();
+    private volatile boolean anyOpen;
+    volatile ChatRooms.Report report;
+    private String logged;
     volatile ChatCache snapshot;
     volatile boolean incomplete;
     volatile boolean running;
@@ -53,9 +60,11 @@ final class ChatDirectory {
         writer.execute(() -> load(app, session));
     }
 
+    /** Resume an interrupted list. Start over only when the last traversal ended, finished or not. */
     synchronized void retry(Context context, Object session) {
         if (SystemClock.elapsedRealtime() < directoryRetryAt) return;
         refreshAt = 0;
+        refreshRequested = true;
         prepare(context, session);
     }
 
@@ -110,38 +119,44 @@ final class ChatDirectory {
             String me = local.currentUserId;
             if (me == null || me.isEmpty()) throw new IOException();
             check(session, me);
-            catalog.local(session, local);
-            localReady = true;
             if (snapshot == null) publish(local);
+            // Oldest evidence first: saved rooms, then the native cache, then the server.
             try {
                 storage.open(context, me);
-                if (!pages.complete && storage.fresh(local)) {
-                    pages.complete = true;
-                    pinsRead = true;
-                }
-                if (storage.preload(catalog) && !pages.complete) commit();
+                storage.directory(catalog, pages);
             } catch (RuntimeException error) {
                 storage.failure();
             }
-            boolean fetching = !pages.complete;
+            catalog.local(session, local);
+            localReady = true;
+            try {
+                storage.preload(catalog);
+            } catch (RuntimeException error) {
+                storage.failure();
+            }
+            if (refreshRequested ? pages.resting() : pages.complete && System.currentTimeMillis() >= pages.due) {
+                pages.restart();
+            }
+            refreshRequested = false;
+            boolean traversing = !pages.resting();
+            if (traversing && storage.enabled) commit();
+            long[] shown = {SystemClock.elapsedRealtime()};
             pages.collect(catalog, cursor -> {
                 check(session, me);
                 JSONObject page = ChatDirectoryClient.read(session, cursor);
                 check(session, me);
                 return page;
-            });
-            catalog.resolveMissing(room -> {
-                check(session, me);
-                return ChatDirectoryClient.events(session, room, "before=0&after=0&include=state");
+            }, () -> {
+                savedDirectory();
+                if (SystemClock.elapsedRealtime() - shown[0] < PUBLISH_MS) return;
+                commit();
+                shown[0] = SystemClock.elapsedRealtime();
             });
             check(session, me);
             catalog.seed(session);
-            if (fetching) refreshed = System.currentTimeMillis();
-            syncStorage(true, fetching ? refreshed : 0);
-            if (!pinsRead) {
-                check(session, me);
+            if (!pinsRead && (traversing || !catalog.hasSyncedPins())) {
                 try {
-                    catalog.pins(ChatDirectoryClient.pins(session, me), true);
+                    catalog.pins(ChatDirectoryClient.pins(session, me));
                     pinsRead = true;
                 } catch (IOException | JSONException failure) {
                     // Pin reads must never block room discovery or history.
@@ -154,6 +169,7 @@ final class ChatDirectory {
                     ChatSearch.logFailure("Using synced account pins" + reason(failure), null);
                 }
             }
+            syncStorage();
             check(session, me);
             incomplete = false;
             commit();
@@ -169,7 +185,7 @@ final class ChatDirectory {
                 if (localReady) {
                     try {
                         catalog.seed(session);
-                        syncStorage(false, 0);
+                        syncStorage();
                         commit();
                     } catch (RuntimeException unavailable) {
                         ChatSearch.logFailure("Local history unavailable", null);
@@ -182,13 +198,25 @@ final class ChatDirectory {
                 refreshAt = SystemClock.elapsedRealtime() + (incomplete ? RETRY_MS : LOCAL_REFRESH_MS);
                 publish(snapshot);
             }
+            String counts = report == null ? null : report.toString();
+            if (!revoked && counts != null && !counts.equals(logged)) ChatSearch.logCounts(counts);
+            logged = counts;
         }
     }
 
-    private void syncStorage(boolean complete, long timestamp) {
+    private void savedDirectory() {
         if (revoked) return;
         try {
-            storage.sync(catalog, complete, timestamp);
+            storage.saveDirectory(catalog, pages);
+        } catch (RuntimeException error) {
+            storage.failure();
+        }
+    }
+
+    private void syncStorage() {
+        if (revoked) return;
+        try {
+            storage.sync(catalog, pages);
         } catch (RuntimeException error) {
             storage.failure();
         }
@@ -202,7 +230,7 @@ final class ChatDirectory {
             try {
                 check(session, snapshot.currentUserId);
                 if (enable) {
-                    storage.enable(catalog, refreshed);
+                    storage.enable(catalog, pages);
                 } else {
                     storage.clear(room);
                     catalog.clearHistory(room);
@@ -227,21 +255,22 @@ final class ChatDirectory {
     }
 
     private void commit() {
-        Set<String> done = new HashSet<>();
+        Set<String> work = new HashSet<>(catalog.unresolved(Collections.emptySet(), Integer.MAX_VALUE));
+        boolean any = !work.isEmpty() || !catalog.pending(Collections.emptySet()).isEmpty();
         for (ChatHistory room : catalog.histories.values()) {
-            if (room.pending() == null) done.add(room.state.room.id);
+            String id = room.state.room.id;
+            if (room.pending() != null && catalog.rooms.readable(id)) work.add(id);
         }
-        finished = done;
+        open = work;
+        anyOpen = any;
         limited = catalog.weight >= BUDGET;
+        report = catalog.rooms.report(pages.complete);
         publish(catalog.snapshot());
     }
 
     boolean available(Set<String> selected) {
-        ChatCache cache = snapshot;
-        if (cache == null || revoked) return false;
-        Set<String> scope = selected.isEmpty() ? cache.roomById.keySet() : selected;
-        for (String id : scope) if (!finished.contains(id) && cache.roomById.containsKey(id)) return true;
-        return false;
+        if (snapshot == null || revoked) return false;
+        return selected.isEmpty() ? anyOpen : !Collections.disjoint(open, selected);
     }
 
     synchronized void toggle(Object session, Set<String> selected) {
@@ -263,27 +292,30 @@ final class ChatDirectory {
         try {
             if (revoked || !pages.complete || incomplete || snapshot == null) throw new IOException();
             String me = snapshot.currentUserId;
-            ArrayDeque<ChatHistory> queue = new ArrayDeque<>();
+            int requests = 0;
+            for (String room : catalog.unresolved(selected, LOOKUP_BUDGET)) {
+                if (paused) break;
+                check(session, me);
+                requests++;
+                lookup(session, me, room);
+            }
+            List<ChatHistory> waiting = catalog.pending(selected);
             int start = 0;
-            for (int i = 0; i < snapshot.rooms.size(); i++) {
-                if (snapshot.rooms.get(i).id.equals(rotateAfter)) start = i + 1;
+            for (int i = 0; i < waiting.size(); i++) {
+                if (waiting.get(i).state.room.id.equals(rotateAfter)) start = i + 1;
             }
-            for (int i = 0; i < snapshot.rooms.size(); i++) {
-                ChatPeople.Member room = snapshot.rooms.get((start + i) % snapshot.rooms.size());
-                if (!selected.isEmpty() && !selected.contains(room.id)) continue;
-                ChatHistory history = catalog.histories.get(room.id);
-                if (history != null && history.pending() != null) queue.add(history);
-            }
+            Collections.rotate(waiting, -start);
+            ArrayDeque<ChatHistory> queue = new ArrayDeque<>(waiting);
             remaining = total = queue.size();
             long published = SystemClock.elapsedRealtime();
             final long deadline = published + TIME_BUDGET_MS;
-            int requests = 0;
             while (!queue.isEmpty() && !paused && catalog.weight < BUDGET
                     && requests < PAGE_BUDGET && SystemClock.elapsedRealtime() < deadline) {
                 check(session, me);
                 ChatHistory history = queue.remove();
                 ChatHistoryCursor cursor = history.pending();
                 String room = history.state.room.id;
+                boolean refused = false;
                 try {
                     requests++;
                     JSONObject page = ChatDirectoryClient.events(session, room, cursor.parameters());
@@ -296,18 +328,20 @@ final class ChatDirectory {
                     if (history.pending() != null) queue.add(history);
                 } catch (ChatDirectoryClient.Failure error) {
                     if (error.code != 403 && error.code != 404) throw error;
-                    history.inaccessible = true;
+                    catalog.deny(room);
+                    refused = true;
                 }
                 check(session, me);
                 try {
-                    storage.savePage(history, catalog);
+                    if (refused) storage.purge(catalog, pages);
+                    else storage.savePage(history);
                 } catch (RuntimeException unavailable) {
                     storage.failure();
                     paused = true;
                 }
                 rotateAfter = room;
                 remaining = queue.size();
-                if (!queue.isEmpty() && SystemClock.elapsedRealtime() - published >= 1250) {
+                if (!queue.isEmpty() && SystemClock.elapsedRealtime() - published >= PUBLISH_MS) {
                     commit();
                     published = SystemClock.elapsedRealtime();
                 }
@@ -330,7 +364,20 @@ final class ChatDirectory {
         }
     }
 
-    static ChatPeople.Member parse(JSONObject room, String me) {
-        return ChatRoomState.read(room, me, null).room;
+    /** Ask for state only. This returns no messages, and the answer is never requested twice. */
+    private void lookup(Object session, String me, String room)
+            throws IOException, JSONException, InterruptedException {
+        try {
+            JSONObject state = ChatDirectoryClient.events(session, room, "before=0&after=0&include=state");
+            check(session, me);
+            catalog.resolve(room, state);
+            catalog.seedRooms();
+        } catch (ChatDirectoryClient.Failure error) {
+            // One odd room must not stop every later history search. Session and server problems still do.
+            if (error.code == 401 || error.code == 429 || error.code >= 500) throw error;
+            if (error.code == 403 || error.code == 404) catalog.deny(room);
+            else catalog.rooms.checked(room);
+        }
+        savedDirectory();
     }
 }

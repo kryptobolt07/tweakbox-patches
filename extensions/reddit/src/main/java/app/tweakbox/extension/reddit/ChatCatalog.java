@@ -17,93 +17,100 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** Session writer's local visibility boundaries and room projections. Never modify a published index. */
+/** Session writer's room directory and searchable history. Never modify a published index. */
 final class ChatCatalog {
+    final ChatRooms rooms = new ChatRooms();
+    /** Readable rooms only. A room can be in the directory without one. */
     final Map<String, ChatHistory> histories = new LinkedHashMap<>();
-    private final Set<String> seeded = new HashSet<>();
-    private final Set<String> missingState = new LinkedHashSet<>();
-    private final Set<String> denied = new HashSet<>();
-    private final Set<String> localDenied = new HashSet<>();
-    private final Set<String> pinned = new LinkedHashSet<>();
     private ChatCache base;
-    private boolean remotePins;
+    private String syncedPins;
     long weight;
 
     ChatCatalog() {}
     ChatCatalog(ChatCache cache) { base = cache; }
 
     void local(Object session, ChatCache cache) {
-        Set<String> excluded = new HashSet<>();
-        try (Cursor c = ChatCache.readSession(session, "SELECT roomId FROM room_summary r WHERE NOT ("
-                + ChatCache.ALLOWED + ") OR r.membershipStr IS NULL OR r.isHiddenFromUser IS NULL")) {
-            if (c == null) throw new IllegalStateException();
-            while (c.moveToNext()) excluded.add(c.getString(0));
-        }
         base = cache;
-        localDenied.clear();
-        localDenied.addAll(excluded);
-        if (!remotePins) {
-            try (Cursor c = ChatCache.readSession(session,
-                    "SELECT contentStr FROM user_account_data WHERE type='com.reddit.pinned_rooms'")) {
-                if (c != null && c.moveToFirst()) pins(new JSONObject(c.getString(0)), false);
-            } catch (JSONException | RuntimeException ignored) {
-                ChatSearch.logFailure("Local chat pins unavailable", null);
+        rooms.sdk(cache.local);
+        try (Cursor c = ChatCache.readSession(session, "SELECT type,contentStr FROM user_account_data "
+                + "WHERE type IN ('com.reddit.pinned_rooms','m.direct')")) {
+            while (c != null && c.moveToNext()) {
+                String content = c.getString(1);
+                if (content == null) continue;
+                if ("m.direct".equals(c.getString(0))) rooms.mapped(new JSONObject(content));
+                else syncedPins(content);
             }
+        } catch (JSONException | RuntimeException ignored) {
+            ChatSearch.logFailure("Local chat account data unavailable", null);
         }
+        rooms.people(cache.userNames, cache.userAvatars);
+        prune();
     }
 
-    void pins(JSONObject content, boolean remote) throws JSONException {
-        JSONArray ids = content.getJSONArray("rooms");
-        pinned.clear();
-        for (int i = 0; i < ids.length(); i++) pinned.add(ids.optString(i));
-        remotePins = remote;
+    /** Reapply synced pins only when they change, so they cannot undo a newer server answer. */
+    void syncedPins(String content) throws JSONException {
+        if (content.equals(syncedPins)) return;
+        pins(new JSONObject(content));
+        syncedPins = content;
     }
 
-    void add(JSONObject raw) throws IOException {
-        String id = raw.optString("room_id", "");
-        if (id.isEmpty()) throw new IOException();
-        if (localDenied.contains(id) || denied.contains(id)) return;
-        ChatRoomState state = ChatRoomState.read(raw, base.currentUserId, base.roomById.get(id));
-        if (state.excluded) {
-            denied.add(id);
-            histories.remove(id);
+    boolean hasSyncedPins() { return syncedPins != null; }
+    void pins(JSONObject content) throws JSONException { rooms.pins(content); }
+
+    /** Register the room first, whatever it is. Only then decide whether its messages may be used. */
+    boolean add(JSONObject raw) throws IOException {
+        ChatRoomState state = read(raw);
+        boolean first = rooms.listed(state);
+        project(raw, state, first);
+        return first;
+    }
+
+    /** Answer to a single metadata request, outside any traversal. */
+    void resolve(String id, JSONObject raw) throws IOException, JSONException {
+        rooms.checked(id);
+        if (!id.equals(raw.optString("room_id", id))) throw new IOException();
+        ChatRoomState state = read(raw.put("room_id", id));
+        rooms.merge(state);
+        project(raw, state, true);
+    }
+
+    private ChatRoomState read(JSONObject raw) throws IOException {
+        ChatRoomState state = ChatRoomState.read(raw, base.currentUserId);
+        if (state.id.isEmpty()) throw new IOException();
+        return state;
+    }
+
+    private void project(JSONObject raw, ChatRoomState state, boolean first) throws IOException {
+        ChatRooms.Room room = rooms.get(state.id);
+        if (!room.readable()) {
+            if (room.lost()) drop(room.id);
             return;
         }
-        if (state.room == null) {
-            if ("join".equalsIgnoreCase(raw.optString("membership"))) missingState.add(id);
-            return;
-        }
-        missingState.remove(id);
-        if (histories.containsKey(id) && !seeded.remove(id)) return;
-        ChatHistory prior = histories.get(id);
+        ChatHistory prior = histories.get(room.id);
+        if (prior != null && !first) return;
+        state.room = room.member();
         if (prior != null) weight -= prior.weight;
         ChatHistory history = prior == null ? new ChatHistory(state) : prior;
         if (prior != null) history.refresh(state);
         history.main.head(ChatHistoryCursor.sequence(raw.optString("last_seq_id")));
-        JSONArray events = ChatRoomState.events(raw, "chunk");
-        if (events == null) events = ChatRoomState.events(raw, "timeline");
-        if (events == null) events = raw.optJSONArray("events");
+        JSONArray events = ChatRoomState.timeline(raw);
         if (events != null) history.ingest(events, null);
-        histories.put(id, history);
+        histories.put(room.id, history);
         weight += history.weight;
     }
 
-    // A missing state block gets one targeted read after the last directory page.
-    // Never request metadata just because a title, avatar or timeline is empty.
-    void resolveMissing(ChatRoomPages.Source source) throws IOException, JSONException, InterruptedException {
-        for (String id : new ArrayList<>(missingState)) {
-            if (!excluded(id) && !histories.containsKey(id)) {
-                try {
-                    JSONObject raw = source.read(id);
-                    if (!id.equals(raw.optString("room_id", id))) throw new IOException();
-                    add(raw.put("room_id", id).put("membership", "join"));
-                } catch (ChatDirectoryClient.Failure error) {
-                    if (error.code != 403 && error.code != 404) throw error;
-                    denied.add(id);
-                }
-            }
-            missingState.remove(id);
-        }
+    void deny(String id) {
+        rooms.deny(id);
+        drop(id);
+    }
+
+    private void drop(String id) {
+        ChatHistory history = histories.remove(id);
+        if (history != null) weight = Math.max(0, weight - history.weight);
+    }
+
+    private void prune() {
+        for (String id : new ArrayList<>(histories.keySet())) if (rooms.lost(id)) drop(id);
     }
 
     void suppressLocalRemovals() {
@@ -123,7 +130,6 @@ final class ChatCatalog {
             ChatHistory clean = new ChatHistory(previous.state);
             clean.pins.addAll(previous.pins);
             clean.pinState = previous.pinState;
-            clean.inaccessible = previous.inaccessible;
             clean.main.head(previous.main.ceiling());
             entry.setValue(clean);
         }
@@ -131,16 +137,13 @@ final class ChatCatalog {
     }
 
     void seedRooms() {
-        for (ChatPeople.Member room : base.rooms) {
-            if (excluded(room.id) || histories.containsKey(room.id)) continue;
-            ChatRoomState state = new ChatRoomState();
-            state.room = room;
-            histories.put(room.id, new ChatHistory(state));
-            seeded.add(room.id);
+        for (ChatRooms.Room room : rooms.all()) {
+            if (room.readable()) histories.computeIfAbsent(room.id, id -> new ChatHistory(ChatRoomState.of(room)));
         }
     }
 
     void seed(Object session) {
+        rooms.people(base.userNames, base.userAvatars);
         seedRooms();
         try (Cursor c = ChatCache.readSession(session, "SELECT roomId,eventId,completeSeqId,seqId FROM event "
                 + "WHERE (parentId IS NULL OR parentId='') AND seqId IS NOT NULL")) {
@@ -156,46 +159,53 @@ final class ChatCatalog {
         }
     }
 
-    boolean excluded(String id) {
-        ChatHistory history = histories.get(id);
-        return denied.contains(id) || localDenied.contains(id) || (history != null && history.inaccessible);
+    /**
+     * Rooms with unread history, pins and recent first. Community rooms can be enormous and public, so they need an
+     * explicit selection.
+     */
+    List<ChatHistory> pending(Set<String> selected) {
+        List<ChatHistory> result = new ArrayList<>();
+        for (ChatPeople.Member room : rooms.members()) {
+            if (!room.readable || (selected.isEmpty() ? room.type == ChatRooms.Type.COMMUNITY
+                    : !selected.contains(room.id))) continue;
+            ChatHistory history = histories.get(room.id);
+            if (history != null && history.pending() != null) result.add(history);
+        }
+        return result;
+    }
+
+    /** Rooms known only by ID. One bounded state read each, ever, and only during a requested history search. */
+    List<String> unresolved(Set<String> selected, int limit) {
+        List<String> result = new ArrayList<>();
+        for (ChatRooms.Room room : rooms.all()) {
+            if (result.size() >= limit) break;
+            if (room.unresolved() && (selected.isEmpty() || selected.contains(room.id))) result.add(room.id);
+        }
+        return result;
     }
 
     ChatCache snapshot() {
-        Map<String, ChatPeople.Member> rooms = new LinkedHashMap<>();
-        for (ChatPeople.Member room : base.rooms) if (!excluded(room.id)) rooms.put(room.id, room);
-        for (ChatHistory history : histories.values()) {
-            ChatPeople.Member room = history.state.room;
-            if (!excluded(room.id)) rooms.put(room.id, room);
-        }
-        List<ChatPeople.Member> ordered = new ArrayList<>();
-        for (String id : pinned) {
-            ChatPeople.Member room = rooms.get(id);
-            if (room == null) continue;
-            ChatPeople.Member pin = new ChatPeople.Member(id, room.name, room.avatar, 0, true, room.group, true);
-            rooms.put(id, pin);
-            ordered.add(pin);
-        }
-        for (ChatPeople.Member room : rooms.values()) if (!room.pinned) ordered.add(room);
+        List<ChatPeople.Member> ordered = rooms.members();
+        Map<String, ChatPeople.Member> byId = new LinkedHashMap<>(ordered.size() * 2);
+        for (ChatPeople.Member room : ordered) byId.put(room.id, room);
         Set<String> keys = new LinkedHashSet<>();
         for (String key : base.pinnedKeys) {
             String room = key.substring(0, key.indexOf('\0'));
             ChatHistory history = histories.get(room);
-            if (rooms.containsKey(room) && (history == null || !history.pinState)) keys.add(key);
+            if (rooms.readable(room) && (history == null || !history.pinState)) keys.add(key);
         }
         Map<String, ChatSearchIndex.Message> messages = new HashMap<>();
         for (ChatSearchIndex.Message row : base.index.messages) {
-            if (!rooms.containsKey(row.roomId)) continue;
+            if (!rooms.readable(row.roomId)) continue;
             String key = ChatCache.eventKey(row.roomId, row.id);
             messages.put(key, row.pinned && !keys.contains(key)
                     ? ChatHistory.project(row, null, false, row.threadRoot, row.avatar) : row);
         }
         Set<String> hidden = new HashSet<>(base.blocked);
         for (ChatHistory history : histories.values()) {
-            if (!rooms.containsKey(history.state.room.id)) continue;
-            history.merge(messages, keys, hidden, base.userAvatars);
+            if (rooms.readable(history.state.room.id)) history.merge(messages, keys, hidden, base.userAvatars);
         }
-        return new ChatCache(ordered, rooms, new ChatSearchIndex(new ArrayList<>(messages.values()), base.currentUserId),
+        return new ChatCache(ordered, byId, new ChatSearchIndex(new ArrayList<>(messages.values()), base.currentUserId),
                 keys, Collections.emptyList(), base.userAvatars, !keys.isEmpty(), true, base.currentUserId, hidden);
     }
 

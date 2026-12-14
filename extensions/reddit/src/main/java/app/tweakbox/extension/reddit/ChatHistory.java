@@ -22,7 +22,6 @@ final class ChatHistory {
     final Set<String> pins = new HashSet<>();
     ChatRoomState state;
     boolean pinState;
-    boolean inaccessible;
     long weight;
 
     ChatHistory(ChatRoomState state) { refresh(state); }
@@ -53,7 +52,6 @@ final class ChatHistory {
     }
 
     ChatHistoryCursor pending() {
-        if (inaccessible) return null;
         if (!main.done()) return main;
         for (ChatHistoryCursor cursor : threads.values()) if (!cursor.done()) return cursor;
         return null;

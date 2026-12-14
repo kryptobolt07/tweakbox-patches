@@ -21,6 +21,12 @@ final class ChatSelections {
         }
     }
 
+    static ChatSelections of(Iterable<String> ids) {
+        Map<String, String> entries = new LinkedHashMap<>();
+        for (String id : ids) entries.put(id, "");
+        return entries.isEmpty() ? EMPTY : new ChatSelections(entries);
+    }
+
     ChatSelections toggle(String id, String name) {
         if (id == null || id.isEmpty()) return EMPTY;
         Map<String, String> next = new LinkedHashMap<>(entries);

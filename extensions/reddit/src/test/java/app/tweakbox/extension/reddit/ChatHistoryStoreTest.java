@@ -7,7 +7,6 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
 import java.io.File;
-import java.util.Collections;
 
 import static app.tweakbox.extension.reddit.ChatHistoryTest.*;
 import static org.junit.Assert.*;
@@ -38,15 +37,13 @@ public class ChatHistoryStoreTest {
             store.savePage(room);
             store.savePage(room);
             assertEquals(3, db.count("message"));
-            store.reconcile(catalog, true, 1000);
+            store.reconcile(catalog);
+            assertEquals(3, db.count("message"));
         }
         try (HistoryTestDatabase db = new HistoryTestDatabase(file("me"))) {
             ChatHistoryStore store = new ChatHistoryStore(db);
             ChatCatalog catalog = catalog(8);
             store.restore(catalog);
-            assertTrue(store.fresh(2000, Collections.singleton("one")));
-            assertFalse(store.fresh(2000, Collections.emptySet()));
-            assertFalse(store.fresh(700000, Collections.singleton("one")));
             ChatHistory room = catalog.histories.get("one");
             assertTrue(room.pending().parameters().endsWith("seq=5"));
             assertEquals(3, catalog.snapshot().index.totalMessages());
@@ -136,8 +133,8 @@ public class ChatHistoryStoreTest {
             page(room, 1, 0);
             store.savePage(room);
             assertEquals(2, db.count("message"));
-            catalog.histories.get("one").inaccessible = true;
-            store.reconcile(catalog, false, 0);
+            catalog.deny("one");
+            store.reconcile(catalog);
             assertEquals(0, db.count("message"));
             assertEquals(0, db.count("stream"));
         }

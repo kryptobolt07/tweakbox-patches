@@ -35,7 +35,7 @@ import java.util.Set;
  * Delegates date selection to {@link ChatDatePicker} and inline From/In/Has picking to the main search bar.
  */
 final class ChatFilters {
-    enum DraftFilter { FROM, IN_CHAT, HAS }
+    enum DraftFilter { FROM, IN_CHAT, HAS, KIND }
 
     interface Listener {
         void onFiltersChanged(ChatQuery.FilterSpec next, boolean messageFilterAdded);
@@ -98,6 +98,9 @@ final class ChatFilters {
             case DATE:
                 if (hasDateFilter()) apply(clearDate(spec), false);
                 break;
+            case KIND:
+                if (!spec.kinds.ids().isEmpty()) apply(spec.withKind(null), false);
+                break;
         }
     }
 
@@ -106,6 +109,7 @@ final class ChatFilters {
         else if (spec.hasType != null) apply(spec.withHas(null), false);
         else if (spec.fromSenderId != null) apply(spec.withFrom(null, null), false);
         else if (spec.inRoomId != null) apply(spec.withInRoom(null, null), false);
+        else if (!spec.kinds.ids().isEmpty()) apply(spec.withKind(null), false);
     }
 
     void openDatePicker() {
@@ -246,6 +250,17 @@ final class ChatFilters {
                         listener.onStartInlineFilter(DraftFilter.IN_CHAT);
                     },
                     spec.inRoomId == null ? null : () -> commitAndDismiss(spec.withInRoom(null, null), false)));
+            boolean kinds = !spec.kinds.ids().isEmpty();
+            rows.addView(divider());
+            rows.addView(menuRow(
+                    context.getString(string(context, "menu_kind")),
+                    kinds ? ChatRoomFilter.label(context, spec.kinds) : null,
+                    "icon_users",
+                    () -> {
+                        dismissAll();
+                        listener.onStartInlineFilter(DraftFilter.KIND);
+                    },
+                    kinds ? () -> commitAndDismiss(spec.withKind(null), false) : null));
         }
 
         rows.addView(divider());

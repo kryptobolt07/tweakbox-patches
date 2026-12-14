@@ -11,6 +11,7 @@ final class ChatStorage {
     private ChatHistoryDatabase database;
     private ChatHistoryStore store;
     private boolean restored;
+    private boolean listed;
     volatile boolean enabled;
     volatile boolean decided;
     volatile boolean error;
@@ -31,42 +32,57 @@ final class ChatStorage {
         error = false;
     }
 
-    boolean preload(ChatCatalog catalog) {
-        if (restored || store == null) return false;
+    /** Once per opened file, before this session's live sources are applied. */
+    void directory(ChatCatalog catalog, ChatRoomPages pages) {
+        if (store == null || listed) return;
+        store.directory(catalog.rooms, pages, System.currentTimeMillis());
+        listed = true;
+    }
+
+    void preload(ChatCatalog catalog) {
+        if (restored || store == null) return;
         catalog.seedRooms();
         store.restore(catalog);
         catalog.suppressLocalRemovals();
-        return true;
     }
 
-    boolean fresh(ChatCache cache) {
-        return store != null && store.fresh(System.currentTimeMillis(), cache.roomById.keySet());
-    }
-
-    void sync(ChatCatalog catalog, boolean complete, long refreshed) {
+    /** Save the rooms changed so far and where the traversal continues. */
+    void saveDirectory(ChatCatalog catalog, ChatRoomPages pages) {
         if (store == null) return;
-        store.reconcile(catalog, complete, 0);
+        store.saveDirectory(catalog.rooms, pages);
+        bytes = file.length();
+    }
+
+    void sync(ChatCatalog catalog, ChatRoomPages pages) {
+        if (store == null) return;
+        store.reconcile(catalog);
         if (!restored) {
             store.restore(catalog);
-            restored = complete;
+            restored = pages.resting();
         }
         catalog.suppressLocalRemovals();
         store.saveAll(catalog);
-        // Only trust discovery freshness after all corresponding rows are durable.
-        if (refreshed > 0) store.reconcile(catalog, complete, refreshed);
-        bytes = file.length();
+        saveDirectory(catalog, pages);
     }
 
-    void enable(ChatCatalog catalog, long refreshed) {
+    void enable(ChatCatalog catalog, ChatRoomPages pages) {
         if (store == null) connect();
-        sync(catalog, refreshed > 0, refreshed);
+        // The file can be new or older than this session. Write every room once.
+        listed = true;
+        catalog.rooms.rewrite();
+        sync(catalog, pages);
     }
 
-    void savePage(ChatHistory history, ChatCatalog catalog) {
+    void savePage(ChatHistory history) {
         if (store == null) return;
-        if (history.inaccessible) store.reconcile(catalog, false, 0);
-        else store.savePage(history);
+        store.savePage(history);
         bytes = file.length();
+    }
+
+    void purge(ChatCatalog catalog, ChatRoomPages pages) {
+        if (store == null) return;
+        store.reconcile(catalog);
+        saveDirectory(catalog, pages);
     }
 
     void clear(String room) {
@@ -92,7 +108,7 @@ final class ChatStorage {
 
     void close() {
         store = null;
-        restored = false;
+        restored = listed = false;
         if (database != null) {
             database.close();
             database = null;

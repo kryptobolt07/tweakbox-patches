@@ -1,7 +1,5 @@
 package app.tweakbox.extension.reddit;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 import org.junit.Test;
 
 import java.time.LocalDate;
@@ -37,27 +35,6 @@ public class ChatSearchRegressionTest {
     private static ChatSearchIndex.Message message(String id, String room, String media, String body) {
         return new ChatSearchIndex.Message(id, "sender", "Sender", 1767225600000L, body,
                 null, room, room, media, "", "a".equals(id));
-    }
-
-    @Test public void directoryNeedsJoinedVisiblePrivateChat() throws Exception {
-        JSONObject type = new JSONObject().put("type", "direct");
-        JSONArray state = new JSONArray().put(new JSONObject().put("type", "com.reddit.chat.type").put("content", type))
-                .put(new JSONObject().put("type", "m.room.member").put("state_key", "other")
-                        .put("content", new JSONObject().put("membership", "join").put("displayname", "Pat")));
-        JSONObject room = new JSONObject().put("room_id", "!one").put("state", state);
-        assertNull(ChatDirectory.parse(room, "me"));
-        room.put("membership", "join");
-        assertEquals("Pat", ChatDirectory.parse(room, "me").name);
-        type.put("type", "community");
-        assertNull(ChatDirectory.parse(room, "me"));
-        type.put("type", "private_group");
-        state.put(new JSONObject().put("type", "m.room.name").put("content", new JSONObject().put("name", "Group")));
-        assertTrue(ChatDirectory.parse(room, "me").group);
-        assertNull(ChatDirectory.parse(room.put("hidden", true), "me"));
-        room.put("hidden", false);
-        state.put(new JSONObject().put("type", "m.room.member").put("state_key", "me")
-                .put("content", new JSONObject().put("membership", "leave")));
-        assertNull(ChatDirectory.parse(room, "me"));
     }
 
     @Test public void chatPortraitWinsOverProfile() {

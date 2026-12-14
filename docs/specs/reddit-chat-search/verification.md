@@ -16,7 +16,7 @@
 | X5 | Members tab in groups, profile opens | L3 | Bridges validated | Group device check pending |
 | X6 | Offline, no persisted messages or search requests | L3 + review | Local query worker, separate room metadata scan | Pass for loaded text on emulator |
 | X7 | Applying defaults leaves chat intact | L2–L3 | DEX comparison (`11/11` identical) and stock header | Pass on emulator |
-| X8 | All chats respects joined and hidden state, edits, account and coverage | L3 | Real SQLite fixtures (65/65 checks) | Offline pass; device pass pending |
+| X8 | All chats lists every known room once, labels its status and reads messages only with access | L3 | `ChatRoomsTest` 11 fixtures, counts reconcile 1,895 | Offline pass; device pass pending |
 | X9 | Filters combine with text and cross-room navigation opens the right message | L3 | Query tests and bridge validation | Offline pass; device pass pending |
 | X10 | Global starts on Chats home, with a working return path and no room dependency | L3 | V1 & V2 home hooks validated uniquely; zero-flash overlay handoff & exact Back scroll restore wired | Ready for device pass |
 | X11 | Exactly one avatar or fallback, separate from buttons on recycled rows | L3 | Single-slot `ChatAvatarView` (peeking Snoovatar & circular icon, `FIT_CENTER`) with Glide clear | Ready for device pass |
@@ -81,6 +81,10 @@ scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/
 Arm64-v8a `20261214-234934-Frd6nD` passed build, patch validation, ABI and v2 signature checks. Fourteen JVM tests passed. Five use file-backed SQLite via a test-only JDBC driver. They cover restart after partial and completed downloads, a newer head, an SDK-only gap, rollback on simulated write failure, revocation, account files, deletion, thread completion and redactions. One desktop run with 10,000 short synthetic messages used 811,008 bytes, one interval and 56 ms for restore and index creation. Device timing and real message sizes will vary.
 
 **Phone test pending** — Save and search in an already-read chat. Pause, force-stop, reopen and search for an older hit globally and in that chat. Continue and check for repeated windows. Test offline, account isolation, This session, Clear this chat and Disable and clear all. Verify the Android database adapter and dialogs. No device connected for this build.
+
+### Complete directory · 2026-12-14
+
+`20261215-004545-8IIXTL`, universal (arm64-v8a included), **Search chat messages** and **View posts signed out**. Both applied, fingerprint validation and signature passed, all referenced strings are present. 23 JVM tests passed, 11 of them new: the 1,895-room fixture with repeated rows, conflicts, hidden pins, unnamed and unfamiliar rooms, requests, departures, resume at a saved page, zero requests on reopen, an expired cursor, endless empty pages, an upgrade from the `dev.5` file, and filter scope. The ten production queries prepared against this APK's table definitions. **Not tested on a phone.** Follow the [phone check](directory.md#phone-check).
 
 ## Known limits
 
