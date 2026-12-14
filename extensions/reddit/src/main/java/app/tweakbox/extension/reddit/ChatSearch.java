@@ -50,10 +50,10 @@ public final class ChatSearch {
         }
     }
 
-    static void notifyConversationReady(String roomId, View targetView) {
+    static void notifyConversationReady(Snapshot snapshot, View targetView) {
         ChatSearchMode pending = navigatingGlobal;
         if (pending != null) {
-            pending.onDestinationReady(roomId, targetView);
+            pending.onDestinationReady(snapshot, targetView);
         }
     }
 
@@ -207,6 +207,16 @@ public final class ChatSearch {
         final boolean group;
         /** Reddit has shown the conversation. Until then there is only a header. */
         final boolean ready;
+
+        /** The list holds this message, or anything at all when no message was asked for. */
+        boolean shows(String eventId) {
+            if (eventId == null) return !messages.isEmpty();
+            for (int i = messages.size() - 1; i >= 0; i--) {
+                ChatSearchIndex.VisibleEvent event = ChatSearchIndex.readMessage(messages.get(i), roomId);
+                if (event != null && eventId.equals(event.id)) return true;
+            }
+            return false;
+        }
 
         Snapshot(Object session, String roomId, String roomName, List<?> messages, boolean group) {
             this.session = session;
@@ -470,7 +480,7 @@ public final class ChatSearch {
                 setTooltipText(desc);
             }
             if (next != null && next.ready && isAttachedToWindow()) {
-                notifyConversationReady(next.roomId, this);
+                notifyConversationReady(next, this);
             }
             if (mode == null) return;
             if (!mode.isForRoom(next)) {
@@ -484,7 +494,7 @@ public final class ChatSearch {
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             if (snapshot != null && snapshot.ready) {
-                notifyConversationReady(snapshot.roomId, this);
+                notifyConversationReady(snapshot, this);
             }
         }
 

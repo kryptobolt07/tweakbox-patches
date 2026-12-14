@@ -94,16 +94,18 @@ final class ChatCache {
     ChatNames names = new ChatNames();
     /** Saved messages too old to keep in memory. Null when there are none. */
     Stored stored;
-    /** Unread frontier timestamp per incomplete/unresolved room, captured atomically with this snapshot. */
-    Map<String, Long> frontiers = Collections.emptyMap();
+    /** Positions of everything Reddit has cached. */
+    ChatNativeCoverage coverage = new ChatNativeCoverage();
+    /** Newest and oldest time of what has not been read yet, for each chat where something is missing. */
+    Map<String, long[]> missing = Collections.emptyMap();
 
     boolean hasUnread(Set<String> candidates, ChatHistoryCursor.Window window) {
-        if (candidates == null || candidates.isEmpty() || frontiers.isEmpty() || window.from >= window.until) {
+        if (candidates == null || candidates.isEmpty() || missing.isEmpty() || window.from >= window.until) {
             return false;
         }
         for (String id : candidates) {
-            Long frontier = frontiers.get(id);
-            if (frontier != null && frontier >= window.from) return true;
+            long[] part = missing.get(id);
+            if (part != null && part[0] >= window.from && part[1] < window.until) return true;
         }
         return false;
     }
@@ -193,7 +195,10 @@ final class ChatCache {
 
     static ChatCache loadGlobal(Context context, Object session) throws InterruptedException {
         String me = safeCurrentUserId(session);
-        return loadWithContext(context, sql -> query(session, sql), me, null, null, null, null);
+        ChatNativeCoverage coverage = ChatNativeCoverage.read(sql -> query(session, sql));
+        ChatCache cache = loadWithContext(context, sql -> query(session, sql), me, null, null, null, null);
+        cache.coverage = coverage;
+        return cache;
     }
 
     static ChatCache loadRoom(Context context, Object session, String roomId, String roomName,
@@ -836,7 +841,7 @@ final class ChatCache {
         return "'" + value.replace("'", "''") + "'";
     }
 
-    private static void checkCancelled() throws InterruptedException {
+    static void checkCancelled() throws InterruptedException {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
     }
 

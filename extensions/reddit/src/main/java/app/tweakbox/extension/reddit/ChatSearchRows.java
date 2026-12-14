@@ -425,11 +425,11 @@ final class ChatSearchRows extends BaseAdapter {
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
             setMinimumHeight(dp(context, 58));
-            setPaddingRelative(dp(context, 14), 0, dp(context, 16), dp(context, 2));
+            setPaddingRelative(dp(context, 12), 0, dp(context, 16), dp(context, 2));
 
             avatar = ChatPeople.createAvatarView(context);
             LayoutParams ap = new LayoutParams(dp(context, ChatAvatarView.ROW_WIDTH_DP), dp(context, ChatAvatarView.ROW_HEIGHT_DP));
-            ap.setMarginEnd(dp(context, 10));
+            ap.setMarginEnd(dp(context, 8));
             addView(avatar, ap);
 
             LinearLayout col = new LinearLayout(context);
@@ -583,7 +583,7 @@ final class ChatSearchRows extends BaseAdapter {
         MessageRow(Context context) {
             super(context);
             setOrientation(VERTICAL);
-            setPaddingRelative(dp(context, 14), dp(context, 4), dp(context, 16), dp(context, 8));
+            setPaddingRelative(dp(context, 12), dp(context, 4), dp(context, 16), dp(context, 8));
 
             // Centered date divider with hairline rules on both sides: ────  Nov 28  ────
             dividerRow = new LinearLayout(context);
@@ -616,7 +616,7 @@ final class ChatSearchRows extends BaseAdapter {
 
             LinearLayout column = new LinearLayout(context);
             column.setOrientation(VERTICAL);
-            column.setPaddingRelative(dp(context, 10), dp(context, 6), 0, 0);
+            column.setPaddingRelative(dp(context, 8), dp(context, 6), 0, 0);
             line.addView(column, new LayoutParams(0, -2, 1));
 
             LinearLayout byline = new LinearLayout(context);

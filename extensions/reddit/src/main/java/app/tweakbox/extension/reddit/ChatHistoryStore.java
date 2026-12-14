@@ -32,7 +32,8 @@ final class ChatHistoryStore {
     private static final String MESSAGE = "INSERT OR REPLACE INTO message(r,event,sender,sent,body,media,url,w,h,root,"
             + "deleted,edit,edited,display,seq) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
             + "coalesce(?,(SELECT seq FROM message WHERE r=? AND event=?)))";
-    private static final String STREAM = "INSERT OR REPLACE INTO stream VALUES(?,?,?,?)";
+    private static final String STREAM = "INSERT OR REPLACE INTO stream(r,parent,head,positions,started,"
+            + "replied) VALUES(?,?,?,?,?,?)";
     private final Database db;
     private final Map<String, Long> ids = new HashMap<>();
     private final Map<Long, ChatHistory> loaded = new HashMap<>();
@@ -61,7 +62,9 @@ final class ChatHistoryStore {
                     + "edit TEXT, edited INTEGER, display TEXT, seq INTEGER, PRIMARY KEY(r,event)) WITHOUT ROWID");
             column("message", "seq");
             db.write("CREATE TABLE IF NOT EXISTS stream(r INTEGER, parent TEXT, head INTEGER, positions TEXT,"
-                    + "PRIMARY KEY(r,parent)) WITHOUT ROWID");
+                    + "started INTEGER, replied INTEGER, PRIMARY KEY(r,parent)) WITHOUT ROWID");
+            column("stream", "started");
+            column("stream", "replied");
             db.write("CREATE TABLE IF NOT EXISTS directory(r INTEGER PRIMARY KEY, state INTEGER, kind TEXT,"
                     + "title TEXT, avatar TEXT, partner TEXT, community TEXT, active INTEGER)");
             db.write("CREATE INDEX IF NOT EXISTS message_sent ON message(sent)");
@@ -162,13 +165,14 @@ final class ChatHistoryStore {
             if (history != null && loaded.get(entry.getValue()) != history) rooms.put(entry.getValue(), history);
         }
         if (rooms.isEmpty()) return;
-        db.read("SELECT r,parent,head,positions FROM stream", row -> {
+        db.read("SELECT r,parent,head,positions,started,replied FROM stream", row -> {
             ChatHistory history = rooms.get(row.number(0));
             if (history == null) return true;
             String parent = row.text(1);
             ChatHistoryCursor cursor = parent.isEmpty() ? history.main
                     : history.threads.computeIfAbsent(parent, ChatHistoryCursor::new);
             cursor.restore(row.number(2), row.text(3));
+            cursor.bound(row.number(4), row.number(5));
             return true;
         });
         // Removals, and edits or replies whose original is not stored yet, have no date.
@@ -411,7 +415,8 @@ final class ChatHistoryStore {
     }
 
     private void stream(long room, String parent, ChatHistoryCursor cursor) {
-        if (cursor.changed) db.write(STREAM, room, parent, cursor.ceiling(), cursor.ranges());
+        if (cursor.changed) db.write(STREAM, room, parent, cursor.ceiling(), cursor.ranges(),
+                cursor.started(), cursor.replied());
     }
 
     private void writeMessage(ChatHistory history, long room, String key) {

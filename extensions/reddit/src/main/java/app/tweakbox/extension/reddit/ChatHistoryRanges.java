@@ -25,6 +25,13 @@ final class ChatHistoryRanges {
 
     void add(long start, long end) { add(start, end, 0, 0); }
 
+    void add(ChatHistoryRanges other) {
+        for (Span span : other.ranges.values()) add(span.start, span.end, span.first, span.last);
+    }
+
+    /** The newest known part, or null. */
+    Span newest() { return ranges.isEmpty() ? null : ranges.lastEntry().getValue(); }
+
     void add(long start, long end, long first, long last) {
         if (start < 0 || start > end || end == Long.MAX_VALUE) return;
         Span merged = new Span(start, end, first, last);

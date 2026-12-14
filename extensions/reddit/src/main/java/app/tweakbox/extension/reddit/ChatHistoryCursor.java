@@ -45,6 +45,8 @@ final class ChatHistoryCursor {
     boolean changed;
     private final String parent;
     private Page asked;
+    /** When the thread started and when its last known reply was sent. Zero when unknown. */
+    private long started, replied;
 
     ChatHistoryCursor(String parent) { this.parent = parent; }
 
@@ -64,6 +66,28 @@ final class ChatHistoryCursor {
     void observe(long value, long time) {
         if (value >= 0) known.add(value, value, time, time);
     }
+
+    /**
+     * Positions that Reddit's cache holds. {@code active} is the latest known activity. A cache that reaches it also
+     * shows where the stream ends, so no request has to ask.
+     */
+    void observe(ChatHistoryRanges cached, long active) {
+        known.add(cached);
+        ChatHistoryRanges.Span newest = cached.newest();
+        long latest = replied > 0 ? replied : active;
+        if (newest != null && (head >= 0 || (latest > 0 && newest.last >= latest))) head(newest.end);
+    }
+
+    /** A thread has no message from before it started, and none after its last reply. */
+    void bound(long started, long replied) {
+        if (started <= this.started && replied <= this.replied) return;
+        this.started = Math.max(this.started, started);
+        this.replied = Math.max(this.replied, replied);
+        changed = true;
+    }
+
+    long started() { return started; }
+    long replied() { return replied; }
 
     void record(long value, long time) {
         if (value < 0) return;
@@ -108,8 +132,9 @@ final class ChatHistoryCursor {
      * does not need every page in between.
      */
     Page next(Window window, long active) {
-        if (window.from >= window.until) return null;
-        long time = active > 0 ? active : Long.MAX_VALUE;
+        if (window.from >= window.until || (started > 0 && started >= window.until)) return null;
+        long time = replied > 0 ? replied : active > 0 ? active : Long.MAX_VALUE;
+        if (replied > 0 && replied < window.from) return null;
         if (head < 0) return empty ? null : new Page(-1, PAGE, time);
         long from = unordered ? 0 : window.from;
         long until = unordered ? Long.MAX_VALUE : window.until;
@@ -132,9 +157,39 @@ final class ChatHistoryCursor {
                 long middle = position - missing / 2;
                 return new Page(middle, middle - (position - missing), until);
             }
-            return new Page(position, missing, Math.min(time, until));
+            return new Page(position, span(position, missing), Math.min(time, until));
         }
         return null;
+    }
+
+    /** A request costs the same for one event as for a page. Take every small hole that fits into this one. */
+    private long span(long position, long missing) {
+        long floor = Math.max(0, position - PAGE + 1);
+        long lowest = position - missing + 1;
+        long at = lowest - 1;
+        while (at >= floor) {
+            ChatHistoryRanges.Span here = known.at(at);
+            if (here != null) {
+                at = here.start - 1;
+                continue;
+            }
+            ChatHistoryRanges.Span below = known.below(at);
+            lowest = below == null ? 0 : below.end + 1;
+            at = lowest - 1;
+        }
+        return position - lowest + 1;
+    }
+
+    /** Sent times around everything missing: the newest and the oldest possible. Null when nothing is missing. */
+    long[] missing(long active) {
+        Page newest = next(Window.ALL, active);
+        if (newest == null) return null;
+        long oldest = started;
+        if (!unordered && head >= 0 && known.at(0) != null) {
+            // The lowest hole starts above the first range.
+            oldest = Math.max(oldest, known.at(0).last);
+        }
+        return new long[]{newest.time, oldest};
     }
 
     String parameters() throws IOException { return parameters(next(Window.ALL, 0)); }

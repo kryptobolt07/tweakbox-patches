@@ -1,24 +1,17 @@
 package app.tweakbox.extension.reddit;
 
-import static app.tweakbox.extension.reddit.ChatSearchUi.color;
 import static app.tweakbox.extension.reddit.ChatSearchUi.dp;
-import static app.tweakbox.extension.reddit.ChatSearchUi.icon;
-import static app.tweakbox.extension.reddit.ChatSearchUi.text;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
-import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Rect;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.SystemClock;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.PixelCopy;
 import android.view.View;
@@ -29,14 +22,15 @@ import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Refresh-rate-adaptive transitions for chat search: global open/close, in-room reveal and match bar,
- * parallax push into a chat placeholder, and PixelCopy slide-back to global results.
- * Uses Choreographer-paced RenderNode transforms without nested offscreen layers and defers heavy
- * host screen creation until the push settles, staying smooth across 60/90/120/144 Hz and LTPO panels.
+ * parallax push into the loaded chat, and PixelCopy slide-back to global results.
+ * Uses Choreographer-paced RenderNode transforms without nested offscreen layers, staying smooth across
+ * 60/90/120/144 Hz and LTPO panels.
  */
 final class ChatSearchMotion {
     private static final int GLOBAL_OPEN_MS = 210;
@@ -47,7 +41,6 @@ final class ChatSearchMotion {
     private static final int BAR_OUT_MS = 150;
     private static final int PUSH_POP_MS = 260;
     private static final int FALLBACK_POP_MS = 230;
-    private static final int REVEAL_MS = 140;
     private static final long CAPTURE_HOLD_MS = 50L;
     private static final float PARALLAX = 0.28f;
     private static final float SCRIM_ALPHA = 0.20f;
@@ -62,15 +55,14 @@ final class ChatSearchMotion {
     private Animator reveal;
     private View scrim;
     private ViewGroup pushLayer;
-    private ChatAvatarView pushAvatar;
+    /** Reddit's own views while they slide in. They always go back to their place. */
+    private final List<View> incoming = new ArrayList<>();
     private FrameLayout popLayer;
     private ImageView popImage;
     private Bitmap captured;
     private ViewTreeObserver.OnPreDrawListener holdListener;
     private View holdTarget;
     private Runnable holdTimeout;
-    private boolean pushDone = true;
-    private Runnable pendingReveal;
     private boolean disposed;
 
     ChatSearchMotion(Activity activity, Handler ui) {
@@ -230,92 +222,58 @@ final class ChatSearchMotion {
     }
 
     /**
-     * Slide a lightweight placeholder chat page in from the trailing edge while results shift left and dim.
-     * Lays out the placeholder on frame 0 before starting the RenderThread translation on frame 1 so the
-     * animation begins at t=0 with zero layout hitch, then invokes {@code onNavigate} to open the real chat.
+     * Slide Reddit's own chat in over the results, which shift left and dim. The chat is already loaded and drawn
+     * below them. It is raised above the results only now, so nothing in it changes while it moves.
      */
-    void pushToChat(ViewGroup root, View header, View panel, int background, int headerTop, int headerHeight,
-                    Object session, String title, String avatarUrl, boolean group, Runnable onNavigate) {
+    void slideInChat(ViewGroup content, ViewGroup root, View header, View panel, int background, Runnable onEnd) {
         cancel(root, header, panel, null);
         removeTransientLayers(root);
-
+        if (disposed || !enabled() || !root.isAttachedToWindow()) {
+            if (onEnd != null) onEnd.run();
+            return;
+        }
         int width = widthOf(root);
         int dir = direction(root);
+        int travel = width + dp(activity, 12);
         scrim = new View(activity);
         scrim.setBackgroundColor(Color.BLACK);
         scrim.setAlpha(0f);
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
-        pushLayer = buildPlaceholderChat(background, headerTop, headerHeight, session, title, avatarUrl, group, dir);
+        // Reddit's page may be transparent in places. This keeps the results from showing through it.
+        FrameLayout backing = new FrameLayout(activity);
+        backing.setClipChildren(false);
+        View page = new View(activity);
+        page.setBackgroundColor(background);
+        backing.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        addLeadingEdgeShadow(backing, dir);
+        backing.setTranslationX(dir * travel);
+        pushLayer = backing;
         root.setClipChildren(false);
-        root.addView(pushLayer, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(backing, new FrameLayout.LayoutParams(-1, -1));
 
-        if (!enabled()) {
-            pushDone = true;
-            scrim.setAlpha(SCRIM_ALPHA);
-            pushLayer.setTranslationX(0f);
-            header.setVisibility(View.INVISIBLE);
-            panel.setVisibility(View.INVISIBLE);
-            scrim.setVisibility(View.INVISIBLE);
-            if (onNavigate != null) onNavigate.run();
-            return;
+        for (int i = 0; i < content.getChildCount(); i++) {
+            View view = content.getChildAt(i);
+            if (view == root || view.getVisibility() != View.VISIBLE || view.getTranslationX() != 0f) continue;
+            view.setTranslationX(dir * travel);
+            incoming.add(view);
         }
+        root.setTranslationZ(-1f);
 
-        int edgeShadow = dp(activity, 12);
-        pushDone = false;
-        pendingReveal = null;
-        pushLayer.setTranslationX(dir * (width + edgeShadow));
-
-        // Start translation on the next vsync after pushLayer is laid out. Defer host screen creation until
-        // the slide lands so Compose inflation never stalls the UI thread mid-animation at any refresh rate.
+        // Frame 0 lays the new layers out. The slide starts on the next one.
         root.postOnAnimation(() -> {
-            if (disposed || pushLayer == null || !root.isAttachedToWindow()) return;
-            header.animate().translationX(-dir * width * PARALLAX).setDuration(PUSH_POP_MS)
-                    .setInterpolator(SLIDE_OUT).start();
-            panel.animate().translationX(-dir * width * PARALLAX).setDuration(PUSH_POP_MS)
-                    .setInterpolator(SLIDE_OUT).start();
-            scrim.animate().alpha(SCRIM_ALPHA).setDuration(PUSH_POP_MS)
-                    .setInterpolator(SLIDE_OUT).start();
-            pushLayer.animate().translationX(0f).setDuration(PUSH_POP_MS)
-                    .setInterpolator(SLIDE_OUT).withEndAction(() -> {
-                        pushDone = true;
-                        if (disposed) return;
-                        // Hide fully occluded search views so crossfading out only composites pushLayer.
-                        header.setVisibility(View.INVISIBLE);
-                        panel.setVisibility(View.INVISIBLE);
-                        if (scrim != null) scrim.setVisibility(View.INVISIBLE);
-                        root.setBackground(null);
-                        if (onNavigate != null) onNavigate.run();
-                        if (pendingReveal != null) {
-                            Runnable run = pendingReveal;
-                            pendingReveal = null;
-                            run.run();
-                        }
-                    }).start();
+            if (disposed || pushLayer == null || scrim == null) return;
+            slide(header, -dir * width * PARALLAX);
+            slide(panel, -dir * width * PARALLAX);
+            for (View view : incoming) slide(view, 0f);
+            scrim.animate().alpha(SCRIM_ALPHA).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
+            pushLayer.animate().translationX(0f).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT)
+                    .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
         });
     }
 
-    /** Crossfade the placeholder chat page out once both the slide and destination chat have settled. */
-    void revealRealChat(ViewGroup root, Runnable onComplete) {
-        if (disposed || root == null || !root.isAttachedToWindow()) {
-            if (onComplete != null) onComplete.run();
-            return;
-        }
-        Runnable crossfade = () -> {
-            if (disposed || root == null || !root.isAttachedToWindow()) {
-                if (onComplete != null) onComplete.run();
-                return;
-            }
-            if (!enabled()) {
-                if (onComplete != null) onComplete.run();
-                return;
-            }
-            View target = pushLayer != null ? pushLayer : root;
-            target.animate().alpha(0f).setDuration(REVEAL_MS).setInterpolator(EMPHASIZED)
-                    .withEndAction(() -> { if (!disposed && onComplete != null) onComplete.run(); }).start();
-        };
-        if (!pushDone) pendingReveal = crossfade;
-        else crossfade.run();
+    private static void slide(View view, float x) {
+        view.animate().translationX(x).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
     }
 
     /**
@@ -475,57 +433,6 @@ final class ChatSearchMotion {
         });
     }
 
-    private ViewGroup buildPlaceholderChat(int background, int headerTop, int headerHeight,
-                                           Object session, String title, String avatarUrl, boolean group, int dir) {
-        Context ctx = activity;
-        FrameLayout container = new FrameLayout(ctx);
-        container.setClipChildren(false);
-        container.setClickable(true);
-
-        LinearLayout page = new LinearLayout(ctx);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(background);
-        container.addView(page, new FrameLayout.LayoutParams(-1, -1));
-
-        LinearLayout bar = new LinearLayout(ctx);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPaddingRelative(dp(ctx, 4), 0, dp(ctx, 16), 0);
-        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(-1, headerHeight);
-        barParams.topMargin = headerTop;
-        page.addView(bar, barParams);
-
-        ImageView back = new ImageView(ctx);
-        back.setScaleType(ImageView.ScaleType.CENTER);
-        back.setImageResource(icon(ctx, "icon_arrow_back_24"));
-        back.setImageTintList(ColorStateList.valueOf(color(ctx, "rdt_nav_icon_color")));
-        bar.addView(back, new LinearLayout.LayoutParams(dp(ctx, 48), dp(ctx, 48)));
-
-        pushAvatar = ChatPeople.createAvatarView(ctx);
-        LinearLayout.LayoutParams avParams = new LinearLayout.LayoutParams(
-                dp(ctx, ChatAvatarView.ROW_WIDTH_DP), dp(ctx, ChatAvatarView.ROW_HEIGHT_DP));
-        avParams.setMarginEnd(dp(ctx, 8));
-        pushAvatar.setScaleX(0.84f);
-        pushAvatar.setScaleY(0.84f);
-        bar.addView(pushAvatar, avParams);
-        ChatPeople.bindAvatar(pushAvatar, session, avatarUrl == null ? "" : avatarUrl, group);
-
-        TextView label = text(ctx, "Body");
-        label.setTypeface(label.getTypeface(), Typeface.BOLD);
-        label.setTextColor(color(ctx, "rdt_body_text_color"));
-        label.setSingleLine(true);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        label.setText(title == null ? "" : title);
-        bar.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-
-        View divider = new View(ctx);
-        divider.setBackgroundColor(color(ctx, "rdt_line_color"));
-        page.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(ctx, 1) / 2)));
-
-        addLeadingEdgeShadow(container, dir);
-        return container;
-    }
-
     private void addLeadingEdgeShadow(FrameLayout layer, int dir) {
         int shadowW = dp(activity, 12);
         View shadow = new View(activity);
@@ -555,7 +462,6 @@ final class ChatSearchMotion {
 
     void dispose(ViewGroup root, View header, View panel, View bar) {
         disposed = true;
-        pendingReveal = null;
         cancel(root, header, panel, bar);
         if (root != null) removeTransientLayers(root);
         recycleCaptured();
@@ -575,10 +481,11 @@ final class ChatSearchMotion {
     }
 
     private void removeTransientLayers(ViewGroup root) {
-        if (pushAvatar != null) {
-            ChatPeople.cancelImage(pushAvatar);
-            pushAvatar = null;
+        for (View view : incoming) {
+            view.animate().cancel();
+            view.setTranslationX(0f);
         }
+        incoming.clear();
         if (pushLayer != null) {
             pushLayer.animate().cancel();
             root.removeView(pushLayer);

@@ -11,7 +11,7 @@
 
 At `@v2026.49.0` use Reddit Android’s v3 rooms with state and timeline, account data for pinned room IDs, and room events with before, after, seq, include and optional parent. Keep one writer per session. Deduplicate room IDs and page cursors. Reserve one history job at a time. Do not repeat completed reads on query edits, navigation or a change of search scope. Prefer SDK events, then consume received timeline chunks before requesting older pages. Use distinct cursor ranges for threads. Never infer that the gap between two isolated events is covered.
 
-Restart restores saved positions and recomputes SDK-only coverage from current local rows. A failed response, overlapping server page or Reddit’s own requests can still produce overlap. Make no claim of complete history from the directory, a short response, a stalled cursor or an exhausted memory budget. Keep search usable on partial data. Separate pins on conversations from pinned events in each room.
+Restart restores saved positions and recomputes SDK-only coverage from current local rows. `ChatNativeCoverage` reads the position of every cached event, not just messages: an edit, reaction or join fills its position too. A cache that reaches the latest activity also gives the end of a chat, and its creation event the beginning. Missing positions less than a page apart share one request. A thread is only requested for dates between its first message and its last reply. A failed response, overlapping server page or Reddit’s own requests can still produce overlap. Make no claim of complete history from the directory, a short response, a stalled cursor or an exhausted memory budget. Keep search usable on partial data. Separate pins on conversations from pinned events in each room.
 
 ## What the user sees
 
@@ -19,13 +19,13 @@ Restart restores saved positions and recomputes SDK-only coverage from current l
 |---|---|---|
 | Open Chats home | Prepare search and discover rooms | [Directory requests](directory.md#requests) only when no complete room list is saved; zero message history |
 | Open global search (browsing) | Recents and available messages | Room-state and unnamed-direct lookups only; zero message history until scrolling to the end (12-request cap) |
-| Type or filter globally | Local results at once without prefixing `Chats`; skeletons while fetching an uncovered/empty scope. Status shows `N+ matches` while unread history remains. | None while local hits already exist (fetches on user scroll or **Search older messages** tap). If 0 local hits exist and unread history remains in the date/room window, fetches newest frontier first (~400 ms typing delay; none for a single ASCII letter; none on Chats tab), stopping at 20 settled matches (stepping by 25 on scroll) or 300 requests (100 metered). |
+| Type or filter globally | Local results at once without prefixing `Chats`; skeletons while fetching an uncovered/empty scope. Status shows only `N+ matches` while unread history remains. | None while local hits already exist (fetches on user scroll or **Search older messages** tap). If 0 local hits exist and unread history remains in the date/room window, fetches newest frontier first (~400 ms typing delay; none for a single ASCII letter; none on Chats tab), stopping at 20 settled matches (stepping by 25 on scroll) or 300 requests (100 metered). |
 | Search inside a room or with `In chat` | Local results at once | Complete selected chat(s), wanted date window first, with no request cap (advances between room-list pages too) |
 | Hit request cap (`PAUSED`) | *Searched back to \<date\>* and **Keep searching** | None until the user taps **Keep searching** or scrolls again at the end |
 | Leave search, or the app | — | None |
 | Nothing left in scope | Line, `+` and status text disappear | None, also after a restart |
 
-The status text is one of *Loading chats…*, *Searching older messages…*, *Loading older messages…*, *Waiting for Reddit, continues by itself* (offline, throttled or a server error), *Paused* (request cap hit) and *Recent messages only* (memory is full and nothing can be saved). The footer and empty state show *Searched back to \<date\>* while older messages remain in scope, plus **Keep searching** only when paused. While loading or paused with no matches, an empty search reads **Nothing found yet**.
+With results on screen, the moving line alone shows loading. The status adds text only for *Waiting for Reddit, continues by itself* (offline, throttled or a server error) and *Recent messages only* (memory is full and nothing can be saved). Screen readers still hear *Loading…* and *Searching older messages…*, and an empty page shows them. The footer and empty state show *Searched back to \<date\>* while older messages remain in scope, but never a date that is newer than a result already in the list or outside the dates searched for, plus **Keep searching** only when paused. While loading or paused with no matches, an empty search reads **Nothing found yet**.
 
 Wait 200 ms between requests while search is open. A 429 waits for `Retry-After`. Other failures back off from 5 seconds to 30 minutes. A refused or malformed room is skipped for the session and never stops the others. Keep raw pages, tokens and queries out of the index.
 
@@ -47,7 +47,7 @@ The account file lives in Android’s private no-backup directory. Its name hash
 |---|---|
 | room | Integer key per room. `disabled` is a leftover of the per-chat opt-out and is ignored. |
 | message | One row per room and event including the current body, minimal media references, sender, time, stream `seq`, edit and thread metadata or a deletion marker |
-| stream | Highest observed position and compact disjoint intervals (`start:end:first:last`, reading older `start:end`) per room and parent thread. Only positions observed by the extension survive. |
+| stream | Highest observed position and compact disjoint intervals (`start:end:first:last`, reading older `start:end`) per room and parent thread, with `started` and `replied` times of a thread. Only positions observed by the extension survive. |
 | directory, progress | [Room list](directory.md#storage) and its traversal position (directory version 2) |
 | person | [Best known username](directory.md#names) per account ID, when it was seen, and `gone` flag |
 

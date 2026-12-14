@@ -19,7 +19,7 @@
 | X8 | All chats lists every known room once, labels its status and reads messages only with access | L3 | `ChatRoomsTest` 11 fixtures, counts reconcile 1,895 | Offline pass; device pass pending |
 | X9 | Filters combine with text and cross-room navigation opens the right message | L3 | Query tests and bridge validation | Offline pass; device pass pending |
 | X10 | Global starts on Chats home, with a working return path and no room dependency | L3 | V1 & V2 home hooks validated uniquely; zero-flash overlay handoff & exact Back scroll restore wired | Ready for device pass |
-| X11 | Exactly one avatar or fallback, separate from buttons on recycled rows | L3 | Single-slot `ChatAvatarView` (peeking Snoovatar & circular icon, `FIT_CENTER`) with Glide clear | Ready for device pass |
+| X11 | Exactly one avatar or fallback, separate from buttons on recycled rows | L3 | Single-slot `ChatAvatarView` (native peeking proportions & circular icon) with Glide clear | Ready for device pass |
 | X12 | Horizontal tabs reveal selection and preserve content and scroll on type, filter and clear | L3 | Scrollable tab strip, Media/Pins/Links/Members/Chats/Messages, user-selected tab retention | Ready for device pass |
 | X13 | Anchored menu supports one-step selection, cancel, removal and fixed room scope | Unit + L3 | 65/65 offline SQLite & query checks passed (OR, duplicate IDs, dates, warnings) | Offline pass; device pass pending |
 | X14 | No repeated home scans or UI-thread indexing | Fixture + L3 | 20.5k warm p95 `1.42–2.44 ms`, 100k warm p95 `4.16 ms`; earlier lazy launcher | Offline pass; device pass pending |
@@ -100,6 +100,13 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 
 ### On-demand fetching, limits, deleted accounts and transitions
 
+`20261215-033439-4eYARF` (replaces `20261215-030457-3aeJMV`), same patches, both applied with fingerprint validation. `./gradlew check buildAndroid` passed with **42 JVM tests**, 4 of them new: cached events that are not messages, requests only below the cache, shared requests for scattered holes, and thread time bounds. **Not tested on a phone.** Check on top of the list below:
+
+- Search a word with a date filter and scroll to the end. *Searched back to \<date\>* is never newer than the last result, and dates that Reddit has cached load without a pause.
+- Open a message result and a chat result, also with a slow connection. The results stay until the chat slides in with its messages in place. Nothing is empty, refills or jumps. Check the left edge of the sliding chat in light and dark themes.
+- Compare the same Snoovatars in native Chats and in search: size, crop at the waist, hats and arms.
+- The status is one short line, and the end of the list has one line with the date and **Keep searching** or **Search older messages**.
+
 `20261215-030457-3aeJMV` (replaces `20261215-021859-xuE84b`), universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), **Search chat messages** and **View posts signed out**. Both applied with fingerprint validation (`--validate` exit 0), `./gradlew check buildAndroid` passed (AnimalSniffer API 26 + Android Lint + R8), and **38 JVM tests** passed (native Reddit Snoovatar/NFT/NSFW avatar precedence and stale-avatar healing, `next_batch: JSONObject.NULL` room-list completion, snapshot `hasUnread` frontiers, newest-frontier order and settled stopping, date-gap halving & unordered fallback, `ChatQuery.reaches` / `window`, age & size pruning with coverage cut and session reload, old-schema migration, and deleted-account matching). Includes refresh-rate-adaptive, stall-free transitions in `ChatSearchMotion`. **Not tested on a phone.**
 
 1. Open Chats home and let the room list finish: confirm the progress bar stops cleanly once all rooms load (no spinning after the final `next_batch: null` page) and chat row skeletons show during initial load.
@@ -107,7 +114,7 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 3. Search an uncached date range (0 local hits): confirm pulsing message skeletons appear while fetching and settle at ~20 matches, with *Searched back to \<date\>* and **Keep searching** when paused.
 4. Check avatars on Chats, Messages, and From filter against native Reddit chats, and check stickers in Messages and Media (transparent background, no box/border) plus image/GIF shimmer fade-in.
 5. Press system Back (3-button and gesture) from both Global search and single-room search: confirm Back closes only the search overlay and returns to Chats home or the same chat room without exiting it.
-6. Search `deleted`, `from:deleted`, or **Deleted account**; tap a global result and press Back to verify parallax push + `PixelCopy` slide-back; test **Storage limit** and **Keep messages for** in **Tweakbox settings → Chat search**.
+6. Search `deleted`, `from:deleted`, or **Deleted account**; tap a global result and press Back to verify the push and `PixelCopy` slide-back; test **Storage limit** and **Keep messages for** in **Tweakbox settings → Chat search**.
 
 ## Known limits
 

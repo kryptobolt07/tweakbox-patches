@@ -160,20 +160,12 @@ final class ChatCatalog {
         }
     }
 
-    void seed(Object session) {
+    /** Messages that Reddit already has on this device are never requested. */
+    void seed() {
         rooms.people(names, base.userAvatars);
         seedRooms();
-        try (Cursor c = ChatCache.readSession(session, "SELECT roomId,eventId,completeSeqId,seqId,originServerTs FROM event "
-                + "WHERE (parentId IS NULL OR parentId='') AND seqId IS NOT NULL")) {
-            while (c != null && c.moveToNext()) {
-                ChatHistory history = histories.get(c.getString(0));
-                if (history == null || !base.index.ids.contains(c.getString(1))) continue;
-                String seq = c.getString(2);
-                if (seq == null || seq.isEmpty()) seq = c.getString(3);
-                long position = ChatHistoryCursor.sequence(seq);
-                history.main.observe(position, c.getLong(4));
-                if (history.main.ceiling() >= 0) history.main.head(position);
-            }
+        for (Map.Entry<String, ChatHistory> entry : histories.entrySet()) {
+            base.coverage.apply(entry.getValue(), rooms.get(entry.getKey()).active);
         }
     }
 
@@ -273,20 +265,20 @@ final class ChatCatalog {
             ChatPeople.Member room = byId.get(row.roomId);
             shown.add(row.labelled(names, room == null ? null : room.name));
         }
-        Map<String, Long> frontiers = new HashMap<>();
+        Map<String, long[]> missing = new HashMap<>();
         for (ChatRooms.Room room : rooms.all()) {
             if (room.unresolved()) {
-                frontiers.put(room.id, Long.MAX_VALUE);
+                missing.put(room.id, new long[]{Long.MAX_VALUE, 0});
             } else if (room.readable()) {
                 ChatHistory history = histories.get(room.id);
-                ChatHistory.Step step = history == null ? null : history.next(ChatHistoryCursor.Window.ALL, room.active);
-                if (step != null) frontiers.put(room.id, step.page.time);
+                long[] part = history == null ? null : history.missing(room.active);
+                if (part != null) missing.put(room.id, part);
             }
         }
         ChatCache result = new ChatCache(ordered, byId, new ChatSearchIndex(shown, base.currentUserId),
                 keys, Collections.emptyList(), base.userAvatars, !keys.isEmpty(), true, base.currentUserId, hidden);
         result.names = names;
-        result.frontiers = Collections.unmodifiableMap(frontiers);
+        result.missing = Collections.unmodifiableMap(missing);
         return result;
     }
 
@@ -323,7 +315,7 @@ final class ChatCatalog {
                 local.pinsSupported || !keys.isEmpty(), local.cacheAvailable, local.currentUserId, local.blocked);
         result.names = shared.names;
         result.stored = shared.stored;
-        result.frontiers = shared.frontiers;
+        result.missing = shared.missing;
         return result;
     }
 }

@@ -12,7 +12,7 @@
 - **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (index and coverage), [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) (saved by default), [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md) (on-demand fetching and storage limits)
 - **Backlog:** [T-007 and T-012](../../TODO.md)
 
-**Build `20261215-030457-3aeJMV`, 14 Dec 2026.** Native chat avatar precedence, sticky date headers, pulsing skeletons, transparent stickers, scroll-gated fetching when local hits exist, `next_batch: null` room-list completion, full Back interception, and refresh-rate-adaptive transitions are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
+**Build `20261215-033439-4eYARF`, 15 Dec 2026.** Cached positions of every event type (no repeat requests), chats that open already loaded, Reddit's own avatar proportions, a one-line status, sticky date headers, pulsing skeletons, transparent stickers, scroll-gated fetching when local hits exist, `next_batch: null` room-list completion, full Back interception, and refresh-rate-adaptive transitions are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
 
 ## Parts
 
@@ -65,7 +65,7 @@ Bold marks the default. Typing preserves a manual tab choice. Applying a message
 - **In a room** open with the keyboard down so the first tab is usable immediately. Focus on the empty editor shows up to six room-local recent queries in a compact horizontal chip bar with Clear.
 - **Members** lists joined members, hosts first, then alphabetical, with Reddit's Host badge and native profile navigation. Direct chats have no member directory.
 - **Media** uses a three-column grid of rounded shimmer tiles and thumbnails with GIF/Sticker badges (stickers render with a transparent background and no box/border, matching native chat). **Pins** lists pinned messages with a neutral unavailable state for unresolved pins. **Links** shows domain, shortened URL, sender and date.
-- **Message rows** group under centered hairline date dividers with a sticky top day header (`ChatStickyDate`) while scrolling, show a 44 × 58 dp peeking Snoovatar or 40 dp circular avatar, bold sender/partner name, compact time, and up to three lines of highlighted excerpt (with muted `You: ` prefix on Global DM self messages and aspect-ratio-fitted inline media thumbnails). Pulsing native-themed skeletons (`ChatSkeletons`) show during initial room population, uncovered message ranges, and media loads. Empty states show a centered muted icon, bold title, concise hint and optional action pill.
+- **Message rows** group under centered hairline date dividers with a sticky top day header (`ChatStickyDate`) while scrolling, show a peeking Snoovatar in Reddit's own proportions or 40 dp circular avatar, bold sender/partner name, compact time, and up to three lines of highlighted excerpt (with muted `You: ` prefix on Global DM self messages and aspect-ratio-fitted inline media thumbnails). Pulsing native-themed skeletons (`ChatSkeletons`) show during initial room population, uncovered message ranges, and media loads. Empty states show a centered muted icon, bold title, concise hint and optional action pill.
 
 ### Filters
 
@@ -86,13 +86,13 @@ Mentions is omitted where structured mention targets are absent (`2026.49.0`). E
 ### Navigation and feedback
 
 - In a room, selecting a message invokes Reddit's scroll and flash and collapses to the match bar. Tapping the header search icon or match-bar list button reopens results; close restores the draft.
-- Global opens a chat at the selected event with a parallax push into a themed chat placeholder (avatar and name) that crossfades once the real conversation settles, so native Chats home never flashes. Back captures the exiting chat with `PixelCopy` (bounded to ~50 ms on `onPreDraw`, falling back to a plain slide) and slides it away over the parallax-returning results, restored synchronously from the cached snapshot at the exact tab, pagination limit, and `(scrollIndex, scrollTop)` position. Global search open/close and the in-room match bar animate smoothly and respect disabled system animations.
+- Global opens a chat at the selected event once it is ready: the results stay, with the moving line, until Reddit's own chat below them has its messages and stops moving, then that chat slides in. It never shows an empty or copied chat page. After 2.5 seconds it shows whatever Reddit shows. Back captures the exiting chat with `PixelCopy` (bounded to ~50 ms on `onPreDraw`, falling back to a plain slide) and slides it away over the parallax-returning results, restored synchronously from the cached snapshot at the exact tab, pagination limit, and `(scrollIndex, scrollTop)` position. Global search open/close and the in-room match bar animate smoothly and respect disabled system animations.
 - Back dismisses the topmost picker sub-screen, menu or keyboard first, then the search surface. Support predictive Back, rotation preservation, and clean clear on account swap.
 - Distinguish loading, no matches, unavailable cache and coverage. Offer Retry on read errors, Search messages on empty content tabs, and Clear filters when filters eliminate hits.
 
 ## Native integration
 
-Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_ds_color_tone5` avatar backdrop), `RedditBase` text appearances, and native peeking-Snoovatar geometry (`ChatAvatarView`: `TopCrop` + `FullyRoundedBottom` for `/snoovatar/`, `FIT_CENTER` circle for profile/default icons). Reset recycled rows and cancel previous Glide loads. Keep the patch off by default with no overlap with Morphe.
+Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_ds_color_tone5` avatar backdrop), `RedditBase` text appearances, and native peeking-Snoovatar geometry (`ChatAvatarView`: for `/snoovatar/` the artwork is 48 dp wide, cut to 40 dp, its top 47 dp above the bottom of a 36 dp circle that cuts only the lowest part; a 40 dp circle for profile/default icons). Reset recycled rows and cancel previous Glide loads. Keep the patch off by default with no overlap with Morphe.
 
 ## Data, protocol & privacy
 
@@ -100,7 +100,7 @@ Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_
 
 **Directory discovery (current)** — [List every room](directory.md) Reddit has shown this account, labelled by type and status. Show the saved or local list immediately and page the server list only when none is complete. Account pins order Chats. A room’s Pins tab represents pinned messages only. Preserve list position as results arrive.
 
-**Older history** — Search fetches older messages [on demand](history.md#what-the-user-sees): completely inside a room or `In chat` selection, and newest-frontier-first until the page settles (or a per-search request cap pauses with **Keep searching**) in global search. A thin moving line, `N+ matches` count and *Searched back to \<date\>* footer show unfinished scope. **Tweakbox settings → Chat search** switches between saved, session-only and off, sets optional size and age limits, shows what is stored and clears it. Both entry points share [coverage](history.md). Search terms stay local.
+**Older history** — Search fetches older messages [on demand](history.md#what-the-user-sees): completely inside a room or `In chat` selection, and newest-frontier-first until the page settles (or a per-search request cap pauses with **Keep searching**) in global search. A thin moving line and `N+ matches` show unfinished scope. One line at the end of the list says *Searched back to \<date\>* and offers to continue. **Tweakbox settings → Chat search** switches between saved, session-only and off, sets optional size and age limits, shows what is stored and clears it. Both entry points share [coverage](history.md). Search terms stay local.
 
 **Names and deleted accounts** — Show the person's old username for deleted accounts wherever [Reddit's records still hold it](directory.md#names), in results, filters and the conversation title, while keeping a separate deleted flag so typing `deleted`, `from:deleted` or choosing **Deleted account** still finds them.
 

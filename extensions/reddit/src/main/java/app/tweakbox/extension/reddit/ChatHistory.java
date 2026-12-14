@@ -109,6 +109,28 @@ final class ChatHistory {
         if (cursor == null) main.head(head);
     }
 
+    /** A message with replies. Reddit sends the last reply along, which tells where and when the thread ends. */
+    void thread(String parent, long started, JSONObject unsigned) {
+        if (ChatHistoryCursor.sequence(parent) < 0) return;
+        ChatHistoryCursor thread = threads.computeIfAbsent(parent, ChatHistoryCursor::new);
+        JSONObject relations = unsigned.optJSONObject("m.relations");
+        JSONObject summary = relations == null ? null : relations.optJSONObject("m.thread");
+        JSONObject last = summary == null ? null : summary.optJSONObject("latest_event");
+        thread.bound(started, last == null ? 0 : last.optLong("origin_server_ts"));
+    }
+
+    /** See {@link ChatHistoryCursor#missing}. */
+    long[] missing(long active) {
+        long[] result = main.missing(active);
+        for (ChatHistoryCursor thread : threads.values()) {
+            long[] part = thread.missing(active);
+            if (part == null) continue;
+            result = result == null ? part
+                    : new long[]{Math.max(result[0], part[0]), Math.min(result[1], part[1])};
+        }
+        return result;
+    }
+
     void suppress(String id) {
         if (id.isEmpty() || !removed.add(id)) return;
         dirty.add(id);
@@ -140,8 +162,7 @@ final class ChatHistory {
         if ("m.thread".equals(kind) && !target.isEmpty() && roots.add(target)) dirty.add(target);
         if (ChatCache.hasReplies(unsigned)) {
             if (roots.add(id)) dirty.add(id);
-            String seq = event.optString("seq_id");
-            if (ChatHistoryCursor.sequence(seq) >= 0) threads.computeIfAbsent(seq, ChatHistoryCursor::new);
+            thread(event.optString("seq_id"), event.optLong("origin_server_ts"), unsigned);
         }
         String sender = event.optString("sender", "");
         long time = event.optLong("origin_server_ts");

@@ -88,9 +88,9 @@ public class ChatHistoryTest {
         ChatHistoryCursor cursor = new ChatHistoryCursor(null);
         cursor.head(100);
         for (int i = 0; i <= 100; i++) if (i <= 60 || i == 70 || i >= 81) cursor.observe(i);
-        assertTrue(cursor.parameters().endsWith("before=10&seq=80"));
+        assertTrue(cursor.parameters().endsWith("before=20&seq=80"));
         for (int i = 76; i <= 80; i++) cursor.observe(i);
-        assertTrue(cursor.parameters().endsWith("before=5&seq=75"));
+        assertTrue(cursor.parameters().endsWith("before=15&seq=75"));
         JSONArray events = new JSONArray();
         for (int i = 75; i >= 71; i--) events.put(message(i));
         cursor.advance(events);
@@ -260,5 +260,71 @@ public class ChatHistoryTest {
         assertTrue(unreadCache.hasUnread(onlyGap, new ChatHistoryCursor.Window(1000, 6000)));
         assertFalse(unreadCache.hasUnread(onlyGap, new ChatHistoryCursor.Window(6000, 9000)));
         assertFalse(unreadCache.hasUnread(onlyGap, new ChatHistoryCursor.Window(9000, 1000)));
+    }
+
+    private static ChatHistory cached(ChatNativeCoverage coverage, long active) throws Exception {
+        ChatCatalog catalog = new ChatCatalog(empty("me"));
+        catalog.add(room("one"));
+        ChatHistory history = catalog.histories.get("one");
+        coverage.apply(history, active);
+        return history;
+    }
+
+    private static JSONObject replies(long last) throws JSONException {
+        return new JSONObject().put("m.relations", new JSONObject().put("m.thread", new JSONObject()
+                .put("count", 1).put("latest_event", new JSONObject().put("origin_server_ts", last))));
+    }
+
+    @Test public void cachedEventsThatAreNotMessagesLeaveNoHoles() throws Exception {
+        ChatNativeCoverage coverage = new ChatNativeCoverage();
+        // Every position has an event, whatever its type. The chat was created at position 3.
+        for (int i = 3; i <= 400; i++) coverage.add("one", "", i, 1000 + i);
+        coverage.begin("one", 3);
+        ChatHistory history = cached(coverage, 1400);
+        assertNull(history.pending());
+        assertNull(history.missing(1400));
+
+        // Activity after the newest cached event means that the end is not known yet.
+        assertNotNull(cached(coverage, 9000).pending());
+    }
+
+    @Test public void onlyWhatTheCacheLacksIsRequestedAndReported() throws Exception {
+        ChatNativeCoverage coverage = new ChatNativeCoverage();
+        for (int i = 300; i <= 400; i++) coverage.add("one", "", i, 1000 + i);
+        ChatHistory history = cached(coverage, 1400);
+        ChatHistory.Step step = history.next(ChatHistoryCursor.Window.ALL, 1400);
+        assertEquals(299, step.page.position);
+        // The search stands at the oldest cached event, not at the latest activity.
+        assertEquals(1300, step.page.time);
+        assertNull(history.next(new ChatHistoryCursor.Window(1350, 1400), 1400));
+    }
+
+    @Test public void scatteredHolesShareOneRequest() {
+        ChatHistoryCursor cursor = new ChatHistoryCursor(null);
+        cursor.head(300);
+        for (int i = 0; i <= 300; i++) if (i != 290 && i != 250 && i != 200 && i != 120) cursor.observe(i, 1000 + i);
+        ChatHistoryCursor.Page page = cursor.next(ChatHistoryCursor.Window.ALL, 0);
+        assertEquals(290, page.position);
+        assertEquals(91, page.limit);
+    }
+
+    @Test public void threadsStayInsideTheirOwnTime() throws Exception {
+        ChatNativeCoverage coverage = new ChatNativeCoverage();
+        for (int i = 0; i <= 10; i++) coverage.add("one", "", i, 1000 + i);
+        coverage.thread("one", "r.s5", 1005, replies(2000));
+        ChatHistory history = cached(coverage, 1010);
+        // Unread replies sit between the first message and the last reply, whenever the chat itself was last active.
+        ChatHistory.Step step = history.next(ChatHistoryCursor.Window.ALL, 90_000);
+        assertTrue(step.cursor.parameters(step.page).endsWith("parent=r.s5"));
+        assertEquals(2000, step.page.time);
+        assertNull(history.next(new ChatHistoryCursor.Window(0, 1005), 90_000));
+        assertNull(history.next(new ChatHistoryCursor.Window(2001, 90_000), 90_000));
+        assertNotNull(history.next(new ChatHistoryCursor.Window(1500, 1600), 90_000));
+        assertArrayEquals(new long[]{2000, 1005}, history.missing(90_000));
+
+        // Replies up to the last one are cached, so nothing is left to read.
+        coverage.add("one", "r.s5", 0, 1500);
+        coverage.add("one", "r.s5", 1, 2000);
+        assertNull(cached(coverage, 1010).pending());
     }
 }

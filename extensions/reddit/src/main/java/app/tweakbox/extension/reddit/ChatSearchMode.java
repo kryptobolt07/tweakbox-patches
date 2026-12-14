@@ -180,6 +180,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         boolean listing = progress == ChatDirectory.Progress.LISTING;
         boolean messages = activeTab != Tab.CHATS && activeTab != Tab.MEMBERS
                 && progress == ChatDirectory.Progress.LOADING;
+        // While a chat opens, the line shows that instead.
+        if (navigating) return;
         progressLine.setActive(draftFilter == null && !readFailed
                 && (loading || (isGlobal() && listing) || messages));
     }
@@ -197,7 +199,15 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         }
     }
 
-    private String searchedToText(long reached) {
+    /**
+     * How far back the search is, or null. No date appears when it would contradict the screen: newer than a result
+     * that is already there, or later than the dates that were asked for.
+     */
+    private String reachedText() {
+        long reached = work.reached;
+        if (!work.more || reached <= 0 || reached >= demandWindow.until) return null;
+        List<ChatSearchIndex.Match> active = activeMatches();
+        if (!active.isEmpty() && reached > active.get(active.size() - 1).message.timestamp) return null;
         return activity.getString(string(activity, "searched_to"),
                 DateFormat.getMediumDateFormat(activity).format(new Date(reached)));
     }
@@ -380,8 +390,12 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     private boolean moving;
     private boolean closing;
     private boolean navigating;
-    private boolean navigationSettling;
     private String navigatingRoomId;
+    private String navigatingEventId;
+    private boolean destinationLoaded;
+    private boolean destinationFilled;
+    private boolean revealing;
+    private DestinationWatch destinationWatch;
     private boolean editorFocused;
     private boolean loading = true;
     private boolean readFailed;
@@ -525,64 +539,82 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     }
 
     /**
-     * Called when the destination conversation header attaches/binds.
-     * Waits until Reddit's slide-in/fade transition finishes settling on screen (so Chats home
-     * never peeks out from behind the entering chat), then fades the search overlay out cleanly.
+     * Called whenever Reddit's chat below the results has something new to show. The results stay until the messages
+     * are there and have stopped moving. Showing the chat earlier means an empty page that then jumps.
      */
-    void onDestinationReady(String roomId, View targetView) {
-        if (!navigating || navigationSettling || closing) return;
-        if (navigatingRoomId != null && roomId != null && !navigatingRoomId.equals(roomId)) return;
-        navigationSettling = true;
-        if (root == null || !root.isAttachedToWindow() || targetView == null) {
-            completeNavigation();
-            return;
+    void onDestinationReady(ChatSearch.Snapshot chat, View chatHeader) {
+        if (!navigating || closing || revealing || chat == null) return;
+        if (navigatingRoomId != null && !navigatingRoomId.equals(chat.roomId)) return;
+        if (!destinationLoaded) {
+            destinationLoaded = chat.shows(navigatingEventId);
+            destinationFilled |= !chat.messages.isEmpty();
+            // Its movement would look like the chat still changing.
+            if (destinationLoaded) progressLine.setActive(false);
         }
-        final int screenW = root.getWidth() > 0 ? root.getWidth()
-                : activity.getResources().getDisplayMetrics().widthPixels;
-        final long startMs = android.os.SystemClock.uptimeMillis();
-        final int[] loc = new int[2];
-        final int[] state = {Integer.MIN_VALUE, 0}; // [lastX, stableFrames]
-
-        final Runnable[] poll = new Runnable[1];
-        poll[0] = () -> {
-            if (!navigating || closing || root == null || !root.isAttachedToWindow()) return;
-            long elapsed = android.os.SystemClock.uptimeMillis() - startMs;
-            boolean settled = false;
-            if (targetView.isAttachedToWindow() && targetView.getWidth() > 0) {
-                targetView.getLocationOnScreen(loc);
-                int x = loc[0];
-                boolean onScreen = x >= 0 && x + targetView.getWidth() <= screenW + dp(activity, 8);
-                if (onScreen && x == state[0]) {
-                    state[1]++;
-                    if (state[1] >= 2 && elapsed >= 64) {
-                        settled = true;
-                    }
-                } else {
-                    state[0] = x;
-                    state[1] = 0;
-                }
-            }
-            if (settled || elapsed >= 420) {
-                fadeOutAndCompleteNavigation();
-            } else {
-                root.postOnAnimation(poll[0]);
-            }
-        };
-        root.postOnAnimation(poll[0]);
+        if (destinationWatch != null) return;
+        destinationWatch = new DestinationWatch(chatHeader);
+        destinationWatch.start();
     }
 
-    private void fadeOutAndCompleteNavigation() {
-        if (!navigating || closing || root == null || !root.isAttachedToWindow()) {
-            completeNavigation();
-            return;
+    /** Follows the covered chat frame by frame until it has come to rest. */
+    private final class DestinationWatch implements Runnable, android.view.ViewTreeObserver.OnDrawListener {
+        private static final long QUIET_MS = 100, SETTLE_MS = 450, WITHOUT_TARGET_MS = 1200;
+        private final View chatHeader;
+        private final int[] place = new int[2];
+        private final long started = android.os.SystemClock.uptimeMillis();
+        private long moved = started, loaded;
+        private int x = Integer.MIN_VALUE;
+
+        DestinationWatch(View chatHeader) { this.chatHeader = chatHeader; }
+
+        void start() {
+            root.getViewTreeObserver().addOnDrawListener(this);
+            root.postOnAnimation(this);
         }
-        motion.revealRealChat(root, this::completeNavigation);
+
+        void stop() {
+            root.removeCallbacks(this);
+            if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnDrawListener(this);
+        }
+
+        @Override public void onDraw() { moved = android.os.SystemClock.uptimeMillis(); }
+
+        @Override public void run() {
+            if (!navigating || closing || revealing) return;
+            long now = android.os.SystemClock.uptimeMillis();
+            chatHeader.getLocationOnScreen(place);
+            if (place[0] != x) {
+                x = place[0];
+                moved = now;
+            }
+            // A reply lives in its thread, so the list never holds it. An empty chat never holds anything.
+            boolean there = destinationLoaded || (now - started >= WITHOUT_TARGET_MS
+                    && (destinationFilled || navigatingEventId == null));
+            if (there && loaded == 0) loaded = now;
+            if (there && (now - Math.max(moved, loaded) >= QUIET_MS || now - loaded >= SETTLE_MS)) {
+                revealDestination();
+            } else {
+                root.postOnAnimation(this);
+            }
+        }
+    }
+
+    private void stopDestinationWatch() {
+        if (destinationWatch != null) destinationWatch.stop();
+        destinationWatch = null;
+    }
+
+    private void revealDestination() {
+        if (!navigating || closing || revealing) return;
+        revealing = true;
+        stopDestinationWatch();
+        progressLine.setActive(false);
+        motion.slideInChat(content, root, header, panel, headerBackground, this::completeNavigation);
     }
 
     void completeNavigation() {
         if (!navigating) return;
         navigating = false;
-        navigationSettling = false;
         navigatingRoomId = null;
         ChatSearch.clearNavigatingGlobal(this);
         close(false);
@@ -789,8 +821,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     private void finish() {
         closing = true;
         navigating = false;
-        navigationSettling = false;
         navigatingRoomId = null;
+        stopDestinationWatch();
         ChatSearch.clearNavigatingGlobal(this);
         ui.removeCallbacksAndMessages(null);
         motion.dispose(root, header, panel, bar);
@@ -1054,8 +1086,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         status = text(ctx, "Body.Small");
         status.setTextColor(secondary);
         status.setGravity(Gravity.CENTER_VERTICAL);
-        status.setMinHeight(dp(ctx, 36));
-        status.setPaddingRelative(dp(ctx, 16), dp(ctx, 6), dp(ctx, 16), dp(ctx, 6));
+        status.setMinHeight(dp(ctx, 28));
+        status.setPaddingRelative(dp(ctx, 16), dp(ctx, 4), dp(ctx, 16), dp(ctx, 4));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
@@ -1139,35 +1171,28 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         list.setClipToPadding(false);
 
         LinearLayout footer = new LinearLayout(ctx);
-        footer.setOrientation(LinearLayout.VERTICAL);
-        footer.setGravity(Gravity.CENTER_HORIZONTAL);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPaddingRelative(dp(ctx, 8), 0, dp(ctx, 8), 0);
 
         TextView coverage = text(ctx, "Body.Small");
         coverage.setTextColor(secondary);
         coverage.setGravity(Gravity.CENTER);
-        coverage.setMinHeight(dp(ctx, 44));
-        coverage.setPaddingRelative(dp(ctx, 16), dp(ctx, 10), dp(ctx, 16), dp(ctx, 6));
-        footer.addView(coverage, new LinearLayout.LayoutParams(-1, -2));
+        coverage.setMinHeight(dp(ctx, 40));
+        coverage.setPaddingRelative(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4));
+        footer.addView(coverage, new LinearLayout.LayoutParams(-2, -2));
 
-        int primary = accent(ctx);
         TextView keepSearching = text(ctx, "Body.Small");
         keepSearching.setText(string(ctx, "keep_searching"));
-        keepSearching.setTextColor(primary);
+        keepSearching.setTextColor(accent(ctx));
         keepSearching.setTypeface(keepSearching.getTypeface(), Typeface.BOLD);
         keepSearching.setGravity(Gravity.CENTER);
-        keepSearching.setMinHeight(dp(ctx, 40));
-        keepSearching.setPaddingRelative(dp(ctx, 20), dp(ctx, 8), dp(ctx, 20), dp(ctx, 8));
-        GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setCornerRadius(dp(ctx, 20));
-        btnBg.setStroke(dp(ctx, 1), primary);
-        keepSearching.setBackground(btnBg);
+        keepSearching.setMinHeight(dp(ctx, 48));
+        keepSearching.setPaddingRelative(dp(ctx, 8), dp(ctx, 4), dp(ctx, 8), dp(ctx, 4));
         keepSearching.setForeground(ctx.getDrawable(attribute(ctx, android.R.attr.selectableItemBackground)));
         keepSearching.setVisibility(View.GONE);
         keepSearching.setOnClickListener(v -> continueSearching());
-        LinearLayout.LayoutParams keepParams = new LinearLayout.LayoutParams(-2, -2);
-        keepParams.topMargin = dp(ctx, 4);
-        keepParams.bottomMargin = dp(ctx, 14);
-        footer.addView(keepSearching, keepParams);
+        footer.addView(keepSearching, new LinearLayout.LayoutParams(-2, -2));
 
         list.addFooterView(footer, null, false);
         ChatSearchRows rows = new ChatSearchRows(ctx, session, this);
@@ -2264,7 +2289,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             return;
         }
         String scopeLabel;
-        if (isGlobal()) {
+        if (hasActiveSearch() && !isGlobal()) {
+            // The search field already says that this is one chat.
+            scopeLabel = null;
+        } else if (isGlobal()) {
             // Never prefix Messages/Media/Links/All with a stray "Chats" heading; only show an explicit chat filter.
             scopeLabel = activeFilters.inRoomLabel;
         } else {
@@ -2283,8 +2311,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             if (line.length() > 0) line.append(" · ");
             line.append(matches);
         }
+        // The moving line above already shows loading, and the end of the list offers to continue.
         String progressLabel = progressText();
-        if (progressLabel != null) {
+        boolean notice = progress == ChatDirectory.Progress.WAITING || progress == ChatDirectory.Progress.FULL;
+        if (notice) {
             if (line.length() > 0) line.append(" · ");
             line.append(progressLabel);
         }
@@ -2294,6 +2324,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         }
         status.setVisibility(View.VISIBLE);
         String text = line.toString();
+        // A screen reader cannot see the moving line.
+        status.setContentDescription(progressLabel == null || notice ? null : text + " · " + progressLabel);
         // Repeating an unchanged line would make a screen reader repeat it too.
         if (!text.contentEquals(status.getText())) status.setText(text);
     }
@@ -2365,9 +2397,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         // Nothing yet is not the same as nothing. Say so while older messages are still on the way.
         boolean showWork = activeTab != Tab.MEMBERS && activeTab != Tab.PINS
                 && (activeTab != Tab.CHATS || progress == ChatDirectory.Progress.LISTING);
+        String reached = reachedText();
         if (showWork && progress == ChatDirectory.Progress.PAUSED) {
             if (hasActiveSearch()) emptyTitle.setText(string(activity, "empty_so_far"));
-            emptyBody.setText(work.reached > 0 ? searchedToText(work.reached) : progressText());
+            emptyBody.setText(reached != null ? reached : progressText());
             emptyAction.setVisibility(View.VISIBLE);
             emptyAction.setText(string(activity, "keep_searching"));
             emptyAction.setOnClickListener(v -> continueSearching());
@@ -2378,10 +2411,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                         || progress == ChatDirectory.Progress.LISTING)) {
                     emptyTitle.setText(string(activity, "empty_so_far"));
                 }
-                emptyBody.setText(work.reached > 0
-                        ? searchedToText(work.reached) + " · " + progressLabel : progressLabel);
-            } else if (work.more && work.reached > 0) {
-                emptyBody.setText(searchedToText(work.reached));
+                emptyBody.setText(reached != null ? reached + " · " + progressLabel : progressLabel);
+            } else if (reached != null) {
+                emptyBody.setText(reached);
             }
         }
         emptyBody.setVisibility(emptyBody.getText().length() == 0 ? View.GONE : View.VISIBLE);
@@ -2407,25 +2439,24 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             keepSearching.setVisibility(View.GONE);
             return;
         }
-        coverage.setVisibility(View.VISIBLE);
-        if (work.more && work.reached > 0) {
-            coverage.setText(searchedToText(work.reached));
-        } else if (isGlobal()) {
-            coverage.setText(plural("cached_coverage", totalAvailableMessages));
-        } else {
-            String key = hasActiveSearch() ? "coverage" : "browse_coverage";
-            coverage.setText(plural(key, totalAvailableMessages));
-        }
+        int action = 0;
         if (progress == ChatDirectory.Progress.PAUSED) {
-            keepSearching.setText(string(activity, "keep_searching"));
-            keepSearching.setVisibility(View.VISIBLE);
+            action = string(activity, "keep_searching");
         } else if (isGlobal() && activeFilters.inRoomId == null && !fetchMore
                 && demandHasUnread && directory.canFetch() && progress == ChatDirectory.Progress.IDLE) {
-            keepSearching.setText(string(activity, "search_older"));
-            keepSearching.setVisibility(View.VISIBLE);
-        } else {
-            keepSearching.setVisibility(View.GONE);
+            action = string(activity, "search_older");
         }
+        keepSearching.setVisibility(action == 0 ? View.GONE : View.VISIBLE);
+        if (action != 0) keepSearching.setText(action);
+
+        // One line: how far back, and the way to go further. The total only matters once there is nothing more to do.
+        String text = reachedText();
+        if (text == null && action == 0 && progress == ChatDirectory.Progress.IDLE) {
+            text = plural(isGlobal() ? "cached_coverage" : hasActiveSearch() ? "coverage" : "browse_coverage",
+                    totalAvailableMessages);
+        }
+        coverage.setVisibility(text == null ? View.GONE : View.VISIBLE);
+        if (text != null) coverage.setText(text);
     }
 
     private void maybeLoadMorePage(boolean fromUserScroll) {
@@ -2476,7 +2507,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 rememberQuery();
                 if (item.person.room) {
                     if (homeState != null) homeState.recordRecentChat(session, item.person);
-                    saveGlobalReturnAndNavigate(item.person.id, null, item.person.name, item.person.avatar, item.person.group);
+                    saveGlobalReturnAndNavigate(item.person.id, null);
                 } else {
                     close(false);
                     ChatPeople.openProfile(ChatSearch.model(roomSnapshot), roomId(), item.person);
@@ -2528,21 +2559,19 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         rememberQuery();
         ChatSearchIndex.Message target = match.message;
         if (isGlobal()) {
-            ChatPeople.Member room = target.roomId == null ? null : roomById.get(target.roomId);
-            String title = room != null ? room.name : target.roomName;
-            String avatar = room != null && room.avatar != null ? room.avatar : target.avatar;
-            boolean group = room != null && room.group;
-            saveGlobalReturnAndNavigate(target.roomId, target.id, title, avatar, group);
+            saveGlobalReturnAndNavigate(target.roomId, target.id);
         } else {
             jumpRoomMessage(match);
         }
     }
 
-    private void saveGlobalReturnAndNavigate(String targetRoomId, String targetEventId,
-                                             String title, String avatarUrl, boolean group) {
+    private static final long OPEN_LIMIT_MS = 2500;
+
+    private void saveGlobalReturnAndNavigate(String targetRoomId, String targetEventId) {
         if (navigating || closing) return;
         navigating = true;
         navigatingRoomId = targetRoomId;
+        navigatingEventId = targetEventId;
         directory.demand(this, null, 0);
         if (filters != null) filters.dismissAll();
         hideKeyboard();
@@ -2561,16 +2590,14 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     renderedLimit, first, top, tabX, pillScroller.getScrollX(), snapshot));
         }
 
-        // Slide in a placeholder chat page and keep the overlay mounted over Chats home
-        // until the destination conversation binds and settles. Host navigation starts once the
-        // slide lands so Compose creation never stalls the animation on any display refresh rate.
+        // The results stay on screen while Reddit builds the chat below them. See onDestinationReady.
         ChatSearch.registerNavigatingGlobal(this);
-        motion.pushToChat(root, header, panel, headerBackground, geometry.top, geometry.height,
-                session, title, avatarUrl, group, () -> {
-                    if (!closing && navigating) ChatPeople.openFromHome(homeScreen, targetRoomId, targetEventId);
-                });
-        // Safety fallback in case host navigation fails or opens a screen without a chat header.
-        ui.postDelayed(this::completeNavigation, 1500);
+        progressLine.setActive(true);
+        root.postOnAnimation(() -> {
+            if (!closing && navigating) ChatPeople.openFromHome(homeScreen, targetRoomId, targetEventId);
+        });
+        // On a slow connection Reddit's own loading page is better than a screen that does not react.
+        ui.postDelayed(this::revealDestination, OPEN_LIMIT_MS);
     }
 
     private List<ChatSearchIndex.Match> activeMatches() {

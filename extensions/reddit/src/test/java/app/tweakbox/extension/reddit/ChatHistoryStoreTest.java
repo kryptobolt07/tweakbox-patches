@@ -82,7 +82,7 @@ public class ChatHistoryStoreTest {
             new ChatHistoryStore(db).restore(catalog, Long.MAX_VALUE);
             assertEquals(2, db.count("message"));
             ChatHistory room = catalog.histories.get("one");
-            assertTrue(room.pending().parameters().endsWith("before=1&seq=4"));
+            assertTrue(room.pending().parameters().endsWith("before=5&seq=4"));
             room.main.observe(4);
             assertTrue(room.pending().parameters().endsWith("seq=1"));
         }

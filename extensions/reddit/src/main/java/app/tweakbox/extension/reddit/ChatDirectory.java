@@ -217,7 +217,7 @@ final class ChatDirectory {
                     if (erase || next == ChatPreferences.Keep.OFF || (wipe && catalog.floor > 0)) {
                         catalog.clearHistory();
                         skipped.clear();
-                        catalog.seed(session);
+                        catalog.seed();
                     }
                     if (next == ChatPreferences.Keep.SAVED) save();
                     commit();
@@ -321,12 +321,12 @@ final class ChatDirectory {
                 traversing = !pages.resting();
                 if (traversing && storage.saving()) commit();
                 // A chat that is already open does not wait for the whole list.
-                if (traversing) catalog.seed(session);
+                if (traversing) catalog.seed();
                 if (!pages.partial() || traversing) list(me);
                 pins(me, traversing);
             }
             check(me);
-            catalog.seed(session);
+            catalog.seed();
             syncStorage();
             incomplete = false;
             listFailures = 0;
@@ -341,7 +341,7 @@ final class ChatDirectory {
                 ChatSearch.logFailure("Room directory incomplete" + reason(error), null);
                 if (localReady) {
                     try {
-                        catalog.seed(session);
+                        catalog.seed();
                         syncStorage();
                         commit();
                     } catch (RuntimeException unavailable) {
@@ -517,9 +517,9 @@ final class ChatDirectory {
         }
         if (wanted.whole && (resolve(me, wanted.rooms) || name(me, wanted.rooms))) return true;
         ChatHistory.Step step = catalog.next(wanted.rooms, wanted.window, skipped);
-        if (step == null && wanted.whole) {
-            step = catalog.next(wanted.rooms, ChatHistoryCursor.Window.ALL, skipped);
-        }
+        // The dates that were asked for are complete. The rest of the chat still loads, but no result waits for it.
+        boolean rest = step == null && wanted.whole && wanted.window != ChatHistoryCursor.Window.ALL;
+        if (rest) step = catalog.next(wanted.rooms, ChatHistoryCursor.Window.ALL, skipped);
         if (step == null) {
             // Their messages, if any can be read, join the search with the next step.
             if (resolve(me, wanted.rooms)) return true;
@@ -532,14 +532,14 @@ final class ChatDirectory {
         }
         // Saving lets memory shrink. Without it, or with a limit on what is saved, memory can fill up.
         if (catalog.weight >= BUDGET) {
-            report(Progress.FULL, step);
+            report(Progress.FULL, rest ? null : step);
             return false;
         }
         if (spent >= wanted.budget(metered())) {
-            report(Progress.PAUSED, step);
+            report(rest ? Progress.IDLE : Progress.PAUSED, rest ? null : step);
             return false;
         }
-        report(Progress.LOADING, step);
+        report(rest ? Progress.IDLE : Progress.LOADING, rest ? null : step);
         spent++;
         read(me, step);
         return true;
