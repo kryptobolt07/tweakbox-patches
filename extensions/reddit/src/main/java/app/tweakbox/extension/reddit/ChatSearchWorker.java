@@ -27,6 +27,21 @@ final class ChatSearchWorker {
         pending = executor.submit(task);
     }
 
+    private List<ChatPeople.Member> discovered = Collections.emptyList();
+
+    void mergeDirectory(Object session, List<ChatPeople.Member> rooms, Runnable changed) {
+        if (rooms.isEmpty()) return;
+        executor.execute(() -> {
+            discovered = rooms;
+            if (cache == null) return;
+            ChatCache merged = cache.withDirectory(session, rooms);
+            if (merged != cache) {
+                cache = merged;
+                changed.run();
+            }
+        });
+    }
+
     void close() {
         executor.shutdownNow();
     }
@@ -35,7 +50,7 @@ final class ChatSearchWorker {
                    List<?> messages, Object model) throws InterruptedException {
         ChatCache loaded = cache;
         if (global) {
-            if (loaded == null) loaded = ChatCache.loadGlobal(context, session);
+            if (loaded == null) loaded = ChatCache.loadGlobal(context, session).withDirectory(session, discovered);
         } else if (loaded == null || workerRoomSource != messages) {
             loaded = ChatCache.loadRoom(context, session, roomId, roomName, messages, ChatPeople.readPinned(model));
             workerRoomSource = messages;

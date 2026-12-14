@@ -1,10 +1,10 @@
 # Reddit — Chat Search
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-13`
+- **Updated:** `2026-12-14`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
-- **Summary:** Search all cached chats from Chats home or browse and search one conversation from its header. Each entry keeps its scope, filters and return path.
+- **Summary:** Discover chats and search cached messages from Chats home or browse and search one conversation from its header. Each entry keeps its scope, filters and return path.
 - **Reference:** Discord mobile browse and results screenshots supplied 2026-12-13, Reddit Tweaks Chat Search (`docs/specs/chat-history-search-spec.md` and `docs/specs/search-syntax.md`)
 - **Patch(es):** `Search chat messages` (`patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/`)
 - **Extension:** `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/`
@@ -21,9 +21,9 @@
 |---|---|---|
 | [Reddit — Search history, storage and performance](history.md) | 2026-12-13 | Proposed shared local reader, optional account store, gap scheduling, consistency rules and offline tests for stage C. |
 | [Reddit — Chat Search hooks](hooks.md) | 2026-12-13 | Kotlin fingerprints, UI hooks, navigation and the read-only session cache bridge. |
-| [Reddit — Chat Search implementation and verification](implementation.md) | 2026-12-13 | Redesign tasks, prototype evidence, offline checks and remaining device tests. |
+| [Reddit — Chat Search implementation and verification](implementation.md) | 2026-12-14 | Redesign tasks, prototype evidence, offline checks and remaining device tests. |
 | [Reddit — Chat Search screen sketches](screens.md) | 2026-12-13 | Proposed mobile layouts, how they adapt the Discord references, and one manual walkthrough for the next build. |
-| [Reddit — Chat Search verification](verification.md) | 2026-12-13 | Acceptance expectations (X1–X14), standing checks (S1–S8), offline fixtures, and run-ID verification log. |
+| [Reddit — Chat Search verification](verification.md) | 2026-12-14 | Acceptance expectations (X1–X14), standing checks (S1–S8), offline fixtures, and run-ID verification log. |
 <!-- parts:end -->
 
 # Part A — Product
@@ -36,7 +36,7 @@ Start where the question arises. “Who sent me the itinerary?” starts on the 
 
 | Start | Entry and scope | Back after closing search |
 |---|---|---|
-| Chats home | A full-width **Search chats and messages** field below the Chats title and actions, above the existing list filters and first conversation. Opens global search across eligible cached chats. | Restore the same home list, selected filters and scroll position. |
+| Chats home | A full-width **Search chats and messages** field below the Chats title and actions, above the existing list filters and first conversation. Opens global search across eligible joined chats. | Restore the same home list, selected filters and scroll position. |
 | Direct or titled direct chat | Header magnifier opens search in this conversation only. | Restore the conversation and draft. |
 | Private group | Same magnifier, locked to this group, with member browsing. | Restore the group and draft. |
 | [Chat Details](../reddit-chat-details.md), when available | Search action opens the same room search. | Return to details, unless a result was selected. |
@@ -57,7 +57,7 @@ Keep a separate circular sliders button at the trailing edge of the field. Below
 | Direct | **Messages**, Media, Pins, Links | **Messages (n)**, Media, Pins, Links |
 | Group | **Members**, Messages, Media, Pins, Links | Members (n), **Messages (n)**, Media, Pins, Links |
 
-Bold marks the default. Any tab the user manually selects stays selected across typing, filtering and clearing. Otherwise start with the indicated result default. Underline the active tab in Reddit's orange accent (`rdt_ds_color_upvote`), reveal it on selection and keep uniform tab targets. Preserve each tab's scroll anchor.
+Bold marks the default. Typing preserves a manual tab choice. Applying a message type opens Messages so a previous category cannot hide hits. Otherwise start with the indicated result default. Underline the active tab in Reddit's orange accent (`rdt_ds_color_upvote`), reveal it on selection and keep uniform tab targets. Preserve each tab's scroll anchor.
 
 - **Global** focuses the field on entry. All shows recent queries as a compact horizontal chip bar when empty, up to three chats with a See all action, and matching messages. Chats stays visible even when date/sender/has filters are active (listing chats with matching activity). Media and Links narrow the same hits.
 - **In a room** open with the keyboard down so the first tab is usable immediately. Focus on the empty editor shows up to six room-local recent queries in a compact horizontal chip bar with Clear.
@@ -78,7 +78,7 @@ Tap the trailing sliders button (`icon_filter_24`) to open a compact `Filter res
 
 From, In chat and Message type keep checked rows while typing. Apply commits the draft and Back discards it. Match any selection within each filter and require every active filter. On accepts separate calendar days across months. Before and After each use one cutoff and Between uses an inclusive pair. The From pill stacks up to three avatars, newest on top. Grouped pills show the last selection and +N. Tap to expand the picker with one removable pill per selection. Backspace in an empty picker removes the newest selection. The collapsed × clears that filter. Center the underline under the label with 4 dp extra per side and a 68 dp minimum, capped by the available tab width. Preserve the horizontal position of pills and tabs independently when returning from a result.
 
-Mentions is omitted where structured mention targets are absent (`2026.49.0`). Each active filter renders as its own solid Reddit-orange pill (`ChatFilterPills`) with a white icon, label, 1-tap edit, and `×` remove inside a horizontally scrollable search bar that auto-scrolls right to the typing cursor (with Backspace popping the last pill when empty). Clear text leaves filters intact. Keep phrases, implicit AND, `OR`, `NOT`, `-word` and typed `from:`, `in:`, `has:`, `on:`, `before:`, `after:` operators with inline warnings.
+Mentions is omitted where structured mention targets are absent (`2026.49.0`). Each active filter renders as its own solid Reddit-orange pill (`ChatFilterPills`) with a white icon, label, 1-tap edit, and `×` remove in a chip strip limited to half the available field width. The editor scrolls independently (with Backspace popping the last pill when empty). Clear text leaves filters intact. Keep phrases, implicit AND, `OR`, `NOT`, `-word` and typed `from:`, `in:`, `has:`, `on:`, `before:`, `after:` operators with inline warnings.
 
 ### Navigation and feedback
 
@@ -94,6 +94,8 @@ Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_
 ## Data, protocol & privacy
 
 **Implemented (`C01`)** — Both entry points read the [same unified local SQLite reader](history.md#one-reader-for-both-entry-points) (`RoomSessionDatabase` + `MatrixUsersDB` with read-only file fallback, plus live presentation overlay in room mode). Limiting global search to a room yields the same messages in the same order as room search. Only joined, visible direct and private group chats are included; edits (`editionEventType IS NULL`) and redactions are applied consistently. Recents stay session-only.
+
+**Directory discovery** — The first global search of a session starts one [background room scan](implementation.md#room-directory). Show local results immediately. Room names can appear before any messages have been cached. Tab switches reuse the same matches, with a separate list and pagination position per tab.
 
 **Optional older history (`C02`)** — [Storage and gap scheduling](history.md) remain gated on explicit opt-in and [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md). Search itself never sends search queries over the network.
 

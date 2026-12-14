@@ -102,6 +102,29 @@ final class ChatCache {
         return resolveAvatarUrl(userAvatars, userId, fallback);
     }
 
+    ChatCache withDirectory(Object session, List<ChatPeople.Member> discovered) {
+        if (discovered.isEmpty() || !cacheAvailable || currentUserId == null
+                || !currentUserId.equals(safeCurrentUserId(session))) return this;
+        // Host membership, including hidden, left and excluded rooms, always takes precedence.
+        Set<String> known = new HashSet<>(roomById.keySet());
+        try (Cursor cursor = query(session, "SELECT roomId FROM room_summary")) {
+            if (cursor == null) return this;
+            while (cursor.moveToNext()) known.add(cursor.getString(0));
+        } catch (RuntimeException error) {
+            ChatSearch.logFailure("Could not check local room visibility", error);
+            return this;
+        }
+        Map<String, ChatPeople.Member> merged = new HashMap<>(roomById);
+        List<ChatPeople.Member> ordered = new ArrayList<>(rooms);
+        for (ChatPeople.Member room : discovered) {
+            if (!known.add(room.id)) continue;
+            merged.put(room.id, room);
+            ordered.add(room);
+        }
+        return ordered.size() == rooms.size() ? this : new ChatCache(ordered, merged, index, pinnedKeys,
+                unresolvedPinIds, userAvatars, pinsSupported, cacheAvailable, currentUserId);
+    }
+
     static ChatCache loadGlobal(Context context, Object session) throws InterruptedException {
         String me = safeCurrentUserId(session);
         return loadWithContext(context, sql -> query(session, sql), me, null, null, null, null);
@@ -230,6 +253,29 @@ final class ChatCache {
                 }
             } catch (RuntimeException ignored) {}
 
+            // Room membership can carry a different portrait for the same sender in each chat.
+            Map<String, String> portraits = new HashMap<>();
+            Map<String, String> partnerNames = new HashMap<>();
+            try (Cursor cursor = db.query("SELECT m.roomId,m.userId,m.avatarUrl,m.displayName "
+                    + "FROM room_member_summary m JOIN room_summary r ON r.roomId=m.roomId WHERE "
+                    + ALLOWED + roomClause + " AND m.membershipStr='JOIN'")) {
+                while (cursor != null && cursor.moveToNext()) {
+                    checkCancelled();
+                    String room = cursor.getString(0);
+                    String user = cursor.getString(1);
+                    if (room == null || user == null) continue;
+                    String avatar = cleanUrl(cursor.getString(2));
+                    if (avatar != null) portraits.put(eventKey(room, user), avatar);
+                    if (!user.equals(currentUserId)) {
+                        roomHero.putIfAbsent(room, user);
+                        String name = cursor.getString(3);
+                        if (name != null && !name.isEmpty()) partnerNames.putIfAbsent(room, name);
+                    }
+                }
+            } catch (RuntimeException error) {
+                ChatSearch.logFailure("Room member portraits unavailable", error);
+            }
+
             try (Cursor cursor = db.query(CHATS_SELECT + ALLOWED + roomClause + " ORDER BY r.lastActivityTime DESC")) {
                 while (cursor != null && cursor.moveToNext()) {
                     checkCancelled();
@@ -238,7 +284,8 @@ final class ChatCache {
                     if (id == null || id.isEmpty()) continue;
                     String display = (name == null || name.isEmpty())
                             ? (fallbackRoomName == null ? "" : fallbackRoomName) : name;
-                    if (display.isEmpty()) continue;
+                    if (display.isEmpty()) display = partnerNames.get(id);
+                    if (display == null || display.isEmpty()) continue;
                     String rawAvatar = cleanUrl(cursor.getString(2));
                     boolean isDirect = cursor.getInt(3) != 0;
                     String roomType = cursor.getString(4);
@@ -247,6 +294,9 @@ final class ChatCache {
                         directUserId = roomHero.get(id);
                     }
                     boolean isGroup = !isDirect && "private_group".equals(roomType);
+                    if (isDirect && directUserId != null && rawAvatar == null) {
+                        rawAvatar = portraits.get(eventKey(id, directUserId));
+                    }
                     String avatar = isDirect
                             ? resolveAvatarUrl(userAvatars, directUserId, rawAvatar)
                             : rawAvatar;
@@ -325,7 +375,9 @@ final class ChatCache {
                     }
 
                     String senderId = cursor.getString(3);
-                    String resolvedAvatar = resolveAvatarUrl(userAvatars, senderId, cleanUrl(cursor.getString(5)));
+                    String portrait = senderId == null ? null : portraits.get(eventKey(roomId, senderId));
+                    String resolvedAvatar = resolveAvatarUrl(userAvatars, senderId,
+                            portrait == null ? cleanUrl(cursor.getString(5)) : portrait);
                     ChatSearchIndex.Message msg = parseEvent(
                             roomId, title, eventId, cursor.getLong(2),
                             senderId, cursor.getString(4), resolvedAvatar,
@@ -394,8 +446,8 @@ final class ChatCache {
                 int mediaHeight = existing != null ? existing.mediaHeight : 0;
                 String senderId = (live.senderId != null && !live.senderId.isEmpty())
                         ? live.senderId : (existing != null ? existing.senderId : "");
-                String fallbackAv = (existing != null && existing.avatar != null && !existing.avatar.isEmpty())
-                        ? existing.avatar : cleanUrl(live.avatar);
+                String fallbackAv = cleanUrl(live.avatar);
+                if (fallbackAv == null && existing != null) fallbackAv = existing.avatar;
                 String avatar = resolveAvatarUrl(userAvatars, senderId, fallbackAv);
                 String sender = (live.sender != null && !live.sender.isEmpty())
                         ? live.sender : (existing != null ? existing.sender : "");
@@ -417,7 +469,7 @@ final class ChatCache {
             }
         }
 
-        // Backfill direct chat avatars from room messages if directUserId/hero missed or had no Snoovatar.
+        // Only fill genuinely missing room portraits.
         Map<String, ChatPeople.Member> roomById = new HashMap<>(rooms.size() * 2);
         if (!rooms.isEmpty()) {
             Map<String, String> inferredPartnerAvatar = new HashMap<>();
@@ -430,8 +482,7 @@ final class ChatCache {
                 ChatPeople.Member r = rooms.get(i);
                 if (!r.group) {
                     String inferred = inferredPartnerAvatar.get(r.id);
-                    boolean needsBackfill = r.avatar == null || !r.avatar.startsWith("http")
-                            || (inferred != null && isSnoovatarUrl(inferred) && !isSnoovatarUrl(r.avatar));
+                    boolean needsBackfill = r.avatar == null || r.avatar.isEmpty();
                     if (needsBackfill && inferred != null) {
                         r = new ChatPeople.Member(r.id, r.name, inferred, 0, true, false);
                         rooms.set(i, r);
@@ -496,6 +547,9 @@ final class ChatCache {
     }
 
     static String resolveAvatarUrl(Map<String, String> userAvatars, String userId, String fallback) {
+        if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("mxc://"))) {
+            return fallback;
+        }
         String known = lookupUserAvatar(userAvatars, userId);
         if (known != null && !known.isEmpty()) return known;
         if (fallback != null && fallback.startsWith("http")) return fallback;

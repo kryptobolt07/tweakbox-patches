@@ -229,9 +229,12 @@ public final class ChatSearch {
         final List<String> recentQueries = new ArrayList<>();
         final List<ChatPeople.Member> recentChats = new ArrayList<>();
         GlobalReturnState pendingReturn;
+        ChatDirectory directory = new ChatDirectory();
 
         synchronized void syncSession(Object active) {
             if (active == null || session.get() != active) {
+                directory.revoke();
+                directory = new ChatDirectory();
                 session = new WeakReference<>(active);
                 recentQueries.clear();
                 recentChats.clear();

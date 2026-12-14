@@ -1,7 +1,7 @@
 # Reddit — Chat Search implementation and verification
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-13`
+- **Updated:** `2026-12-14`
 - **Verified:** `2026.49.0`
 - **Summary:** Redesign tasks, prototype evidence, offline checks and remaining device tests.
 
@@ -48,7 +48,17 @@ See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](
 - Snapshot scope once at entry. Keep account, optional room, query, applied filters, unfinished picker, tab and scroll anchor distinct. Key work by session and revision. Drop late results and clear views on detach.
 - Measure cold open, warm queries and rapid edits with 20,000 synthetic rows. Verify no cache scan on home render, no SQL, image decoding or message indexing on the UI thread, one cache read per unchanged snapshot and binding only visible rows. Bound edit work too. Check cancellation, recycled rows, cache invalidation and memory after closing.
 
+## Room directory
+
+On first global open, `ChatDirectory` uses the active session for a fixed HTTPS GET to Reddit Matrix `/_matrix/client/v3/rooms` with `include=state`, page size 200 and an opaque next batch. Disable redirects and HTTP caching. Never log credentials, cursors, queries or response data. This uses the Android endpoint with Reddit Tweaks paging semantics. Confirm state-only paging on device. No timeline backfill is requested.
+
+Keep a single traversal in memory across search closes, discard it on account swap, and resume an interrupted page on a later open after five minutes. Accept only named joined direct, titled direct and private group rooms. Local room summaries take precedence even when excluded. No writes to Reddit's database. Cold results and offline searches use the local snapshot. A failed scan leaves directory coverage partial.
+
 ## Dead ends
+
+- `@v2026.49.0` An opaque overlay behind the match bar covered the whole room after a jump. Reserve it for global navigation. Separate list views stop a previous tab's fling from moving the next list, and the filter picker has its own adapter.
+- `@v2026.49.0` A profile lookup ahead of the room or member portrait produced mismatched avatars. Prefer chat metadata and live sender images before profile fallbacks.
+
 - `@v2026.49.0` The 44 × 48 dp top crop cut off the torso. Give the portrait 58 dp of height and round the artwork independently of the smaller backdrop.
 
 - `@v2026.49.0` Closing the global search overlay *before* calling `ChatPeople.openFromHome` (or deferring Back return with `post`) flashes native Chats home during async screen transitions, and leaving `displayedKey` blank on restore lets initial `resetScroll` clobber `(scrollIndex, scrollTop)`. Keep the overlay mounted until the destination conversation binds (`SearchButton`), restore synchronously from `RenderedSnapshot`, and apply the scroll anchor after `ListView` layout (now an invariant in `extensions/AGENTS.md`).

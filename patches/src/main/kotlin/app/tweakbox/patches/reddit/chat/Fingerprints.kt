@@ -121,7 +121,9 @@ internal object SessionParamsFingerprint : Fingerprint(
 internal object CredentialsFingerprint : Fingerprint(
     definingClass = CREDENTIALS,
     filters = listOf(
+        string(", accessToken="),
         string("Credentials(userId="),
+        nextObjectField("Ljava/lang/String;"),
         nextObjectField("Ljava/lang/String;"),
     ),
 )

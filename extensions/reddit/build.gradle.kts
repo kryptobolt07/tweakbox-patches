@@ -12,4 +12,6 @@ android {
 // Compile against the stable API. Reddit supplies OkHttp at runtime.
 dependencies {
     compileOnly("com.squareup.okhttp3:okhttp:4.12.0")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

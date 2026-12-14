@@ -7,6 +7,7 @@ import static app.tweakbox.extension.reddit.ChatSearchUi.dp;
 import static app.tweakbox.extension.reddit.ChatSearchUi.text;
 
 import android.app.Activity;
+import android.animation.ValueAnimator;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -32,66 +33,38 @@ final class ChatSearchTabs {
         }
         singleTabHeading.setVisibility(View.GONE);
         tabScroller.setVisibility(View.VISIBLE);
-        tabStrip.removeAllViews();
+        boolean reuse = tabStrip.getChildCount() == tabs.size();
+        for (int i = 0; reuse && i < tabs.size(); i++) {
+            reuse = tabStrip.getChildAt(i).getTag() == tabs.get(i);
+        }
+        if (!reuse) tabStrip.removeAllViews();
 
-        boolean equalFullWidth = tabs.size() <= 4;
-        tabScroller.setFillViewport(equalFullWidth);
-        tabStrip.setPaddingRelative(equalFullWidth ? 0 : dp(activity, 8), 0, equalFullWidth ? 0 : dp(activity, 20), 0);
+        tabScroller.setFillViewport(false);
+        tabStrip.setPaddingRelative(dp(activity, 8), 0, dp(activity, 20), 0);
 
         int brand = accent(activity);
         int fg = color(activity, "rdt_body_text_color");
         int muted = color(activity, "rdt_meta_text_color");
-        int uniformMinWidth = dp(activity, 92);
         View selectedView = null;
 
-        for (T tab : tabs) {
+        for (int i = 0; i < tabs.size(); i++) {
+            T tab = tabs.get(i);
+            TabItem item;
+            if (reuse) {
+                item = (TabItem) tabStrip.getChildAt(i);
+            } else {
+                item = new TabItem(activity);
+                item.setTag(tab);
+                item.setOnClickListener(v -> selectTab.accept(tab));
+                tabStrip.addView(item, new LinearLayout.LayoutParams(-2, dp(activity, 48)));
+            }
             boolean selected = tab == activeTab;
-            LinearLayout item = new LinearLayout(activity);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setGravity(Gravity.CENTER_HORIZONTAL);
-            item.setMinimumHeight(dp(activity, 48));
-            if (!equalFullWidth) item.setMinimumWidth(uniformMinWidth);
-            item.setPaddingRelative(dp(activity, 12), 0, dp(activity, 12), 0);
-            item.setBackgroundResource(attribute(activity, android.R.attr.selectableItemBackground));
-            item.setSelected(selected);
-            item.setOnClickListener(v -> selectTab.accept(tab));
-
-            TextView label = text(activity, "Body.Small");
-            label.setText(tabLabel.apply(tab));
-            label.setTypeface(label.getTypeface(), Typeface.BOLD);
-            label.setTextColor(selected ? fg : muted);
-            label.setSingleLine(true);
-            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            label.setPadding(0, 0, 0, 0);
-            label.setGravity(Gravity.CENTER);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, 0, 1);
-            item.addView(label, lp);
-
-            int textWidth = (int) Math.ceil(label.getPaint().measureText(label.getText().toString()));
-            int barWidth = Math.max(dp(activity, 68), textWidth + dp(activity, 8));
-            View underline = new View(activity) {
-                @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                    setMeasuredDimension(resolveSize(barWidth, widthSpec), MeasureSpec.getSize(heightSpec));
-                }
-            };
-            GradientDrawable barBg = new GradientDrawable();
-            barBg.setCornerRadius(dp(activity, 2));
-            barBg.setColor(selected ? brand : Color.TRANSPARENT);
-            underline.setBackground(barBg);
-            LinearLayout.LayoutParams bar = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(activity, 3));
-            bar.gravity = Gravity.CENTER_HORIZONTAL;
-            item.addView(underline, bar);
-
-            LinearLayout.LayoutParams tabLp = equalFullWidth
-                    ? new LinearLayout.LayoutParams(0, dp(activity, 48), 1f)
-                    : new LinearLayout.LayoutParams(-2, dp(activity, 48));
-            tabStrip.addView(item, tabLp);
+            item.update(tabLabel.apply(tab), selected, selected ? fg : muted, brand);
             if (selected) selectedView = item;
         }
 
         final View revealTarget = selectedView;
-        if (reveal && revealTarget != null && !equalFullWidth) {
+        if (reveal && revealTarget != null) {
             tabScroller.post(() -> {
                 if (!tabStrip.isAttachedToWindow() || revealTarget.getParent() != tabStrip) return;
                 int targetLeft = revealTarget.getLeft();
@@ -105,6 +78,66 @@ final class ChatSearchTabs {
                     tabScroller.smoothScrollTo(targetRight - width + dp(activity, 24), 0);
                 }
             });
+        }
+    }
+
+    private static final class TabItem extends LinearLayout {
+        private final TextView label;
+        private final View bar;
+        private final GradientDrawable indicator = new GradientDrawable();
+        private final int minimum;
+        private final int extra;
+        private ValueAnimator resize;
+
+        TabItem(Activity activity) {
+            super(activity);
+            setOrientation(VERTICAL);
+            setGravity(Gravity.CENTER_HORIZONTAL);
+            int pad = dp(activity, 12);
+            setPaddingRelative(pad, 0, pad, 0);
+            setBackgroundResource(attribute(activity, android.R.attr.selectableItemBackground));
+            minimum = dp(activity, 68);
+            extra = dp(activity, 8);
+            label = text(activity, "Body.Small");
+            label.setTypeface(label.getTypeface(), Typeface.BOLD);
+            label.setSingleLine(true);
+            label.setHorizontallyScrolling(false);
+            label.setPadding(0, 0, 0, 0);
+            addView(label, new LayoutParams(-1, 0, 1));
+            bar = new View(activity);
+            indicator.setCornerRadius(dp(activity, 2));
+            bar.setBackground(indicator);
+            addView(bar, new LayoutParams(minimum, dp(activity, 3)));
+        }
+
+        void update(String title, boolean selected, int color, int brand) {
+            setSelected(selected);
+            label.setTextColor(color);
+            indicator.setColor(selected ? brand : Color.TRANSPARENT);
+            if (title.contentEquals(label.getText())) return;
+            if (resize != null) resize.cancel();
+            int suffix = title.lastIndexOf(" (");
+            int base = (int) Math.ceil(label.getPaint().measureText(suffix < 0 ? title : title.substring(0, suffix)));
+            int width = Math.max(minimum, base + extra);
+            int end = width + (int) Math.ceil(label.getPaint().measureText(title)) - base;
+            label.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            label.setPaddingRelative((width - base) / 2, 0, 0, 0);
+            label.setText(title);
+            int start = bar.getLayoutParams().width;
+            if (!isLaidOut() || !ValueAnimator.areAnimatorsEnabled() || start == end) {
+                resizeTo(end);
+                return;
+            }
+            resize = ValueAnimator.ofInt(start, end);
+            resize.setDuration(160);
+            resize.addUpdateListener(a -> resizeTo((int) a.getAnimatedValue()));
+            resize.start();
+        }
+
+        private void resizeTo(int width) {
+            bar.getLayoutParams().width = width;
+            label.getLayoutParams().width = width;
+            requestLayout();
         }
     }
 }

@@ -81,8 +81,9 @@ internal fun installCacheReader() {
     val sessionParamsClass = SessionParamsFingerprint.classDef
     val sessionParamsField = session.fields.single { it.type == sessionParamsClass.type }
     val credentialsField = sessionParamsClass.fields.single { it.type == CREDENTIALS }
-    val userIdField = CredentialsFingerprint.match().instructionMatches[1].fieldReference
-    replaceBridge(CACHE, "currentUserId", 1) {
+    val credentials = CredentialsFingerprint.match().instructionMatches
+    fun installSessionValue(owner: String, name: String, index: Int) = replaceBridge(owner, name, 1) {
+        val field = credentials[index].fieldReference
         """
             instance-of v0, p0, ${session.type}
             if-eqz v0, :missing
@@ -91,11 +92,13 @@ internal fun installCacheReader() {
             if-eqz v0, :missing
             iget-object v0, v0, $credentialsField
             if-eqz v0, :missing
-            iget-object v0, v0, $userIdField
+            iget-object v0, v0, $field
             return-object v0
             :missing
             const/4 v0, 0x0
             return-object v0
         """
     }
+    installSessionValue(CACHE, "currentUserId", 2)
+    installSessionValue("Lapp/tweakbox/extension/reddit/ChatDirectoryClient;", "access", 3)
 }

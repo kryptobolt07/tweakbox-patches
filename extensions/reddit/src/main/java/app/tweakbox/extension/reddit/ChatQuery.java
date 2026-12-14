@@ -26,6 +26,7 @@ final class ChatQuery {
     final String highlight;
     final List<String> positiveTerms;
     final boolean plain;
+    final boolean hasOperators;
     final boolean hasCriteria;
     final String warningKey;
     final String warningArg;
@@ -273,6 +274,11 @@ final class ChatQuery {
         }
         if (!group.isEmpty()) alternatives.add(group);
 
+        boolean operators = warnKey != null;
+        for (List<Term> alternative : alternatives) {
+            for (Term term : alternative) operators |= term.kind != Term.KIND_TEXT || term.negative;
+        }
+        hasOperators = operators;
         highlight = first;
         positiveTerms = allPositive.isEmpty() ? Collections.emptyList() : new ArrayList<>(allPositive);
         hasCriteria = !alternatives.isEmpty() || !required.isEmpty();

@@ -1,7 +1,7 @@
 # Reddit — Chat Search verification
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-13`
+- **Updated:** `2026-12-14`
 - **Verified:** `2026.49.0`
 - **Summary:** Acceptance expectations (X1–X14), standing checks (S1–S8), offline fixtures, and run-ID verification log.
 
@@ -14,7 +14,7 @@
 | X3 | Correct highlights, rows, grouping, edits, redactions and session boundaries | L3 | Mixed-case match, no match, clear and retype on emulator | Partial, boundary cases pending |
 | X4 | Jump, flash, step, reopen with previous query | L3 | Selection, count and reopen on emulator | Partial, offscreen jump and stepping pending |
 | X5 | Members tab in groups, profile opens | L3 | Bridges validated | Group device check pending |
-| X6 | Offline, no persisted messages or search requests | L3 + review | In-memory worker, no network client | Pass for loaded text on emulator |
+| X6 | Offline, no persisted messages or search requests | L3 + review | Local query worker, separate room metadata scan | Pass for loaded text on emulator |
 | X7 | Applying defaults leaves chat intact | L2–L3 | DEX comparison (`11/11` identical) and stock header | Pass on emulator |
 | X8 | All chats respects joined and hidden state, edits, account and coverage | L3 | Real SQLite fixtures (65/65 checks) | Offline pass; device pass pending |
 | X9 | Filters combine with text and cross-room navigation opens the right message | L3 | Query tests and bridge validation | Offline pass; device pass pending |
@@ -70,7 +70,9 @@ scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/
 **L3 regression sequence** — Install with `adb -s emulator-5554 install -r <run-dir>/original-patched.apk` on `tweakbox-api35` (Android 15, x86_64). Open an already-read conversation, search for a visible word with changed case, verify the excerpt, append a nonmatching suffix, clear and retype. Tap the first row and check the selection count, reopen results and close. Repeat offline after loading the chat.
 
 - **2026-12-13 (R01–R06 & C01 offline suite)** — `./gradlew check` (Android Lint + AnimalSniffer API 26) passed. Differential and performance suite (H1, X13, H4, X14) against a real SQLite DB matching `RoomSessionDatabase` + `RedditUserEntity` DDL passed **65/65** assertions. Latest timings (`20261213-170136-P5rQ4f`): 20.5k warm plain p50 `0.76 ms` / p95 `1.39 ms`, warm filtered OR p50 `1.35 ms` / p95 `2.20 ms`; 100k index build `37 ms`, uncached warm plain p50 `4.52 ms` / p95 `6.77 ms`.
-- **Next build** — Installed `artifacts/patched/original/20261213-173626-AN4PYd/original-patched.apk` on `emulator-5554` for the [single manual pass](screens.md#one-manual-pass). Record results by run ID. Arm64-v8a needs its own build and separate evidence.
+- **Earlier build** — Installed `artifacts/patched/original/20261213-173626-AN4PYd/original-patched.apk` on `emulator-5554` for the [single manual pass](screens.md#one-manual-pass). Record results by run ID. Arm64-v8a needs its own build and separate evidence.
+
+- **2026-12-14** — `20261214-230515-zv6nVN`, Reddit 2026.49.0 arm64-v8a, Search chat messages only. Fingerprint validation, APK signature and ABI checks passed. Three JVM tests cover filter intersections, directory eligibility and avatar precedence. Device verification pending. Compare a previously uncached DM and group before and after directory completion, check hidden and left exclusions, repeat offline, and confirm no repeated paging on tab changes. Fling then switch tabs, edit a long query with multiple pills, apply Has from each tab, compare portraits, and jump and return in both scopes.
 
 ## Known limits
 
