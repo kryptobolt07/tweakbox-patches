@@ -79,27 +79,25 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 
 | Fingerprint | Source | Anchors |
 |---|---|---|
-| `OkHttpClientBuildFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:22` | `class(Lokhttp3/OkHttpClient$Builder;)`, `name(build)`; returns `Lokhttp3/OkHttpClient;` |
-| `CronetProviderInterceptorFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:30` | `string("CronetProviderInterceptor")`; returns `Ljava/lang/String;` |
-| `OkHttpClientFinalizeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:37` | `call(okhttp3.OkHttpClient$Builder.interceptors)`, `call(java.util.List.removeAll)`, `call(okhttp3.OkHttpClient$Builder.addInterceptor)`; returns `V` |
-| `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:50` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
-| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:57` | `op(NEW_INSTANCE)`; returns `Ljava/lang/Object;` |
-| `PostDetailPagerInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:68` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `name(<init>)`; returns `V` |
-| `PostDetailPagerAttachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:76` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`, `literal(0x7f0b010b)`; returns `V` |
-| `PostDetailPagerDetachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:87` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`; returns `V` |
-| `BaseScreenAttachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:98` | `class(Lcom/reddit/screen/BaseScreen;)`, `string("onAttach")`; returns `V` |
-| `BaseScreenDetachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:106` | `class(Lcom/reddit/screen/BaseScreen;)`, `string("onDetach")`; returns `V` |
-| `OAuthHeaderHelperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:114` | `string("Bearer ")`, `string("Authorization")`; returns `Lokhttp3/Request;` |
-| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:122` | `call(com.reddit.domain.model.Link.getOver18)`, `field(Lcom/reddit/agegating/domain/model/v2/MatureContentClassification;:MATURE)` |
-| `PostDetailScreenArgumentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:135` | `name(toString)`, `string("PostDetailScreenArguments(analyticsScreenData=")`, `string(", linkKindWithId=")` |
-| `CommentComposerUiStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:141` | `name(toString)`, `string("CommentComposerElementUiState(isLocked=")`, `string(", promotedComposerDisabled=")` |
-| `CommentComposerParamsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:147` | `name(toString)`, `string("CommentComposerParams(subredditId=")`, `string(", postId=")` |
+| `OkHttpClientBuildFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:21` | `class(Lokhttp3/OkHttpClient$Builder;)`, `name(build)`; returns `Lokhttp3/OkHttpClient;` |
+| `CronetProviderInterceptorFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:29` | `string("CronetProviderInterceptor")`; returns `Ljava/lang/String;` |
+| `OkHttpClientFinalizeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:36` | `call(okhttp3.OkHttpClient$Builder.interceptors)`, `call(java.util.List.removeAll)`, `call(okhttp3.OkHttpClient$Builder.addInterceptor)`; returns `V` |
+| `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:49` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
+| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:56` | `op(NEW_INSTANCE)`; returns `Ljava/lang/Object;` |
+| `PostDetailPagerInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:67` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `name(<init>)`; returns `V` |
+| `PostDetailPagerAttachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:75` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`, `literal(0x7f0b010b)`; returns `V` |
+| `PostDetailPagerDetachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:86` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`; returns `V` |
+| `OAuthHeaderHelperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:97` | `string("Bearer ")`, `string("Authorization")`; returns `Lokhttp3/Request;` |
+| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:105` | `call(com.reddit.domain.model.Link.getOver18)`, `field(Lcom/reddit/agegating/domain/model/v2/MatureContentClassification;:MATURE)` |
+| `PostDetailScreenArgumentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:118` | `name(toString)`, `string("PostDetailScreenArguments(analyticsScreenData=")`, `string(", linkKindWithId=")` |
+| `CommentComposerUiStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:124` | `name(toString)`, `string("CommentComposerElementUiState(isLocked=")`, `string(", promotedComposerDisabled=")` |
+| `CommentComposerParamsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:130` | `name(toString)`, `string("CommentComposerParams(subredditId=")`, `string(", postId=")` |
 | `unit` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:13` | `class(Lkotlin/Unit;)`, `name(<clinit>)` |
 | `badge` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:35` | `string("Badge")`; returns `V` |
 | `row` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:64` | returns `V` |
 | `paramsField` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:227` | `class(Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;)`, `name(<init>)` |
 | `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:238` | `call(<init>)` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:286` | — |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:274` | — |
 
 ### Hooks & extension bridges (from Kotlin)
 
@@ -113,8 +111,6 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 | `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:158` | `SignedOutEntry.observeSession(Ljava/lang/Object;)V` |
 | `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:210` | `SignedOutSession.hidesMatureBanner(Ljava/lang/Object;)Z` |
 | `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:252` | `SignedOutSession.replyBarNotice(Ljava/lang/Object;)Ljava/lang/String` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:270` | `SignedOutSettings.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:274` | `SignedOutSettings.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
 <!-- code-ref:end -->
 
 ## Expectations

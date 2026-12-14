@@ -40,7 +40,7 @@ final class ChatRooms {
     }
 
     static final int SDK = 1, LISTED = 2, MAPPED = 4, PINNED = 8;
-    private static final int ORIGIN = 15, DIRECT = 16, DENIED = 32, CHECKED = 64;
+    private static final int ORIGIN = 15, DIRECT = 16, DENIED = 32, CHECKED = 64, ASKED = 128;
 
     /** One row of the native cache. A missing value stays null or UNKNOWN. */
     static final class Local {
@@ -109,13 +109,16 @@ final class ChatRooms {
 
         boolean unresolved() { return status == Status.UNKNOWN && !denied() && !has(CHECKED); }
 
+        /** A direct chat without a usable name. Its member list is read once, ever. */
+        boolean anonymous() { return unnamed() && type() == Type.DIRECT && readable() && !has(ASKED); }
+
         ChatPeople.Member member() {
             if (view == null) view = new ChatPeople.Member(this);
             return view;
         }
 
         boolean pinned() { return pinned; }
-        boolean unnamed() { return weakName(name); }
+        boolean unnamed() { return ChatNames.weak(name); }
 
         private void kind(String value) {
             if (blank(value) || value.equals(kind)) return;
@@ -136,8 +139,8 @@ final class ChatRooms {
         }
 
         private void name(String value, boolean stronger) {
-            if (blank(value) || value.equals(name) || (weakName(value) && !name.isEmpty())
-                    || (!stronger && !weakName(name))) return;
+            if (blank(value) || value.equals(name) || (ChatNames.weak(value) && !name.isEmpty())
+                    || (!stronger && !ChatNames.weak(name))) return;
             name = value;
             touch();
         }
@@ -321,12 +324,19 @@ final class ChatRooms {
 
     void deny(String id) { row(id).flag(DENIED, true); }
     void checked(String id) { row(id).flag(CHECKED, true); }
+    void asked(String id) { row(id).flag(ASKED, true); }
 
-    /** Fill gaps from profiles Reddit already stores. Never request one. */
-    void people(Map<String, String> names, Map<String, String> avatars) {
+    /** The other person in a direct chat, taken from a message when no state names one. */
+    void counterpart(String id, String user) {
+        Room room = rooms.get(id);
+        if (room != null && room.partner.isEmpty() && room.type() == Type.DIRECT) room.partner(user);
+    }
+
+    /** Fill gaps from what is already known about each person. Never request a profile. */
+    void people(ChatNames names, Map<String, String> avatars) {
         for (Room room : rooms.values()) {
             if (room.partner.isEmpty() || room.type() != Type.DIRECT) continue;
-            if (weakName(room.name)) room.name(ChatCache.lookup(names, room.partner), false);
+            if (room.unnamed()) room.name(names.get(room.partner), false);
             if (weakAvatar(room.avatar)) room.avatar(ChatCache.resolveAvatarUrl(avatars, room.partner, null), false);
         }
     }
@@ -433,16 +443,6 @@ final class ChatRooms {
 
     private static boolean blank(String value) { return value == null || value.isEmpty(); }
     private static String text(String value) { return value == null ? "" : value; }
-
-    /** A raw account ID is a placeholder. Any real name may replace it. */
-    private static boolean weakName(String name) {
-        if (blank(name)) return true;
-        String value = name.startsWith("@") ? name.substring(1) : name;
-        if (!value.startsWith("t2_")) return false;
-        int end = value.indexOf(':') < 0 ? value.length() : value.indexOf(':');
-        for (int i = 3; i < end; i++) if (!Character.isLetterOrDigit(value.charAt(i))) return false;
-        return true;
-    }
 
     static boolean weakAvatar(String url) { return blank(url) || url.contains("/avatars/defaults/"); }
 }

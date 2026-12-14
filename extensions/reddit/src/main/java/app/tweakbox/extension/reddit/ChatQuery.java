@@ -303,6 +303,54 @@ final class ChatQuery {
         warningArg = warnArg;
     }
 
+    /**
+     * Conditions that skip stored rows early. They may keep rows that do not match, never drop one that does, so
+     * {@link #evaluate} still decides. SQLite folds ASCII only, and alternatives have no single required word.
+     */
+    void narrow(StringBuilder sql, List<String> values) {
+        for (Term term : required) {
+            switch (term.kind) {
+                case Term.KIND_FROM_ID: in(sql, values, "m.sender", term.selection); break;
+                case Term.KIND_IN_ID: in(sql, values, "n.name", term.selection); break;
+                case Term.KIND_HAS:
+                    if (!term.selection.contains("link") && !term.selection.contains("thread")) {
+                        in(sql, values, "m.media", term.selection);
+                    }
+                    break;
+                case Term.KIND_BEFORE: sql.append(" AND m.sent<").append(term.start); break;
+                case Term.KIND_AFTER: sql.append(" AND m.sent>=").append(term.end); break;
+                case Term.KIND_RANGE:
+                    sql.append(" AND m.sent>=").append(term.start).append(" AND m.sent<").append(term.end);
+                    break;
+                case Term.KIND_DAYS:
+                    sql.append(" AND m.sent>=").append(term.dayStarts[0]).append(" AND m.sent<")
+                            .append(term.dayEnds[term.dayEnds.length - 1]);
+                    break;
+                default: break;
+            }
+        }
+        if (alternatives.size() != 1) return;
+        for (Term term : alternatives.get(0)) {
+            if (term.kind != Term.KIND_TEXT || term.negative || term.value.isEmpty()) continue;
+            boolean ascii = true;
+            for (int i = 0; i < term.value.length(); i++) ascii &= term.value.charAt(i) < 128;
+            if (!ascii) continue;
+            sql.append(" AND m.body LIKE ? ESCAPE '\\'");
+            values.add("%" + term.value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
+        }
+    }
+
+    private static void in(StringBuilder sql, List<String> values, String column, ChatSelections selection) {
+        // SQLite limits bound values. A large selection is left to evaluate().
+        if (selection.ids().isEmpty() || selection.ids().size() > 200) return;
+        sql.append(" AND ").append(column).append(" IN (");
+        for (String id : selection.ids()) {
+            sql.append(sql.charAt(sql.length() - 1) == '(' ? "?" : ",?");
+            values.add(id);
+        }
+        sql.append(')');
+    }
+
     int position(ChatSearchIndex.Message message) {
         Evaluation eval = evaluate(message);
         return eval == null ? -1 : eval.position;

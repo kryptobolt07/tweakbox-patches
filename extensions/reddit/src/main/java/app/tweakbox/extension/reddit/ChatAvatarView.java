@@ -109,7 +109,8 @@ final class ChatAvatarView extends ImageView {
             clipPath.close();
         } else {
             float radius = Math.min(circleSizePx, Math.min(w, h)) * 0.5f;
-            float cy = Math.min(h - radius, h * 0.5f + dp(getContext(), 3));
+            // Rows sit slightly low to line up with peeking avatars. A small chip is simply centred.
+            float cy = Math.min(h - radius, h * 0.5f + (h > circleSizePx ? dp(getContext(), 3) : 0));
             circleRect.set(cx - radius, cy - radius, cx + radius, cy + radius);
             clipPath.addOval(circleRect, Path.Direction.CW);
         }
@@ -127,7 +128,7 @@ final class ChatAvatarView extends ImageView {
 
         if (mode == Mode.PLACEHOLDER) {
             if (placeholderDrawable != null) {
-                int half = placeholderIconPx / 2;
+                int half = Math.round(Math.min(placeholderIconPx, circleRect.width() * 0.6f) / 2);
                 int cx = Math.round(circleRect.centerX());
                 int cy = Math.round(circleRect.centerY());
                 placeholderDrawable.setBounds(cx - half, cy - half, cx + half, cy + half);

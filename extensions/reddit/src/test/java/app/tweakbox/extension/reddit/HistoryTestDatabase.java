@@ -28,7 +28,7 @@ final class HistoryTestDatabase implements ChatHistoryStore.Database {
         try (PreparedStatement stmt = connection.prepareStatement(sql)) {
             for (int i = 0; i < values.length; i++) stmt.setString(i + 1, values[i]);
             try (ResultSet results = stmt.executeQuery()) {
-                while (results.next()) reader.accept(new ChatHistoryStore.Row() {
+                while (results.next()) if (!reader.accept(new ChatHistoryStore.Row() {
                     @Override public String text(int index) {
                         try { return results.getString(index + 1); }
                         catch (SQLException error) { throw new AssertionError(error); }
@@ -37,7 +37,7 @@ final class HistoryTestDatabase implements ChatHistoryStore.Database {
                         try { return results.getLong(index + 1); }
                         catch (SQLException error) { throw new AssertionError(error); }
                     }
-                });
+                })) return;
             }
         } catch (SQLException error) { throw new AssertionError(error); }
     }
@@ -55,7 +55,10 @@ final class HistoryTestDatabase implements ChatHistoryStore.Database {
 
     long count(String table) {
         long[] value = {0};
-        read("SELECT count(*) FROM " + table, row -> value[0] = row.number(0));
+        read("SELECT count(*) FROM " + table, row -> {
+            value[0] = row.number(0);
+            return false;
+        });
         return value[0];
     }
 

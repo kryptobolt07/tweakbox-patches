@@ -320,6 +320,36 @@ final class ChatSearchIndex {
             this.links = ChatQuery.extractLinks(this.body);
         }
 
+        /** Same message under newer names. Body, folding and links are shared, not computed again. */
+        private Message(Message row, String sender, String roomName) {
+            id = row.id;
+            senderId = row.senderId;
+            this.sender = sender;
+            avatar = row.avatar;
+            timestamp = row.timestamp;
+            body = row.body;
+            foldedBody = row.foldedBody;
+            roomId = row.roomId;
+            this.roomName = roomName;
+            room = roomName.equals(row.roomName) ? row.room : fold(roomName);
+            String user = sender.equals(row.sender) ? null : fold(sender);
+            author = user == null ? row.author : user.startsWith("u/") ? user.substring(2) : user;
+            media = row.media;
+            mediaUrl = row.mediaUrl;
+            mediaWidth = row.mediaWidth;
+            mediaHeight = row.mediaHeight;
+            links = row.links;
+            pinned = row.pinned;
+            threadRoot = row.threadRoot;
+        }
+
+        /** Names arrive after messages do, so they are applied when results are published. */
+        Message labelled(ChatNames names, String title) {
+            String person = names.label(senderId, sender);
+            String name = title == null ? roomName : title;
+            return person.equals(sender) && name.equals(roomName) ? this : new Message(this, person, name);
+        }
+
         boolean isSelf(String currentUserId) {
             return currentUserId != null && !currentUserId.isEmpty() && currentUserId.equals(senderId);
         }

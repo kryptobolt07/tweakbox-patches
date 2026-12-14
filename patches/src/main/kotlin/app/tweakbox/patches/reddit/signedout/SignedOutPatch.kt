@@ -12,6 +12,7 @@ import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.findFreeRegister
+import app.tweakbox.patches.reddit.settings.tweakboxSettingsPatch
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -24,7 +25,6 @@ import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 
 private const val SESSION_EXT = "Lapp/tweakbox/extension/reddit/SignedOutSession;"
 private const val ENTRY = "Lapp/tweakbox/extension/reddit/SignedOutEntry;"
-private const val SETTINGS_EXT = "Lapp/tweakbox/extension/reddit/SignedOutSettings;"
 
 private const val MATURE_CLASSIFICATION =
     "Lcom/reddit/agegating/domain/model/v2/MatureContentClassification;"
@@ -39,6 +39,7 @@ val signedOutViewPatch = patch(
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
     extendWith("extensions/reddit.mpe")
+    dependsOn(tweakboxSettingsPatch)
 
     execute {
         checkNotNull(SignedOutResources::class.java.getResourceAsStream("/reddit/signedout/values/strings.xml")).use { source ->
@@ -55,7 +56,6 @@ val signedOutViewPatch = patch(
         wireSessionAndLinks()
         wireMatureBanner()
         wireReplyBar()
-        wireSettingsEntry()
     }
 }
 
@@ -262,18 +262,6 @@ private fun wireReplyBar() {
             :tweakbox_reply_bar_ready
             nop
         """.trimIndent(),
-    )
-}
-
-/** Adds and removes the Tweakbox entry on UserSettingsScreen through the BaseScreen lifecycle. */
-private fun wireSettingsEntry() {
-    BaseScreenAttachFingerprint.match().method.addInstruction(
-        0,
-        "invoke-static {p0, p1}, $SETTINGS_EXT->onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V",
-    )
-    BaseScreenDetachFingerprint.match().method.addInstruction(
-        0,
-        "invoke-static {p0, p1}, $SETTINGS_EXT->onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V",
     )
 }
 

@@ -16,7 +16,6 @@ internal const val POST_DETAIL_PAGER_SCREEN =
     "Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;"
 internal const val COMMENT_COMPOSER_VIEW_MODEL =
     "Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;"
-internal const val BASE_SCREEN = "Lcom/reddit/screen/BaseScreen;"
 
 /** Builds every OkHttpClient across Reddit (Apollo GraphQL, Retrofit REST, and Cronet clients). */
 internal object OkHttpClientBuildFingerprint : Fingerprint(
@@ -92,22 +91,6 @@ internal object PostDetailPagerDetachFingerprint : Fingerprint(
         string("achievementsNotificationsProxy"),
         methodCall(parameters = emptyList(), returnType = "V"),
     ),
-)
-
-/** Screen attach hook (`BaseScreen.onAttach`) for attaching the Tweakbox Settings button on `UserSettingsScreen`. */
-internal object BaseScreenAttachFingerprint : Fingerprint(
-    definingClass = BASE_SCREEN,
-    parameters = listOf("Landroid/view/View;"),
-    returnType = "V",
-    strings = listOf("onAttach"),
-)
-
-/** Screen detach hook (`BaseScreen.onDetach`) for cleaning up the Tweakbox Settings button. */
-internal object BaseScreenDetachFingerprint : Fingerprint(
-    definingClass = BASE_SCREEN,
-    parameters = listOf("Landroid/view/View;"),
-    returnType = "V",
-    strings = listOf("onDetach"),
 )
 
 /** Adds `Authorization: Bearer <token>` from the active `Session` so logged-out state is tracked from startup. */

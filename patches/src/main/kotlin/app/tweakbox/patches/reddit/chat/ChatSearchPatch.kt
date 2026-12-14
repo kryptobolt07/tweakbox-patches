@@ -2,6 +2,7 @@ package app.tweakbox.patches.reddit.chat
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.InstructionLocation.MatchAfterWithin
+import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.opcode
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
@@ -11,6 +12,7 @@ import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.registersUsed
+import app.tweakbox.patches.reddit.settings.tweakboxSettingsPatch
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
@@ -33,6 +35,7 @@ val chatSearchPatch = patch(
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
     extendWith("extensions/reddit.mpe")
+    dependsOn(tweakboxSettingsPatch)
 
     execute {
         checkNotNull(SearchResources::class.java.getResourceAsStream("/reddit/chat/values/strings.xml")).use { source ->
@@ -77,40 +80,49 @@ val chatSearchPatch = patch(
         val roomName = room[3].fieldReference
         val membership = room[5].fieldReference
         val roomType = room[7].fieldReference
-        replaceBridge(SEARCH, "readSnapshot", locals = 6) {
+        // Java decides which chats can be searched. This only hands over the parts of the view state.
+        replaceBridge(SEARCH, "readSnapshot", locals = 7) {
             """
                 check-cast p0, ${session.definingClass}
-                iget-object v1, p0, $session
-                if-eqz v1, :unsupported
                 iget-object v0, p0, $roomState
                 if-eqz v0, :unsupported
-                iget-object v2, v0, $membership
-                sget-object v3, $MEMBERSHIP->JOIN:$MEMBERSHIP
-                if-ne v2, v3, :unsupported
-                const/4 v5, 0x0
-                iget-object v2, v0, $roomType
-                sget-object v3, $ROOM_TYPE->DIRECT:$ROOM_TYPE
-                if-eq v2, v3, :supported_room
-                sget-object v3, $ROOM_TYPE->TITLED_DIRECT:$ROOM_TYPE
-                if-eq v2, v3, :supported_room
-                sget-object v3, $ROOM_TYPE->GROUP:$ROOM_TYPE
-                if-ne v2, v3, :unsupported
-                const/4 v5, 0x1
-                :supported_room
+                iget-object v1, p0, $session
                 iget-object v2, v0, $roomId
-                if-eqz v2, :unsupported
                 iget-object v3, v0, $roomName
                 iget-object v4, p0, $content
-                if-eqz v4, :unsupported
+                if-eqz v4, :loading
                 iget-object v4, v4, $messages
-                new-instance v0, $SNAPSHOT
-                invoke-direct/range {v0 .. v5}, $SNAPSHOT-><init>(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Z)V
+                :loading
+                iget-object v5, v0, $membership
+                iget-object v6, v0, $roomType
+                invoke-static/range {v1 .. v6}, $SEARCH->snapshot(Ljava/lang/Object;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/Object;Ljava/lang/Object;)$SNAPSHOT
+                move-result-object v0
                 return-object v0
                 :unsupported
                 const/4 v0, 0x0
                 return-object v0
             """
         }
+
+        // Every reader of the title takes it from this state, so a recovered name belongs in its constructor.
+        val titled = Fingerprint(
+            classFingerprint = RoomStateFingerprint,
+            name = "<init>",
+            filters = listOf(
+                fieldAccess(definingClass = roomId.definingClass, name = roomId.name, opcode = Opcode.IPUT_OBJECT),
+                fieldAccess(definingClass = roomName.definingClass, name = roomName.name, opcode = Opcode.IPUT_OBJECT),
+            ),
+        ).match()
+        val (idRegister, nameRegister) = titled.instructionMatches.map {
+            (it.instruction as TwoRegisterInstruction).registerA
+        }
+        titled.method.addInstructions(
+            0,
+            """
+                invoke-static {v$idRegister, v$nameRegister}, $SEARCH->roomTitle(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+                move-result-object v$nameRegister
+            """,
+        )
 
         // Jump: the view state builder records its view model; results dispatch the app's own scroll event.
         val viewStateType = ChatViewStateFingerprint.classDef.type

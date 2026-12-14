@@ -29,6 +29,7 @@ final class ChatFilterPills {
 
     interface Callback {
         View avatar(Kind kind, String individual);
+        String name(Kind kind, String id, String saved);
         void onRemoveSelection(String id);
         void onEditPill(Kind kind);
         void onRemovePill(Kind kind);
@@ -42,6 +43,11 @@ final class ChatFilterPills {
                       ChatFilters.DraftFilter draft, String dateSummary, Callback callback) {
         container.removeAllViews();
         int count = 0;
+        int filters = (spec.inRoomLabel == null ? 0 : 1) + (spec.kinds.ids().isEmpty() ? 0 : 1)
+                + (spec.fromLabel == null ? 0 : 1) + (spec.hasType == null ? 0 : 1)
+                + (dateSummary == null || dateSummary.isEmpty() ? 0 : 1);
+        // One filter may show a long name. Several share the bar, so each stays recognizable.
+        int width = dp(ctx, draft == null && filters < 2 ? 136 : 84);
 
         if (draft != null) {
             Kind kind = draft == ChatFilters.DraftFilter.FROM ? Kind.FROM
@@ -51,31 +57,34 @@ final class ChatFilterPills {
                     : kind == Kind.KIND ? spec.kinds : spec.types;
             for (String id : selected.ids()) {
                 String label = kind == Kind.HAS ? hasLabel(ctx, id)
-                        : kind == Kind.KIND ? ChatRoomFilter.label(ctx, id) : selected.name(id);
+                        : kind == Kind.KIND ? ChatRoomFilter.label(ctx, id) : callback.name(kind, id, selected.name(id));
                 String iconName = kind == Kind.HAS ? hasIcon(id) : draftIcon(draft);
-                addCommittedPill(ctx, container, iconName, label, kind, id, callback, count++ > 0);
+                addCommittedPill(ctx, container, iconName, label, kind, id, callback, width, count++ > 0);
             }
             addDraftPill(ctx, container, draftIcon(draft), draftPrefix(ctx, draft), callback, count++ > 0);
         } else {
             if (spec.inRoomLabel != null) {
-                addCommittedPill(ctx, container, "icon_chat_fill", spec.inRoomLabel,
-                        Kind.IN_CHAT, null, callback, count++ > 0);
+                String room = spec.rooms.latest();
+                int extra = spec.rooms.ids().size() - 1;
+                addCommittedPill(ctx, container, "icon_chat_fill",
+                        callback.name(Kind.IN_CHAT, room, spec.rooms.name(room)) + (extra > 0 ? " +" + extra : ""),
+                        Kind.IN_CHAT, null, callback, width, count++ > 0);
             }
             if (!spec.kinds.ids().isEmpty()) {
                 addCommittedPill(ctx, container, "icon_users", ChatRoomFilter.label(ctx, spec.kinds),
-                        Kind.KIND, null, callback, count++ > 0);
+                        Kind.KIND, null, callback, width, count++ > 0);
             }
             if (spec.fromLabel != null) {
                 addCommittedPill(ctx, container, "icon_user_fill", spec.fromLabel,
-                        Kind.FROM, null, callback, count++ > 0);
+                        Kind.FROM, null, callback, width, count++ > 0);
             }
             if (spec.hasType != null) {
                 addCommittedPill(ctx, container, hasIcon(spec.hasType), typeLabel(ctx, spec.types),
-                        Kind.HAS, null, callback, count++ > 0);
+                        Kind.HAS, null, callback, width, count++ > 0);
             }
             if (dateSummary != null && !dateSummary.isEmpty()) {
                 addCommittedPill(ctx, container, "icon_calendar_fill", dateSummary,
-                        Kind.DATE, null, callback, count++ > 0);
+                        Kind.DATE, null, callback, width, count++ > 0);
             }
         }
 
@@ -84,7 +93,8 @@ final class ChatFilterPills {
     }
 
     private static void addCommittedPill(Context ctx, LinearLayout container, String iconName,
-                                         String labelText, Kind kind, String individual, Callback callback, boolean addGap) {
+                                         String labelText, Kind kind, String individual, Callback callback,
+                                         int maxLabel, boolean addGap) {
         int brand = accent(ctx);
         LinearLayout chip = new LinearLayout(ctx);
         chip.setOrientation(LinearLayout.HORIZONTAL);
@@ -117,8 +127,10 @@ final class ChatFilterPills {
         label.setTextColor(Color.WHITE);
         label.setTypeface(label.getTypeface(), Typeface.BOLD);
         label.setSingleLine(true);
-        label.setMaxWidth(dp(ctx, 136));
-        label.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        // Several selections end in "+2", which must stay readable. One long name reads best from its start.
+        label.setMaxWidth(maxLabel);
+        label.setEllipsize(labelText.lastIndexOf(" +") > 0
+                ? TextUtils.TruncateAt.MIDDLE : TextUtils.TruncateAt.END);
         chip.addView(label);
 
         ImageView close = new ImageView(ctx);

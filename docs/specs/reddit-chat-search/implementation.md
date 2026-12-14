@@ -15,7 +15,7 @@
 
 ## Execution plan
 
-C02 adds opt-in persistence to the shared C03 reader. A and B record prototype work.
+C02 adds persistence to the shared C03 reader. C05 makes it automatic. A and B record prototype work.
 
 | ID | Task | Files | Depends on | Verify | Status |
 |---|---|---|---|---|---|
@@ -40,6 +40,7 @@ C02 adds opt-in persistence to the shared C03 reader. A and B record prototype w
 | C01 | Unify local reader and verify room parity | [History](history.md) | R02 | H1, H4 (65/65 offline SQLite & perf checks pass) | done |
 | C04 | Inventory every room before filtering and reconcile counts | [Directory](directory.md) | C01 | `ChatRoomsTest` passed, arm64 comparison pending | doing |
 | C03 | Prepare rooms, account pins and a shared session history reader | [History](history.md) | C01 | JVM fixtures, arm64 validation and L3 request counts | doing |
+| C05 | Automatic history, settings, recovered names, titles and old chats | ChatDirectory.java, ChatStorage.java, ChatNames.java, ChatSettings.java, TweakboxSettingsPatch.kt | C02, C04 | `ChatNamesTest`, `ChatHistoryStoreTest`, L3 phone pass | doing |
 | C02 | Persist normalized rows and stream coverage per account | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5, restart and rollback fixtures passed, L3 pending | doing |
 
 See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](verification.md).
@@ -54,7 +55,20 @@ See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](
 
 `@v2026.49.0` `ChatRooms` owns one record per room and the aggregate counts. `ChatRoomState` reads a server entry without judging it. `ChatCatalog` creates a `ChatHistory` only for readable rooms. `ChatRoomPages` resumes one traversal that includes state and timeline. `ChatRoomFilter` holds the type and status tokens and labels. `ChatDirectory` applies the sources in order on its single writer. Rules, requests and limits are in [directory](directory.md).
 
+## Automatic history and settings
+
+`@v2026.49.0` `ChatDirectory` runs one request per step on its single writer and schedules the next step only while a view attends. `ChatStorage` owns the open file, `ChatHistoryStore` its SQL, `ChatPreferences` the choice. `ChatCache.search` joins memory with older stored rows. `TweakboxSettings` is the one entry on Reddit's settings screen for every patch. `ChatSettings` and `SignedOutSettings` supply their sections. `tweakboxSettingsPatch` has no name, so it only runs as a dependency, once.
+
+`roomTitle` runs at the start of the `RoomSummaryViewState` constructor, because every title reads that field. `ChatSearch.snapshot` decides in Java whether a chat can be searched.
+
 ## Dead ends
+
+- `@v2026.49.0` A pager row and storage dialog inside search confused the user and hid that results were incomplete. Load by itself, show progress and keep choices in settings.
+- `@v2026.49.0` Each published page restarted a running search. With a slow query over many saved rows it would never finish. Let the running search end, then wait in proportion to its duration.
+- `@v2026.49.0` Reading a large SQLite result through one Android cursor repeats the query for every 2 MB window. Continue from the last row instead.
+- `@v2026.49.0` Showing search only for joined direct and group chats removed the icon from old chats, which Reddit opens as a preview, and from modmail and community chats. Use the directory's access instead.
+- `@v2026.49.0` Calling Reddit's own inactive-room restore would change its database and needs the New Chat callback. Naming the preview is enough.
+- `@v2026.49.0` Scrolling chips were cut by a square edge over the field's rounded end and looked like they left the search bar. Clip the field to its outline.
 
 - `@v2026.49.0` Filtering rooms while reading them hid the reason for every missing chat. Register each ID first and decide access afterwards.
 - `@v2026.49.0` Treating a directory as fresh only while every saved room was also in Reddit's cache forced a new traversal after each restart, because Reddit drops inactive rooms. Keep the directory and apply native changes to it.

@@ -19,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * Unified read-only local reader for both Chats home and single-conversation search (C01).
@@ -90,7 +91,15 @@ final class ChatCache {
     Set<java.time.LocalDate> browseDays;
     /** Every native room row, unfiltered, for the account directory. */
     List<ChatRooms.Local> local = Collections.emptyList();
-    Map<String, String> userNames = Collections.emptyMap();
+    ChatNames names = new ChatNames();
+    /** Saved messages too old to keep in memory. Null when there are none. */
+    Stored stored;
+
+    /** Visits saved messages newest first until the visitor returns false. */
+    interface Stored {
+        void read(String room, ChatQuery query, java.util.function.Predicate<ChatSearchIndex.Message> visitor);
+        int count(String room);
+    }
 
     /** Hidden chats answer a search or a filter. They do not appear on a screen nobody has searched yet. */
     void prepareBrowse() throws InterruptedException {
@@ -103,6 +112,49 @@ final class ChatCache {
         browseDays = index.activeDays(null, ChatSelections.EMPTY);
     }
 
+
+    private static final int STORED_LIMIT = 20000;
+
+    /** Everything a search in this scope looks at. */
+    int totalMessages(String room) {
+        int total = index.totalMessages();
+        if (stored == null) return total;
+        try {
+            return total + stored.count(room);
+        } catch (RuntimeException closed) {
+            return total;
+        }
+    }
+
+    /** Search memory, then the older messages that only storage holds. An empty query shows memory alone. */
+    List<ChatSearchIndex.Match> search(ChatQuery query, String room, BooleanSupplier cancelled)
+            throws InterruptedException {
+        List<ChatSearchIndex.Match> recent = index.search(query);
+        if (stored == null || !query.hasCriteria) return recent;
+        List<ChatSearchIndex.Match> result = new ArrayList<>();
+        try {
+            stored.read(room, query, row -> {
+                if (cancelled.getAsBoolean()) return false;
+                ChatPeople.Member chat = roomById.get(row.roomId);
+                if (index.ids.contains(row.id) || blocked.contains(eventKey(row.roomId, row.id))
+                        || (room == null && (chat == null || !chat.readable))) return true;
+                ChatSearchIndex.Message named = row.labelled(names, chat == null ? null : chat.name);
+                ChatQuery.Evaluation hit = query.evaluate(named);
+                if (hit != null) {
+                    result.add(new ChatSearchIndex.Match(ChatHistory.project(named, null, false, named.threadRoot,
+                            resolveAvatar(named.senderId, null)), hit.position, hit.matchedTerms));
+                }
+                return result.size() < STORED_LIMIT;
+            });
+        } catch (RuntimeException closed) {
+            checkCancelled();
+            ChatSearch.logFailure("Older saved messages unavailable", closed);
+        }
+        if (result.isEmpty()) return recent;
+        result.addAll(recent);
+        result.sort((a, b) -> ChatSearchIndex.ORDER.compare(a.message, b.message));
+        return result;
+    }
 
     ChatCache(List<ChatPeople.Member> rooms, Map<String, ChatPeople.Member> roomById,
                       ChatSearchIndex index, Set<String> pinnedKeys,
@@ -188,9 +240,11 @@ final class ChatCache {
                           String fallbackRoomName, List<ChatSearchIndex.VisibleEvent> presentationOverlay,
                           Set<String> livePinnedEventIds) throws InterruptedException {
         String roomClause = onlyRoomId == null ? "" : " AND r.roomId=" + sqlLiteral(onlyRoomId);
+        // An old chat opens as a preview. Inside it, the messages already on screen may be searched.
+        String readable = onlyRoomId == null ? READABLE : "r.membershipStr IN ('JOIN','PEEK')";
         List<ChatRooms.Local> found = new ArrayList<>();
         ChatRooms known = new ChatRooms();
-        Map<String, String> userNames = new HashMap<>();
+        ChatNames names = new ChatNames();
         Map<String, String> titles = new HashMap<>();
         Map<String, String> edits = new HashMap<>();
         Map<String, String> userAvatars = new HashMap<>();
@@ -213,7 +267,7 @@ final class ChatCache {
                         String redditId = cursor.getString(1);
                         String keyId = (matrixId != null && !matrixId.isEmpty()) ? matrixId : redditId;
                         if (keyId == null || keyId.isEmpty()) continue;
-                        putUserAvatar(userNames, keyId, cursor.getString(5));
+                        names.offer(keyId, cursor.getString(5), ChatNames.LIVE);
                         String snoovatar = cleanUrl(cursor.getString(2));
                         String iconUrl = cleanUrl(cursor.getString(3));
                         boolean isNsfw = !cursor.isNull(4) && cursor.getInt(4) != 0;
@@ -232,7 +286,7 @@ final class ChatCache {
                     checkCancelled();
                     String uid = cursor.getString(0);
                     if (uid == null || uid.isEmpty()) continue;
-                    if (lookup(userNames, uid) == null) putUserAvatar(userNames, uid, cursor.getString(5));
+                    if (names.get(uid) == null) names.offer(uid, cursor.getString(5), ChatNames.LIVE);
                     String snoovatar = cleanUrl(cursor.getString(1));
                     String iconUrl = cleanUrl(cursor.getString(2));
                     String matrixAvatar = cleanUrl(cursor.getString(3));
@@ -265,9 +319,10 @@ final class ChatCache {
 
             // Room membership can carry a different portrait for the same sender in each chat.
             Map<String, String> partnerNames = new HashMap<>();
+            // People who left or deleted their account still name a direct chat, so current members only go first.
             try (Cursor cursor = db.query("SELECT m.roomId,m.userId,m.avatarUrl,m.displayName "
                     + "FROM room_member_summary m JOIN room_summary r ON r.roomId=m.roomId WHERE "
-                    + READABLE + roomClause + " AND m.membershipStr='JOIN'")) {
+                    + readable + roomClause + " ORDER BY m.membershipStr='JOIN' DESC")) {
                 while (cursor != null && cursor.moveToNext()) {
                     checkCancelled();
                     String room = cursor.getString(0);
@@ -278,12 +333,15 @@ final class ChatCache {
                     if (!user.equals(currentUserId)) {
                         roomHero.putIfAbsent(room, user);
                         String name = cursor.getString(3);
-                        if (name != null && !name.isEmpty()) partnerNames.putIfAbsent(room, name);
+                        if (!ChatNames.weak(name)) partnerNames.putIfAbsent(room, name);
+                        if (names.get(user) == null) names.offer(user, name, 0);
                     }
                 }
             } catch (RuntimeException error) {
                 ChatSearch.logFailure("Room member portraits unavailable", error);
             }
+
+            retainedNames(db, names, onlyRoomId);
 
             try (Cursor cursor = db.query(CHATS_SELECT + roomClause)) {
                 while (cursor != null && cursor.moveToNext()) {
@@ -292,8 +350,8 @@ final class ChatCache {
                     if (id == null || id.isEmpty()) continue;
                     ChatRooms.Local row = new ChatRooms.Local(id);
                     row.name = cursor.getString(1);
-                    if (row.name == null || row.name.isEmpty()) row.name = fallbackRoomName;
-                    if (row.name == null || row.name.isEmpty()) row.name = partnerNames.get(id);
+                    if (ChatNames.weak(row.name) && !ChatNames.weak(fallbackRoomName)) row.name = fallbackRoomName;
+                    if (ChatNames.weak(row.name) && partnerNames.containsKey(id)) row.name = partnerNames.get(id);
                     row.direct = cursor.getInt(3) != 0;
                     row.kind = cursor.getString(4);
                     row.partner = cursor.getString(5);
@@ -315,10 +373,13 @@ final class ChatCache {
                 }
             }
             known.sdk(found);
-            known.people(userNames, userAvatars);
+            known.people(names, userAvatars);
             for (ChatRooms.Local row : found) {
                 // The directory keeps every row. Only joined rooms can contribute messages.
                 if (known.readable(row.id)) titles.put(row.id, known.get(row.id).member().name);
+                else if (row.id.equals(onlyRoomId) && row.status == ChatRooms.Status.PREVIEW) {
+                    titles.put(row.id, fallbackRoomName == null ? "" : fallbackRoomName);
+                }
             }
 
             if (onlyRoomId != null && !titles.containsKey(onlyRoomId)
@@ -326,7 +387,7 @@ final class ChatCache {
                 titles.put(onlyRoomId, fallbackRoomName);
             }
 
-            try (Cursor cursor = db.query(PINS_SELECT + READABLE + roomClause + PINS_FILTER)) {
+            try (Cursor cursor = db.query(PINS_SELECT + readable + roomClause + PINS_FILTER)) {
                 while (cursor != null && cursor.moveToNext()) {
                     checkCancelled();
                     String roomId = cursor.getString(0);
@@ -346,7 +407,7 @@ final class ChatCache {
                 }
             }
 
-            try (Cursor cursor = db.query(EDITS_SELECT + READABLE + roomClause + EDITS_FILTER)) {
+            try (Cursor cursor = db.query(EDITS_SELECT + readable + roomClause + EDITS_FILTER)) {
                 while (cursor != null && cursor.moveToNext()) {
                     checkCancelled();
                     String key = eventKey(cursor.getString(0), cursor.getString(1));
@@ -357,7 +418,7 @@ final class ChatCache {
             }
 
             int rowCount = 0;
-            try (Cursor cursor = db.query(EVENTS_SELECT + READABLE + roomClause + EVENTS_FILTER)) {
+            try (Cursor cursor = db.query(EVENTS_SELECT + readable + roomClause + EVENTS_FILTER)) {
                 while (cursor != null && cursor.moveToNext()) {
                     if ((++rowCount & 127) == 0) checkCancelled();
                     String roomId = cursor.getString(0);
@@ -396,7 +457,7 @@ final class ChatCache {
                             portrait == null ? cleanUrl(cursor.getString(5)) : portrait);
                     ChatSearchIndex.Message msg = parseEvent(
                             roomId, title, eventId, cursor.getLong(2),
-                            senderId, cursor.getString(4), resolvedAvatar,
+                            senderId, names.label(senderId, cursor.getString(4)), resolvedAvatar,
                             cursor.getString(7), raw, pinnedKeys.contains(key));
                     if (msg != null) {
                         byKey.put(key, msg);
@@ -427,7 +488,7 @@ final class ChatCache {
                 String type = ev.optString("type", "m.room.message");
                 ChatSearchIndex.Message msg = parseEvent(
                         roomId, title, eventId, ts,
-                        senderId, senderId, resolveAvatarUrl(userAvatars, senderId, null),
+                        senderId, names.label(senderId, null), resolveAvatarUrl(userAvatars, senderId, null),
                         type, contentObj.toString(), true);
                 if (msg != null) {
                     byKey.put(key, msg);
@@ -468,8 +529,8 @@ final class ChatCache {
                 if (fallbackAv == null && existing != null) fallbackAv = existing.avatar;
                 if (fallbackAv == null) fallbackAv = cleanUrl(live.avatar);
                 String avatar = resolveAvatarUrl(userAvatars, senderId, fallbackAv);
-                String sender = (live.sender != null && !live.sender.isEmpty())
-                        ? live.sender : (existing != null ? existing.sender : "");
+                String sender = !ChatNames.weak(live.sender) || existing == null
+                        ? names.label(senderId, live.sender) : existing.sender;
                 boolean pinned = pinnedKeys.contains(key) || (existing != null && existing.pinned);
                 byKey.put(key, new ChatSearchIndex.Message(
                         live.id, senderId, sender, live.timestamp, live.body,
@@ -511,7 +572,7 @@ final class ChatCache {
         ChatCache result = new ChatCache(rooms, roomById, index, pinnedKeys, unresolved, userAvatars,
                 hasPinState, cacheOk, currentUserId, blocked);
         result.local = found;
-        result.userNames = userNames;
+        result.names = names;
         return result;
     }
 
@@ -527,8 +588,6 @@ final class ChatCache {
             map.putIfAbsent(norm, url);
         }
     }
-
-    static String lookup(Map<String, String> map, String userId) { return lookupUserAvatar(map, userId); }
 
     /** Native stores the subreddit as JSON next to the room. An unreadable value only loses the label. */
     private static String subredditName(String json) {
@@ -793,6 +852,33 @@ final class ChatCache {
             ChatSearch.logFailure("Could not read current Matrix user ID", exception);
             return null;
         }
+    }
+
+    /** Reddit stores membership records with the name people had when they wrote them. Parse only unknown people. */
+    private static void retainedNames(Database db, ChatNames names, String room) throws InterruptedException {
+        try (Cursor cursor = db.query("SELECT e.stateKey,e.sender,e.originServerTs,e.content,e.unsignedData,e.prevContent "
+                + "FROM event e WHERE e.type='m.room.member' AND e.stateKey IS NOT NULL"
+                + (room == null ? "" : " AND e.roomId=" + sqlLiteral(room))
+                + " ORDER BY e.originServerTs DESC LIMIT 20000")) {
+            while (cursor != null && cursor.moveToNext()) {
+                checkCancelled();
+                String user = cursor.getString(0);
+                if (names.get(user) != null) continue;
+                try {
+                    String name = ChatNames.retained(user, cursor.getString(1), object(cursor.getString(3)),
+                            object(cursor.getString(4)));
+                    // The name just before this record changed, for example to a placeholder.
+                    if (name.isEmpty()) name = ChatNames.retained(user, "", object(cursor.getString(5)), null);
+                    names.offer(user, name, cursor.getLong(2));
+                } catch (JSONException ignored) { }
+            }
+        } catch (RuntimeException error) {
+            ChatSearch.logFailure("Membership names unavailable", error);
+        }
+    }
+
+    private static JSONObject object(String json) throws JSONException {
+        return json == null || json.isEmpty() ? null : new JSONObject(json);
     }
 
     private static Cursor safeQueryUsers(String sql) {

@@ -1,6 +1,7 @@
 package app.tweakbox.extension.reddit;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.HashMap;
@@ -12,6 +13,8 @@ import java.util.Set;
 final class ChatRoomState {
     final Map<String, String> names = new HashMap<>();
     final Map<String, String> portraits = new HashMap<>();
+    /** When each name above was recorded. */
+    final Map<String, Long> named = new HashMap<>();
     private final Set<String> others = new LinkedHashSet<>();
     String id = "", kind = "", name = "", avatar, partner, community = "";
     ChatRooms.Status status = ChatRooms.Status.UNKNOWN;
@@ -53,6 +56,12 @@ final class ChatRoomState {
         return state;
     }
 
+    /** The members answer has the same events in another place. It says nothing about the room itself. */
+    static JSONObject members(String id, JSONObject raw) throws JSONException {
+        JSONArray chunk = raw.optJSONArray("chunk");
+        return new JSONObject().put("room_id", id).put("state", chunk == null ? new JSONArray() : chunk);
+    }
+
     static ChatRoomState read(JSONObject raw, String me) {
         ChatRoomState result = new ChatRoomState();
         result.id = raw.optString("room_id", "");
@@ -91,13 +100,24 @@ final class ChatRoomState {
                             result.others.add(user);
                             if ("join".equals(membership)) result.partner = user;
                         }
-                        String display = content.optString("displayname", "");
-                        if (!display.isEmpty()) result.names.put(user, display);
-                        String url = image(content.optString("avatar_url"));
+                        String sender = event.optString("sender", "");
+                        JSONObject unsigned = event.optJSONObject("unsigned");
+                        String display = ChatNames.retained(user, sender, content, unsigned);
+                        if (!display.isEmpty()) {
+                            result.names.put(user, display);
+                            result.named.put(user, event.optLong("origin_server_ts"));
+                        }
+                        String url = ChatNames.portrait(user, sender, content, unsigned);
                         if (url != null) result.portraits.put(user, url);
                         break;
                 }
             }
+        }
+        JSONObject summary = raw.optJSONObject("summary");
+        JSONArray heroes = summary == null ? null : summary.optJSONArray("m.heroes");
+        for (int i = 0; heroes != null && i < heroes.length(); i++) {
+            String user = heroes.optString(i, "");
+            if (!user.isEmpty() && !user.equals(me)) result.others.add(user);
         }
         // When both exist and disagree, keep the one that grants less.
         result.status = listed == ChatRooms.Status.UNKNOWN || (listed == ChatRooms.Status.JOINED

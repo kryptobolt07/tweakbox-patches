@@ -22,9 +22,12 @@ final class ChatCatalog {
     final ChatRooms rooms = new ChatRooms();
     /** Readable rooms only. A room can be in the directory without one. */
     final Map<String, ChatHistory> histories = new LinkedHashMap<>();
+    final ChatNames names = new ChatNames();
     private ChatCache base;
     private String syncedPins;
     long weight;
+    /** Saved messages older than this are searched in storage instead of memory. Zero keeps everything in memory. */
+    long floor;
 
     ChatCatalog() {}
     ChatCatalog(ChatCache cache) { base = cache; }
@@ -43,7 +46,8 @@ final class ChatCatalog {
         } catch (JSONException | RuntimeException ignored) {
             ChatSearch.logFailure("Local chat account data unavailable", null);
         }
-        rooms.people(cache.userNames, cache.userAvatars);
+        names.addAll(cache.names);
+        rooms.people(names, cache.userAvatars);
         prune();
     }
 
@@ -74,9 +78,21 @@ final class ChatCatalog {
         project(raw, state, true);
     }
 
+    /** Answer to one member-list request, sent only for a direct chat that no other source could name. */
+    void members(String id, JSONObject raw) throws IOException, JSONException {
+        rooms.asked(id);
+        ChatRoomState state = read(ChatRoomState.members(id, raw));
+        // The caller is joined, or the request would have been refused. This answer must not change that.
+        state.status = ChatRooms.Status.UNKNOWN;
+        rooms.merge(state);
+    }
+
     private ChatRoomState read(JSONObject raw) throws IOException {
         ChatRoomState state = ChatRoomState.read(raw, base.currentUserId);
         if (state.id.isEmpty()) throw new IOException();
+        for (Map.Entry<String, String> person : state.names.entrySet()) {
+            names.offer(person.getKey(), person.getValue(), state.named.getOrDefault(person.getKey(), 0L));
+        }
         return state;
     }
 
@@ -122,9 +138,10 @@ final class ChatCatalog {
         }
     }
 
-    void clearHistory(String room) {
+    /** Forget downloaded messages and positions. The room list and names stay for this session. */
+    void clearHistory() {
+        floor = 0;
         for (Map.Entry<String, ChatHistory> entry : histories.entrySet()) {
-            if (room != null && !entry.getKey().equals(room)) continue;
             ChatHistory previous = entry.getValue();
             weight -= previous.weight;
             ChatHistory clean = new ChatHistory(previous.state);
@@ -143,7 +160,7 @@ final class ChatCatalog {
     }
 
     void seed(Object session) {
-        rooms.people(base.userNames, base.userAvatars);
+        rooms.people(names, base.userAvatars);
         seedRooms();
         try (Cursor c = ChatCache.readSession(session, "SELECT roomId,eventId,completeSeqId,seqId FROM event "
                 + "WHERE (parentId IS NULL OR parentId='') AND seqId IS NOT NULL")) {
@@ -184,7 +201,51 @@ final class ChatCatalog {
         return result;
     }
 
+    List<String> anonymous(Set<String> selected, int limit) {
+        List<String> result = new ArrayList<>();
+        for (ChatRooms.Room room : rooms.all()) {
+            if (result.size() >= limit) break;
+            if (room.anonymous() && (selected.isEmpty() || selected.contains(room.id))) result.add(room.id);
+        }
+        return result;
+    }
+
+    /** Keep the newest messages of the whole account in memory once everything is safely stored. */
+    void trim(long budget) {
+        if (weight <= budget) return;
+        List<ChatSearchIndex.Message> all = new ArrayList<>();
+        for (ChatHistory history : histories.values()) all.addAll(history.rows());
+        all.sort((a, b) -> Long.compare(b.timestamp, a.timestamp));
+        long kept = 0;
+        for (ChatSearchIndex.Message row : all) {
+            kept += ChatHistory.cost(row);
+            if (kept <= budget * 3 / 4) continue;
+            floor = Math.max(floor, row.timestamp);
+            break;
+        }
+        for (ChatHistory history : histories.values()) trim(history);
+    }
+
+    void trim(ChatHistory history) {
+        if (floor == 0) return;
+        long before = history.weight;
+        history.trim(floor);
+        weight = Math.max(0, weight + history.weight - before);
+    }
+
+    /** Messages name people that no profile or state record covers. Learn those before titles are built. */
+    private void learn(Iterable<ChatSearchIndex.Message> rows) {
+        for (ChatSearchIndex.Message row : rows) {
+            if (row.senderId.isEmpty()) continue;
+            if (names.get(row.senderId) == null) names.offer(row.senderId, row.sender, row.timestamp);
+            if (!row.senderId.equals(base.currentUserId)) rooms.counterpart(row.roomId, row.senderId);
+        }
+    }
+
     ChatCache snapshot() {
+        learn(base.index.messages);
+        for (ChatHistory history : histories.values()) learn(history.rows());
+        rooms.people(names, base.userAvatars);
         List<ChatPeople.Member> ordered = rooms.members();
         Map<String, ChatPeople.Member> byId = new LinkedHashMap<>(ordered.size() * 2);
         for (ChatPeople.Member room : ordered) byId.put(room.id, room);
@@ -205,8 +266,15 @@ final class ChatCatalog {
         for (ChatHistory history : histories.values()) {
             if (rooms.readable(history.state.room.id)) history.merge(messages, keys, hidden, base.userAvatars);
         }
-        return new ChatCache(ordered, byId, new ChatSearchIndex(new ArrayList<>(messages.values()), base.currentUserId),
+        List<ChatSearchIndex.Message> shown = new ArrayList<>(messages.size());
+        for (ChatSearchIndex.Message row : messages.values()) {
+            ChatPeople.Member room = byId.get(row.roomId);
+            shown.add(row.labelled(names, room == null ? null : room.name));
+        }
+        ChatCache result = new ChatCache(ordered, byId, new ChatSearchIndex(shown, base.currentUserId),
                 keys, Collections.emptyList(), base.userAvatars, !keys.isEmpty(), true, base.currentUserId, hidden);
+        result.names = names;
+        return result;
     }
 
     static ChatCache overlay(ChatCache local, ChatCache shared, String room) {
@@ -222,6 +290,7 @@ final class ChatCatalog {
         }
         for (ChatSearchIndex.Message row : local.index.messages) {
             if (shared.blocked.contains(prefix + row.id)) continue;
+            row = row.labelled(shared.names, shared.roomById.get(room).name);
             ChatSearchIndex.Message prior = rows.get(row.id);
             boolean pin = keys.contains(prefix + row.id);
             boolean thread = row.threadRoot || (prior != null && prior.threadRoot);
@@ -235,8 +304,11 @@ final class ChatCatalog {
             String id = key.substring(prefix.length());
             if (!rows.containsKey(id)) unresolved.add(id);
         }
-        return new ChatCache(local.rooms, local.roomById, new ChatSearchIndex(new ArrayList<>(rows.values()),
-                local.currentUserId), keys, unresolved, local.userAvatars, local.pinsSupported || !keys.isEmpty(),
-                local.cacheAvailable, local.currentUserId, local.blocked);
+        ChatCache result = new ChatCache(local.rooms, local.roomById, new ChatSearchIndex(
+                new ArrayList<>(rows.values()), local.currentUserId), keys, unresolved, local.userAvatars,
+                local.pinsSupported || !keys.isEmpty(), local.cacheAvailable, local.currentUserId, local.blocked);
+        result.names = shared.names;
+        result.stored = shared.stored;
+        return result;
     }
 }

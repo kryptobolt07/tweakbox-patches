@@ -19,6 +19,7 @@ final class ChatSearchField extends HorizontalScrollView {
         super(context);
         setHorizontalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
+        setFadingEdgeLength(dp(context, 14));
         chips = new LinearLayout(context);
         chips.setGravity(Gravity.CENTER_VERTICAL);
         chips.setVisibility(GONE);

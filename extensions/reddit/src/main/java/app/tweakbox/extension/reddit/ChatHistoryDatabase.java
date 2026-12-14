@@ -10,16 +10,14 @@ import java.util.Map;
 
 /** Private extension storage. Reuse compiled statements for an entire batch of pages. */
 final class ChatHistoryDatabase implements ChatHistoryStore.Database {
-    private static final long MAX_BYTES = 64L << 20;
-    private static final long FREE_RESERVE = 16L << 20;
     private final SQLiteDatabase database;
     private final Map<String, SQLiteStatement> statements = new HashMap<>();
 
-    ChatHistoryDatabase(File file) {
-        if (file.getParentFile().getUsableSpace() < FREE_RESERVE) throw new IllegalStateException();
-        database = SQLiteDatabase.openOrCreateDatabase(file, null);
+    ChatHistoryDatabase(File file, boolean readOnly) {
+        database = readOnly ? SQLiteDatabase.openDatabase(file.getPath(), null, SQLiteDatabase.OPEN_READONLY)
+                : SQLiteDatabase.openOrCreateDatabase(file, null);
+        if (readOnly) return;
         try {
-            database.setMaximumSize(MAX_BYTES);
             try (Cursor setting = database.rawQuery("PRAGMA secure_delete=ON", null)) { setting.moveToFirst(); }
         } catch (RuntimeException error) {
             database.close();
@@ -57,7 +55,7 @@ final class ChatHistoryDatabase implements ChatHistoryStore.Database {
             };
             while (cursor.moveToNext()) {
                 if (Thread.currentThread().isInterrupted()) throw new IllegalStateException();
-                reader.accept(row);
+                if (!reader.accept(row)) return;
             }
         }
     }

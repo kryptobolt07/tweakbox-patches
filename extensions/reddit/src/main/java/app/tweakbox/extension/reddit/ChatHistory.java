@@ -146,7 +146,7 @@ final class ChatHistory {
             if (rows.putIfAbsent(id, row) != null) return;
             dirty.add(id);
         }
-        weight += 640L + 4L * row.body.length();
+        weight += cost(row);
     }
 
     boolean deleted(String id) { return removed.contains(id); }
@@ -166,13 +166,37 @@ final class ChatHistory {
         if (removed.contains(id)) return;
         if (root) roots.add(id);
         if (original != null && rows.putIfAbsent(id, original) == null) {
-            weight += 640L + 4L * original.body.length();
+            weight += cost(original);
         }
         if (edit != null && !removed.contains(edit.id)) {
             ChatSearchIndex.Message prior = edits.get(id);
             if (prior == null || prior.timestamp < edit.timestamp) edits.put(id, edit);
         }
     }
+
+    /**
+     * Drop saved rows older than {@code floor} from memory. They stay in storage, where a search still reads them.
+     * Pins, removals and thread markers stay because other rows depend on them.
+     */
+    void trim(long floor) {
+        java.util.Iterator<ChatSearchIndex.Message> all = rows.values().iterator();
+        boolean dropped = false;
+        while (all.hasNext()) {
+            ChatSearchIndex.Message row = all.next();
+            if (row.timestamp >= floor || dirty.contains(row.id) || pins.contains(row.id)) continue;
+            all.remove();
+            edits.remove(row.id);
+            dropped = true;
+        }
+        if (!dropped) return;
+        weight = 0;
+        for (ChatSearchIndex.Message row : rows.values()) weight += cost(row);
+        for (ChatSearchIndex.Message row : edits.values()) weight += cost(row);
+    }
+
+    static long cost(ChatSearchIndex.Message row) { return 640L + 4L * row.body.length(); }
+
+    java.util.Collection<ChatSearchIndex.Message> rows() { return rows.values(); }
 
     void saved() {
         dirty.clear();

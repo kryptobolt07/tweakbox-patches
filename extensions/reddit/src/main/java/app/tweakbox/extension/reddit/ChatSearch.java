@@ -16,6 +16,7 @@ import android.widget.ImageView;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import kotlin.jvm.functions.Function1;
@@ -161,18 +162,58 @@ public final class ChatSearch {
 
     // ---- Snapshots & bindings -----------------------------------------------------------------
 
+    /** Called by the patched reader with the parts of Reddit's view state. Null hides search in this chat. */
+    static Snapshot snapshot(Object session, String roomId, String roomName, List<?> messages,
+                             Object membership, Object roomType) {
+        if (session == null || roomId == null || roomId.isEmpty()) return null;
+        String access = membership instanceof Enum ? ((Enum<?>) membership).name() : "";
+        ChatPeople.Member known = known(session, roomId);
+        // Reddit drops chats that were quiet for long. They open as a preview although the account is still in them.
+        boolean dropped = access.isEmpty() || access.equals("NONE") || access.equals("PEEK");
+        if (!access.equals("JOIN") && !(dropped && known != null && known.readable)) return null;
+        String type = roomType instanceof Enum ? ((Enum<?>) roomType).name() : "";
+        boolean direct = type.equals("DIRECT") || type.equals("TITLED_DIRECT") || type.equals("SELF")
+                || (known != null && known.type == ChatRooms.Type.DIRECT);
+        return new Snapshot(session, roomId, roomName, messages, !direct);
+    }
+
+    private static ChatPeople.Member known(Object session, String roomId) {
+        ChatCache cache = HOME_STATE.owns(session) ? HOME_STATE.directory.snapshot : null;
+        return cache == null ? null : cache.roomById.get(roomId);
+    }
+
+    /**
+     * Called while Reddit builds a chat's header state. Reddit shows a raw ID or a placeholder when it no longer has
+     * the name. A usable name always stays.
+     */
+    public static String roomTitle(String roomId, String name) {
+        try {
+            if (roomId == null || !ChatNames.weak(name)) return name;
+            ChatCache cache = HOME_STATE.directory.snapshot;
+            ChatPeople.Member known = cache == null ? null : cache.roomById.get(roomId);
+            if (known != null && !known.placeholder) return known.name;
+            return name != null && name.startsWith("!") ? known == null ? "Chat" : known.name : name;
+        } catch (RuntimeException exception) {
+            logFailure("Could not name a chat", exception);
+            return name;
+        }
+    }
+
     static final class Snapshot {
         final Object session;
         final String roomId;
         final String roomName;
         final List<?> messages;
         final boolean group;
+        /** Reddit has shown the conversation. Until then there is only a header. */
+        final boolean ready;
 
         Snapshot(Object session, String roomId, String roomName, List<?> messages, boolean group) {
             this.session = session;
             this.roomId = roomId;
             this.roomName = roomName == null ? "" : roomName;
-            this.messages = messages;
+            this.messages = messages == null ? Collections.emptyList() : messages;
+            ready = messages != null;
             this.group = group;
         }
     }
@@ -232,7 +273,9 @@ public final class ChatSearch {
         final List<String> recentQueries = new ArrayList<>();
         final List<ChatPeople.Member> recentChats = new ArrayList<>();
         GlobalReturnState pendingReturn;
-        ChatDirectory directory = new ChatDirectory();
+        volatile ChatDirectory directory = new ChatDirectory();
+
+        synchronized boolean owns(Object active) { return active != null && session.get() == active; }
 
         synchronized void syncSession(Object active) {
             if (active == null || session.get() != active) {
@@ -426,7 +469,7 @@ public final class ChatSearch {
                 setContentDescription(desc);
                 setTooltipText(desc);
             }
-            if (next != null && isAttachedToWindow()) {
+            if (next != null && next.ready && isAttachedToWindow()) {
                 notifyConversationReady(next.roomId, this);
             }
             if (mode == null) return;
@@ -440,7 +483,7 @@ public final class ChatSearch {
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            if (snapshot != null) {
+            if (snapshot != null && snapshot.ready) {
                 notifyConversationReady(snapshot.roomId, this);
             }
         }

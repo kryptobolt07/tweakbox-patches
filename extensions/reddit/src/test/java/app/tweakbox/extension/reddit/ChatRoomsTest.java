@@ -183,16 +183,16 @@ public class ChatRoomsTest {
             ChatCatalog catalog = new ChatCatalog(empty("me"));
             ChatRoomPages pages = new ChatRoomPages();
             assertThrows(IOException.class, () -> pages.collect(catalog, source,
-                    () -> store.saveDirectory(catalog.rooms, pages)));
+                    () -> store.saveDirectory(catalog.rooms, catalog.names, pages)));
         }
         try (HistoryTestDatabase db = new HistoryTestDatabase(file)) {
             ChatHistoryStore store = new ChatHistoryStore(db);
             ChatCatalog catalog = new ChatCatalog(empty("me"));
             ChatRoomPages pages = new ChatRoomPages();
-            store.directory(catalog.rooms, pages, System.currentTimeMillis());
+            store.directory(catalog.rooms, catalog.names, pages, System.currentTimeMillis());
             assertEquals(2, catalog.snapshot().rooms.size());
             catalog.pins(new JSONObject().put("rooms", new JSONArray().put("a")));
-            pages.collect(catalog, source, () -> store.saveDirectory(catalog.rooms, pages));
+            pages.collect(catalog, source, () -> store.saveDirectory(catalog.rooms, catalog.names, pages));
             assertEquals(Arrays.asList(null, "p2", "p2"), calls);
         }
         try (HistoryTestDatabase db = new HistoryTestDatabase(file)) {
@@ -200,7 +200,7 @@ public class ChatRoomsTest {
             ChatCatalog catalog = new ChatCatalog(empty("me"));
             ChatRoomPages pages = new ChatRoomPages();
             long now = System.currentTimeMillis();
-            store.directory(catalog.rooms, pages, now);
+            store.directory(catalog.rooms, catalog.names, pages, now);
             assertTrue(pages.complete);
             pages.collect(catalog, cursor -> { throw new AssertionError(); }, NONE);
             assertEquals(3, catalog.snapshot().rooms.size());
@@ -211,7 +211,7 @@ public class ChatRoomsTest {
             // Old, or written by a clock that has since moved back.
             for (long when : new long[]{now + ChatRoomPages.KEEP_MS + 60_000, now - ChatRoomPages.KEEP_MS}) {
                 ChatRoomPages later = new ChatRoomPages();
-                store.directory(new ChatRooms(), later, when);
+                store.directory(new ChatRooms(), new ChatNames(), later, when);
                 assertFalse(later.complete);
             }
         }
@@ -231,11 +231,11 @@ public class ChatRoomsTest {
             ChatHistoryStore store = new ChatHistoryStore(db);
             ChatCatalog catalog = new ChatCatalog(empty("me"));
             ChatRoomPages pages = new ChatRoomPages();
-            store.directory(catalog.rooms, pages, System.currentTimeMillis());
+            store.directory(catalog.rooms, catalog.names, pages, System.currentTimeMillis());
             assertFalse(pages.resting());
             catalog.add(room("a"));
-            store.restore(catalog);
-            store.saveDirectory(catalog.rooms, pages);
+            store.restore(catalog, Long.MAX_VALUE);
+            store.saveDirectory(catalog.rooms, catalog.names, pages);
             assertEquals(1, catalog.snapshot().index.search(new ChatQuery("kept")).size());
             assertEquals(1, db.count("room"));
             assertEquals(1, db.count("directory"));
@@ -249,7 +249,7 @@ public class ChatRoomsTest {
             catalog.add(room("one").put("chunk", new JSONArray().put(message(3)).put(message(2))));
             catalog.add(room("two").put("chunk", new JSONArray().put(message(5))));
             store.saveAll(catalog);
-            store.saveDirectory(catalog.rooms, new ChatRoomPages());
+            store.saveDirectory(catalog.rooms, catalog.names, new ChatRoomPages());
             assertEquals(3, db.count("message"));
             // Missing from the next traversal is not evidence of anything.
             catalog.rooms.begin();

@@ -82,6 +82,7 @@ final class ChatHomeLauncher extends FrameLayout {
         if (activeSession != null) {
             HOME_STATE.syncSession(activeSession);
             if (HOME_STATE.directory.snapshot == null) HOME_STATE.directory.prepare(getContext(), activeSession);
+            HOME_STATE.directory.attend(this, isAttachedToWindow() && getWindowVisibility() == VISIBLE, false);
         }
         if (mode != null && !mode.isNavigating() && !mode.isForSession(activeSession)) {
             mode.close(false);
@@ -126,6 +127,12 @@ final class ChatHomeLauncher extends FrameLayout {
     }
 
     @Override
+    protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (binding != null) HOME_STATE.directory.attend(this, visibility == VISIBLE, false);
+    }
+
+    @Override
     protected void onVisibilityChanged(View changedView, int visibility) {
         super.onVisibilityChanged(changedView, visibility);
         if (visibility == VISIBLE) {
@@ -135,6 +142,7 @@ final class ChatHomeLauncher extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        HOME_STATE.directory.attend(this, false, false);
         if (mode != null) {
             if (mode.isNavigating()) {
                 // Hand ownership to navigatingGlobal so the overlay stays up until the chat draws.

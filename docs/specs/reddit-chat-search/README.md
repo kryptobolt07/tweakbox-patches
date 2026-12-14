@@ -9,10 +9,10 @@
 - **Patch(es):** `Search chat messages` (`patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/`)
 - **Extension:** `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/`
 - **Compatibility:** `COMPATIBILITY_REDDIT`
-- **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (opt-in history and coverage)
+- **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (index and coverage), [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) (saved by default, loads by itself)
 - **Backlog:** [T-007 and T-012](../../TODO.md)
 
-**Arm64 build `20261214-234934-Frd6nD`, 14 Dec 2026.** Storage and resume are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
+**Build `20261215-013126-EKGioV`, 14 Dec 2026.** Automatic history, settings, recovered names and the fixes from the `dev.6` phone test are ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
 
 ## Parts
 
@@ -21,7 +21,7 @@
 |---|---|---|
 | [Reddit — Complete chat directory](directory.md) | 2026-12-14 | Account-wide room inventory with independent type, status and access, saved between restarts and reconciled by counts. |
 | [Reddit — Search history, storage and performance](history.md) | 2026-12-14 | Private per-account SQLite history, backward paging, restart coverage and performance checks. |
-| [Reddit — Chat Search hooks](hooks.md) | 2026-12-13 | Kotlin fingerprints, UI hooks, navigation and the read-only session cache bridge. |
+| [Reddit — Chat Search hooks](hooks.md) | 2026-12-14 | Kotlin fingerprints, UI hooks, navigation and the read-only session cache bridge. |
 | [Reddit — Chat Search implementation and verification](implementation.md) | 2026-12-14 | Redesign tasks, prototype evidence, offline checks and remaining device tests. |
 | [Reddit — Native pagination and retention](native-paging.md) | 2026-12-14 | Native page writes, startup eviction and safe reuse of local history. |
 | [Reddit — Chat Search screen sketches](screens.md) | 2026-12-14 | Proposed mobile layouts, how they adapt the Discord references, and one manual walkthrough for the next build. |
@@ -81,7 +81,7 @@ Tap the trailing sliders button (`icon_filter_24`) to open a compact `Filter res
 
 From, In chat, Chat type or status and Message type keep checked rows while typing. Apply commits the draft and Back discards it. Match any selection within each filter and require every active filter. On accepts separate calendar days across months. Before and After each use one cutoff and Between uses an inclusive pair. The From pill stacks up to three avatars, newest on top. Grouped pills show the last selection and +N. Tap to expand the picker with one removable pill per selection. Backspace in an empty picker removes the newest selection. The collapsed × clears that filter. Center the underline under the label with 4 dp extra per side and a 68 dp minimum, capped by the available tab width. Preserve the horizontal position of pills and tabs independently when returning from a result.
 
-Mentions is omitted where structured mention targets are absent (`2026.49.0`). Each active filter renders as its own solid Reddit-orange pill (`ChatFilterPills`) with a white icon, label, 1-tap edit, and `×` remove in the same scrolling field as the editor. Keep room for the caret by moving earlier pills out of view. Backspace removes the last pill when empty. Clear text leaves filters intact. Keep phrases, implicit AND, `OR`, `NOT`, `-word` and typed `from:`, `in:`, `has:`, `on:`, `before:`, `after:` operators with inline warnings.
+Mentions is omitted where structured mention targets are absent (`2026.49.0`). Each active filter renders as its own solid Reddit-orange pill (`ChatFilterPills`) with a white icon, label, 1-tap edit, and `×` remove in the same scrolling field as the editor. Keep room for the caret by moving earlier pills under the field's rounded end, with a soft fade. One filter shows up to 136 dp of its name, several show 84 dp each. Backspace removes the last pill when empty. Clear text leaves filters intact. Keep phrases, implicit AND, `OR`, `NOT`, `-word` and typed `from:`, `in:`, `has:`, `on:`, `before:`, `after:` operators with inline warnings.
 
 ### Navigation and feedback
 
@@ -100,7 +100,11 @@ Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_
 
 **Directory discovery (current)** — [List every room](directory.md) Reddit has shown this account, labelled by type and status. Show the saved or local list immediately and page the server list only when none is complete. Account pins order Chats. A room’s Pins tab represents pinned messages only. Preserve list position as results arrive.
 
-**Older history** — Choose **Search older messages** for the selected chats, current chat or all eligible conversations. **Save and search** remembers the choice for this account and reuses downloaded pages after restart. **This session** stays in memory. Under **Filters → Search storage**, review usage, clear the current chat or disable saving and delete the account index. Pause or continue while reading results. Both entry points share [coverage](history.md). Search terms stay local.
+**Older history** — Search loads older messages by itself, the current chats first, and saves them on this device. Nothing about it needs a tap in the search screen. A thin moving line and a short status text show that a search is not complete yet. **Tweakbox settings → Chat search** switches between saved, session-only and off, shows what is stored and clears it. Both entry points share [coverage](history.md). Search terms stay local.
+
+**Names** — Show the person's old username for deleted accounts wherever [Reddit's records still hold it](directory.md#names), in results, filters and the conversation title.
+
+**Room search availability** — Show the header icon in every joined chat of any type, and in an old chat that Reddit opens as a temporary preview when the directory proves the account is still in it. Keep it while messages load.
 
 ## Acceptance
 

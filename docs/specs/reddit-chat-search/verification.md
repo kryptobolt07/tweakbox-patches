@@ -14,7 +14,7 @@
 | X3 | Correct highlights, rows, grouping, edits, redactions and session boundaries | L3 | Mixed-case match, no match, clear and retype on emulator | Partial, boundary cases pending |
 | X4 | Jump, flash, step, reopen with previous query | L3 | Selection, count and reopen on emulator | Partial, offscreen jump and stepping pending |
 | X5 | Members tab in groups, profile opens | L3 | Bridges validated | Group device check pending |
-| X6 | Offline, no persisted messages or search requests | L3 + review | Local query worker, separate room metadata scan | Pass for loaded text on emulator |
+| X6 | Search words never leave the device. Offline search works on saved and cached messages. | L3 + review | Local query worker | Pass for loaded text on emulator |
 | X7 | Applying defaults leaves chat intact | L2–L3 | DEX comparison (`11/11` identical) and stock header | Pass on emulator |
 | X8 | All chats lists every known room once, labels its status and reads messages only with access | L3 | `ChatRoomsTest` 11 fixtures, counts reconcile 1,895 | Offline pass; device pass pending |
 | X9 | Filters combine with text and cross-room navigation opens the right message | L3 | Query tests and bridge validation | Offline pass; device pass pending |
@@ -80,12 +80,27 @@ scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/
 
 Arm64-v8a `20261214-234934-Frd6nD` passed build, patch validation, ABI and v2 signature checks. Fourteen JVM tests passed. Five use file-backed SQLite via a test-only JDBC driver. They cover restart after partial and completed downloads, a newer head, an SDK-only gap, rollback on simulated write failure, revocation, account files, deletion, thread completion and redactions. One desktop run with 10,000 short synthetic messages used 811,008 bytes, one interval and 56 ms for restore and index creation. Device timing and real message sizes will vary.
 
-**Phone test pending** — Save and search in an already-read chat. Pause, force-stop, reopen and search for an older hit globally and in that chat. Continue and check for repeated windows. Test offline, account isolation, This session, Clear this chat and Disable and clear all. Verify the Android database adapter and dialogs. No device connected for this build.
+Its phone test is replaced by the [automatic history check](#automatic-history-names-and-old-chats).
 
 ### Complete directory · 2026-12-14
 
 `20261215-004545-8IIXTL`, universal (arm64-v8a included), **Search chat messages** and **View posts signed out**. Both applied, fingerprint validation and signature passed, all referenced strings are present. 23 JVM tests passed, 11 of them new: the 1,895-room fixture with repeated rows, conflicts, hidden pins, unnamed and unfamiliar rooms, requests, departures, resume at a saved page, zero requests on reopen, an expired cursor, endless empty pages, an upgrade from the `dev.5` file, and filter scope. The ten production queries prepared against this APK's table definitions. **Not tested on a phone.** Follow the [phone check](directory.md#phone-check).
 
+### Automatic history, names and old chats
+
+`20261215-013126-EKGioV`, universal (arm64-v8a included), **Search chat messages** and **View posts signed out**. Both applied with fingerprint validation. **Search chat messages** alone also applied. The patched constructor passes its own room ID and name registers to `roomTitle`, and the settings hook is present once. 31 JVM tests passed, 8 of them new: placeholders, names of deleted accounts, sender and member kept apart, one name across rooms, one member request per unnamed chat, names after a restart, search and edits beyond the memory limit, and paged reads with repeated times. **Not tested on a phone.**
+
+1. Search a common word from Chats home. The line moves, the count grows, the list does not jump, and both stop when nothing is left.
+2. Force-stop, reopen and repeat. Saved results appear at once and loading continues where it stopped.
+3. Turn on airplane mode during a search. The status says it waits, and it continues after reconnecting.
+4. Apply one, two and four filters. Pills stay inside the rounded field, and chat pills show the right picture and name.
+5. Open old chats from results. Check title, search icon and room search. Include a deleted account.
+6. In Tweakbox settings compare the overview, then try **Clear saved messages**, **This session only** and **Off**. Off must load nothing more.
+7. Build with **Search chat messages** only and check the settings button and sheet in light and dark themes.
+
 ## Known limits
+
+Reddit builds the header title before search has read its names when a chat opens straight from a notification. The old title then stays until the chat is opened again. The calendar marks and the From list cover the messages in memory, not every saved one.
+
 
 Recheck the schema and Compose keys on every pin change. Verify links and mentions with bubble highlights active `[note:chat-highlight]`. Visible avatars and media thumbnails load through Reddit's authenticated Glide stack and fall back to rounded skeletons or circular icon placeholders when offline/unavailable. Mentions filtering is omitted because Reddit `2026.49.0` lacks structured `m.mentions` targets.

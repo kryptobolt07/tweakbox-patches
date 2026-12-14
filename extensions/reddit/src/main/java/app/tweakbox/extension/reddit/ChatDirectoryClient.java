@@ -14,7 +14,7 @@ import javax.net.ssl.HttpsURLConnection;
 final class ChatDirectoryClient {
     private ChatDirectoryClient() {}
 
-    private static final String API = "https://matrix.redditspace.com/_matrix/client/v3/";
+    private static final String API = "https://matrix.redditspace.com/_matrix/client/";
     static final class Failure extends IOException {
         final int code;
         final long delayMs;
@@ -24,12 +24,20 @@ final class ChatDirectoryClient {
         }
     }
 
+    /** No answer from Reddit, or one that could not be read. Not a statement about any room. */
+    static final class Unreachable extends IOException {}
+
     static JSONObject pins(Object session, String me) throws IOException, JSONException {
-        return get(session, "user/" + encode(me) + "/account_data/com.reddit.pinned_rooms");
+        return get(session, "v3/user/" + encode(me) + "/account_data/com.reddit.pinned_rooms");
     }
 
     static JSONObject events(Object session, String room, String parameters) throws IOException, JSONException {
-        return get(session, "rooms/" + encode(room) + "/events?" + parameters);
+        return get(session, "v3/rooms/" + encode(room) + "/events?" + parameters);
+    }
+
+    /** The same route Reddit's own member loader uses. Former members are included. */
+    static JSONObject members(Object session, String room) throws IOException, JSONException {
+        return get(session, "r0/rooms/" + encode(room) + "/members");
     }
 
     static String encode(String value) throws IOException {
@@ -37,7 +45,7 @@ final class ChatDirectoryClient {
     }
 
     static JSONObject read(Object session, String cursor) throws IOException, JSONException {
-        return get(session, "rooms?page_size=200&include=timeline,state"
+        return get(session, "v3/rooms?page_size=200&include=timeline,state"
                 + (cursor == null ? "" : "&next_batch=" + encode(cursor)));
     }
 
@@ -65,6 +73,10 @@ final class ChatDirectoryClient {
                 }
                 return new JSONObject(json.toString());
             }
+        } catch (Failure refused) {
+            throw refused;
+        } catch (IOException failure) {
+            throw new Unreachable();
         } finally {
             connection.disconnect();
         }

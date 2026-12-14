@@ -1,7 +1,7 @@
 # Reddit — Chat Search hooks
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-13`
+- **Updated:** `2026-12-14`
 - **Verified:** `2026.49.0`
 - **Summary:** Kotlin fingerprints, UI hooks, navigation and the read-only session cache bridge.
 
@@ -33,8 +33,9 @@
 | `placeholderRes` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:134` | `literal(0x80)`, `literal(-0x41)` |
 | `errorRes` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:140` | `literal(0x20)`, `literal(-0x11)` |
 | `intoImageView` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:146` | — |
-| `builder` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:117` | `class(Lcom/reddit/matrix/feature/chat/ChatViewModel;)`, `call(<init>)` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:248` | — |
+| `titled` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:108` | `classFp(RoomStateFingerprint)`, `name(<init>)` |
+| `builder` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:129` | `class(Lcom/reddit/matrix/feature/chat/ChatViewModel;)`, `call(<init>)` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:260` | — |
 | `ChatHeaderActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:29` | `literal(0x2968529c)`, `literal(-0x5cd57260)`; returns `V` |
 | `ComposeAndroidViewFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:39` | `literal(-0x6a521d79)`; returns `V` |
 | `FillMaxWidthFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:45` | `name(<clinit>)`, `field(Landroidx/compose/foundation/layout/Direction;:Horizontal)`; returns `V` |
@@ -71,8 +72,9 @@
 | `BubbleTextFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/BubbleHighlight.kt:133` | `ChatSearchHighlight.highlight(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
 | `ChatHomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:50` | `ChatSearch.renderHome(Ljava/lang/Object;Ljava/lang/Object;)V` |
 | `ChatV2HomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:59` | `ChatSearch.renderHome(Ljava/lang/Object;Ljava/lang/Object;)V` |
-| `builder` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:127` | `ChatSearch.bindViewModel(Ljava/lang/Object;Ljava/lang/Object;)V` |
-| `ChatHeaderActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:240` | `ChatSearch.render(Ljava/lang/Object;Ljava/lang/Object;)V` |
+| `titled` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:119` | `ChatSearch.roomTitle(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String` |
+| `builder` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:139` | `ChatSearch.bindViewModel(Ljava/lang/Object;Ljava/lang/Object;)V` |
+| `ChatHeaderActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:252` | `ChatSearch.render(Ljava/lang/Object;Ljava/lang/Object;)V` |
 <!-- code-ref:end -->
 
 The header action hosts a View through Compose. The state builder binds the view model for each room and session. Patch-time bridges project visible messages and dispatch the native scroll event [note:chat-jump]. Member data and avatar resolution are mapped in the [dossier](../../apps/reddit/README.md#chat). The cache bridge gets the SQLite helper from the active Matrix session and returns cursors for fixed read-only queries. Cross-room results use the app's conversation route with room and event IDs.

@@ -5,78 +5,97 @@ import android.database.sqlite.SQLiteDatabase;
 
 import java.io.File;
 
-/** Account lifetime and opt-in. No disk work on the UI thread, including size reporting. */
+/** The active account's saved history. Every method runs on the directory writer. */
 final class ChatStorage {
+    /** Leave the phone usable. This is the only limit on saved history. */
+    private static final long FREE_RESERVE = 200L << 20;
+
+    private final long budget;
     private File file;
     private ChatHistoryDatabase database;
     private ChatHistoryStore store;
     private boolean restored;
     private boolean listed;
-    volatile boolean enabled;
-    volatile boolean decided;
+    /** Saving stopped. Downloads then stay in memory for this session. */
     volatile boolean error;
-    volatile long bytes;
 
-    void open(Context context, String me) {
-        File target = new File(context.getNoBackupFilesDir(), ChatHistoryStore.filename(me));
-        if (file != null && !file.equals(target)) throw new IllegalStateException();
-        file = target;
-        if (file.exists() && store == null) connect();
+    ChatStorage(long budget) { this.budget = budget; }
+
+    static File[] files(Context context) {
+        File[] files = context.getNoBackupFilesDir().listFiles(
+                (folder, name) -> name.startsWith("chat-search-") && name.endsWith(".db"));
+        return files == null ? new File[0] : files;
     }
 
-    private void connect() {
-        database = new ChatHistoryDatabase(file);
+    /** Remove saved history of every account on this device. Close the open file first. */
+    static boolean deleteAll(Context context) {
+        boolean deleted = true;
+        for (File file : files(context)) deleted &= SQLiteDatabase.deleteDatabase(file);
+        return deleted;
+    }
+
+    boolean saving() { return store != null; }
+
+    void open(Context context, String me) {
+        if (store != null) return;
+        file = new File(context.getNoBackupFilesDir(), ChatHistoryStore.filename(me));
+        requireSpace();
+        database = new ChatHistoryDatabase(file, false);
         store = new ChatHistoryStore(database);
-        enabled = decided = true;
-        bytes = file.length();
         error = false;
+    }
+
+    private void requireSpace() {
+        if (file.getParentFile().getUsableSpace() < FREE_RESERVE) throw new IllegalStateException();
     }
 
     /** Once per opened file, before this session's live sources are applied. */
     void directory(ChatCatalog catalog, ChatRoomPages pages) {
         if (store == null || listed) return;
-        store.directory(catalog.rooms, pages, System.currentTimeMillis());
+        store.directory(catalog.rooms, catalog.names, pages, System.currentTimeMillis());
         listed = true;
     }
 
     void preload(ChatCatalog catalog) {
         if (restored || store == null) return;
         catalog.seedRooms();
-        store.restore(catalog);
+        store.restore(catalog, budget);
         catalog.suppressLocalRemovals();
     }
 
-    /** Save the rooms changed so far and where the traversal continues. */
+    /** Save the rooms and names changed so far and where the traversal continues. */
     void saveDirectory(ChatCatalog catalog, ChatRoomPages pages) {
-        if (store == null) return;
-        store.saveDirectory(catalog.rooms, pages);
-        bytes = file.length();
+        if (store != null) store.saveDirectory(catalog.rooms, catalog.names, pages);
     }
 
     void sync(ChatCatalog catalog, ChatRoomPages pages) {
         if (store == null) return;
         store.reconcile(catalog);
         if (!restored) {
-            store.restore(catalog);
+            store.restore(catalog, budget);
             restored = pages.resting();
         }
         catalog.suppressLocalRemovals();
         store.saveAll(catalog);
+        catalog.trim(budget);
         saveDirectory(catalog, pages);
     }
 
-    void enable(ChatCatalog catalog, ChatRoomPages pages) {
-        if (store == null) connect();
-        // The file can be new or older than this session. Write every room once.
+    /** Start saving in the middle of a session. The file may be new, so write every room and name once. */
+    void begin(Context context, String me, ChatCatalog catalog, ChatRoomPages pages) {
+        open(context, me);
         listed = true;
         catalog.rooms.rewrite();
+        catalog.names.rewrite();
         sync(catalog, pages);
     }
 
-    void savePage(ChatHistory history) {
+    void savePage(ChatCatalog catalog, ChatHistory history) {
         if (store == null) return;
+        requireSpace();
         store.savePage(history);
-        bytes = file.length();
+        catalog.trim(history);
+        catalog.trim(budget);
     }
 
     void purge(ChatCatalog catalog, ChatRoomPages pages) {
@@ -85,19 +104,19 @@ final class ChatStorage {
         saveDirectory(catalog, pages);
     }
 
-    void clear(String room) {
-        if (room == null) {
-            close();
-            if (file != null && file.exists() && !SQLiteDatabase.deleteDatabase(file)) throw new IllegalStateException();
-            bytes = 0;
-            enabled = false;
-            decided = true;
-        } else {
-            if (store == null) throw new IllegalStateException();
-            store.clearRoom(room);
-            bytes = file.length();
-        }
-        error = false;
+    /** Null while everything saved also fits in memory. */
+    ChatCache.Stored older(ChatCatalog catalog) {
+        ChatHistoryStore open = store;
+        long floor = catalog.floor;
+        return open == null || floor == 0 ? null : new ChatCache.Stored() {
+            @Override public void read(String room, ChatQuery query,
+                                       java.util.function.Predicate<ChatSearchIndex.Message> visitor) {
+                // Rows at the boundary can be in both places. The index decides.
+                open.older(floor + 1, room, query, visitor);
+            }
+
+            @Override public int count(String room) { return open.countOlder(floor, room); }
+        };
     }
 
     void failure() {

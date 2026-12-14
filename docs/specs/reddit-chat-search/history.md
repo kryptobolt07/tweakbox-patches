@@ -5,27 +5,28 @@
 - **Verified:** `2026.49.0`
 - **Summary:** Private per-account SQLite history, backward paging, restart coverage and performance checks.
 
-[ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) covers opt-in persistence. Session-only mode retains the same search and paging behavior until the current session ends.
+[ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) covers the index and gap tracking, [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) saving by default and automatic loading.
 
 ## Session paging contract
 
-At `@v2026.49.0` use Reddit Android’s v3 rooms with state and timeline, account data for pinned room IDs, and room events with before, after, seq, include and optional parent. Keep one writer per session. Deduplicate room IDs and page cursors. Reserve one history job at a time. Do not repeat completed reads on query edits, navigation, pause or a change of search scope. Prefer SDK events, then consume received timeline chunks before requesting older pages. Use distinct cursor ranges for threads. Never infer that the gap between two isolated events is covered.
+At `@v2026.49.0` use Reddit Android’s v3 rooms with state and timeline, account data for pinned room IDs, and room events with before, after, seq, include and optional parent. Keep one writer per session. Deduplicate room IDs and page cursors. Reserve one history job at a time. Do not repeat completed reads on query edits, navigation or a change of search scope. Prefer SDK events, then consume received timeline chunks before requesting older pages. Use distinct cursor ranges for threads. Never infer that the gap between two isolated events is covered.
 
 Restart restores saved positions and recomputes SDK-only coverage from current local rows. A failed response, overlapping server page or Reddit’s own requests can still produce overlap. Make no claim of complete history from the directory, a short response, a stalled cursor or an exhausted memory budget. Keep search usable on partial data. Separate pins on conversations from pinned events in each room.
 
 ## What the user sees
 
-| Action | Immediate result | History traffic initiated by search |
+| Action | Immediate result | Requests by search |
 |---|---|---|
-| Open Chats home | Prepare search and discover rooms | [Directory requests](directory.md#requests) only when no complete list is saved |
-| Open search | Recents and locally available categories | None |
-| Type, filter, clear, switch tabs or return | Read the same local snapshot, show coverage and update as local data arrives | None |
-| Search a single room | Current visible messages and locally available older matches for that room | None |
-| Search globally | Same rows across eligible conversations. Restricting to one chat has the same semantics as opening it directly. | None |
-| Choose **Search older messages** | Offer Save and search or This session. Show progress, Pause and Continue. | Only unresolved, safely bounded gaps in the selected scope |
-| Repeat a covered search or switch entry | Reuse committed rows, coverage and ongoing work | None for covered or already reserved windows |
+| Open Chats home | Prepare search and discover rooms | [Directory requests](directory.md#requests) when no complete list is saved, then older messages on an unmetered connection |
+| Open search | Recents and available messages. A status text names unfinished work. | Older messages of every chat, newest first, one page per chat in turn |
+| Type or filter | Local results at once, more as pages arrive. A thin moving line shows that the search is not complete. | The chats in scope first, then the rest |
+| Search a single room | The same, for that room | That room first |
+| Leave both screens, or the app | — | None |
+| Nothing left in scope | Line and status text disappear | None, also after a restart |
 
-Limit each session backfill action to ten requests or 15 seconds between dispatches. Rotate through the remaining conversations. Pause after the current request, on closing search, on rate limits or at an estimated memory budget. Continue from the next uncovered position. Keep raw pages, tokens and queries out of the index.
+The status text is one of *Loading chats…*, *Searching older messages…*, *Loading older messages…*, *Waiting for Reddit, continues by itself* (offline, throttled or a server error) and *Recent messages only* (memory is full and nothing can be saved). While work remains, an empty result reads **Nothing found yet**.
+
+Wait 250 ms between requests with search open and 1.5 s on Chats home. A 429 waits for `Retry-After`. Other failures back off from 5 seconds to 30 minutes. A refused or malformed room is skipped for the session and never stops the others. Keep raw pages, tokens and queries out of the index.
 
 ## One reader for both entry points
 
@@ -37,20 +38,23 @@ Limit each session backfill action to ten requests or 15 seconds between dispatc
 
 ## Persistent storage
 
-Choose **Save and search** once, or enable saving from **Filters → Search storage**. After a restart, restore rows only for rooms the [directory](directory.md#merge-rules) allows reading. Publish them before waiting on the network. The saved directory stays valid for 7 days because native sync reports later changes. Directory responses may include overlapping timeline heads.
+**Tweakbox settings → Chat search** holds the [choice between saved, session-only and off](../../decisions/0014-reddit-chat-history-saved-by-default.md), an overview of what is saved and **Clear saved messages**. After a restart, restore rows only for rooms the [directory](directory.md#merge-rules) allows reading. Publish them before waiting on the network. The saved directory stays valid for 7 days because native sync reports later changes. Directory responses may include overlapping timeline heads.
 
 The account file lives in Android’s private no-backup directory. Its name hashes the fixed homeserver and Matrix ID. Android sandboxing applies. There is no separate database encryption. Session replacement revokes the old writer and callbacks. Saved rows remain for that account across logout until explicitly cleared. The directory keeps permitted room metadata separately. Confirmed loss of access removes message rows and coverage.
 
 | SQLite table | Purpose |
 |---|---|
-| room | Integer key per room and per-chat opt-out |
+| room | Integer key per room. `disabled` is a leftover of the per-chat opt-out and is ignored. |
 | message | One row per room and event including the current body, minimal media references, sender, time, edit and thread metadata or a deletion marker |
 | stream | Highest observed position and compact disjoint intervals per room and parent thread. Only positions observed by the extension survive. |
-| metadata | Last successful discovery time |
+| directory, progress | [Room list](directory.md#storage) and its traversal position |
+| person | [Best known username](directory.md#names) per account ID and when it was seen |
 
-One writer saves changed rows and coverage together per page. A failed transaction preserves the previous checkpoint. Rebuild the in-memory search index on a worker and reuse it for typing and tabs. No avatar bytes, downloaded media or duplicate global message bodies. Limit the file to 64 MiB and check for 16 MiB free on open. The session ingestion budget still applies. Storage errors pause paging and expose recovery.
+One writer saves changed rows and coverage together per page. A failed transaction preserves the previous checkpoint. Rebuild the in-memory search index on a worker and reuse it for typing and tabs. No avatar bytes, downloaded media or duplicate global message bodies. The file has no size limit. Saving needs 200 MiB of free space. A storage error closes the file, continues in memory and is shown in settings.
 
-Clearing one chat deletes its rows and intervals together. SQLite can reuse freed pages so file size need not fall. Automatic saves skip it until another explicit backfill. Disable and clear all closes the file and deletes the database for this account. Both actions leave Reddit’s cache intact.
+**Memory is bounded, search is not.** Keep the newest rows that fit in a sixth of the heap. Drop older saved rows from memory and remember the time boundary. A query with words or filters also reads rows before that boundary from SQLite on the search worker, in pages that continue after the last row. SQL conditions only skip rows early. `ChatQuery` decides every hit. An edit or reply whose original left memory reloads that row before writing it. Browsing without a query shows the rows in memory.
+
+Clearing closes the file, deletes the files of every account on the device and starts again with the current room list. Session-only and off delete them too. Reddit's own cache is never touched.
 
 ## Query cost
 
@@ -68,7 +72,7 @@ See [native pagination and retention](native-paging.md) for the two SDK paths an
 1. Import validated SDK coverage and known individual event positions first. Distinguish a stored event from proof of continuity around it. Record complete page boundaries even when no message matches. A filtered result, minimum timestamp, empty local query or oldest cached event never proves the beginning of a room.
 2. For the requested streams subtract committed spans, known exact positions and active reservations from the required domain. Split around holes. Reserve one bounded interval atomically. A global search and an open chat share this coordinator. Overlapping jobs subscribe to the existing result and queue only the remainder.
 3. Immediately before dispatch, reconcile fresh SDK writes, native paging already in progress, account generation, visibility, cancellation and the reservation. Shrink or drop newly covered work. If a known event lacks a comparable position, the API cannot avoid a known span or the native request boundary is unknown, defer the affected window. No speculative refresh, directory poll or per-hit request.
-4. Prefer the active room, then fairly rotate other eligible streams by most recent uncovered boundary. Start with one in-flight request per account and a small explicit budget of ten pages or 15 seconds per Continue action. Respect native throttling, retry-after and offline status. Stop on cancellation, scope loss, no progress, repeated cursor, storage pressure or budget. Never loop on a failed page.
+4. Prefer the active room, then fairly rotate other eligible streams by most recent uncovered boundary. Keep one in-flight request per account. Respect native throttling, retry-after and offline status. Stop on cancellation, scope loss, no progress, repeated cursor, storage pressure or budget. Never loop on a failed page.
 5. Validate the response against the reserved stream. Commit visible events, tombstones, actual proven coverage and the next cursor together, then release the reservation. Merge only adjacent verified intervals of the same cursor family and generation. Never mark an entire requested range covered solely because the call succeeded. Unexpected duplicate events are idempotent. Reject stale owners.
 6. On restart, reconcile expired work against SDK and durable progress before retry. Never replay committed windows. If a response could have been lost before commit, mark uncertain and require explicit resume after reconciliation. Completion requires a verified head, continuous coverage to a supported end marker and a known complete room and thread inventory. Never infer a stopping boundary from timestamps alone.
 
@@ -82,4 +86,4 @@ See [native pagination and retention](native-paging.md) for the two SDK paths an
 | H2 | Fake pager records exact requested intervals. Assert zero for covered, offline, cancelled, unsupported, denied and concurrent duplicate work. Cover split gaps, native updates before send, token mismatch, overlap, no progress and budget exhaustion. |
 | H3 | Kill before and after commit, expire leases, swap accounts mid-read, delete during a write and simulate disk full. Verify coverage never outruns durable rows and no old session can repaint or recreate data. |
 | H4 | Compare cold and warm runs at 20k and 100k rows. Record p50 and p95 first-page and count latency separately, peak heap, disk bytes per message, rows decoded and requests. Initial warm p95 target is 150 ms after debounce on the reference emulator. Measure before tuning. |
-| H5 | Check storage consent, ownership, deletion, restart behavior and live paging boundaries. Validate against the pinned SDK and a controlled fixture. Keep unproven paths disabled. |
+| H5 | Check the storage setting, ownership, deletion, restart behavior and live paging boundaries. Validate against the pinned SDK and a controlled fixture. Keep unproven paths disabled. |

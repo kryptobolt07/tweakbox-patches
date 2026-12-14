@@ -29,6 +29,8 @@ final class ChatPeople {
         final boolean denied;
         final boolean readable;
         final boolean unnamed;
+        /** No source knows a name. {@link #name} is then only a description. */
+        final boolean placeholder;
         final String community;
 
         Member(String id, String displayName, String avatar, int level) {
@@ -70,6 +72,7 @@ final class ChatPeople {
             readable = source != null && source.readable();
             // A titled direct chat has a subject, not a username.
             unnamed = source != null && (source.unnamed() || "reddit_titled_direct".equals(source.kind));
+            placeholder = source != null && source.unnamed();
             community = source == null ? "" : source.community;
             searchable = ChatSearchIndex.fold(name + "\nu/" + username + "\n" + local
                     + (community.isEmpty() ? "" : "\nr/" + community));
@@ -84,7 +87,7 @@ final class ChatPeople {
         private static String title(ChatRooms.Room room) {
             if (!room.unnamed()) return room.name;
             switch (room.type()) {
-                case DIRECT: return "Direct chat";
+                case DIRECT: return room.name.startsWith("[") ? room.name : "Unknown user";
                 case GROUP: return "Group chat";
                 case MODMAIL: return room.community.isEmpty() ? "Modmail" : "r/" + room.community;
                 case COMMUNITY: return room.community.isEmpty() ? "Community chat" : "r/" + room.community;

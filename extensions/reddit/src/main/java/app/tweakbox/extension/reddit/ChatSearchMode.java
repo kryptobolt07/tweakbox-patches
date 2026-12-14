@@ -137,13 +137,32 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     private final Runnable directoryReady = () -> ui.post(this::mergeDirectory);
 
     private ChatCache observed;
-    private ChatHistoryAction historyAction;
+    private ChatProgressLine progressLine;
+    private ChatDirectory.Progress progress = ChatDirectory.Progress.IDLE;
+    private java.util.Set<String> workScope = Collections.emptySet();
+    private List<ChatPeople.Member> scopedRooms;
+    private ChatQuery.FilterSpec scopedFilters;
+    /** The worker is answering the query on screen. Newly loaded messages wait for it instead of restarting it. */
+    private boolean answering;
+    private boolean refreshWaiting;
+    private long mergeAfter;
+    private final Runnable merge = this::mergeDirectory;
 
     private void mergeDirectory() {
         if (closing || navigating) return;
-        updateHistoryAction();
+        if (directory.progress(workScope) != progress) renderUi(false);
         if (observed == directory.snapshot) {
             if (observed == null && directory.incomplete && loading) queueQuery(0);
+            return;
+        }
+        if (answering) {
+            refreshWaiting = true;
+            return;
+        }
+        long wait = mergeAfter - android.os.SystemClock.uptimeMillis();
+        if (wait > 0) {
+            ui.removeCallbacks(merge);
+            ui.postDelayed(merge, wait);
             return;
         }
         observed = directory.snapshot;
@@ -151,10 +170,33 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         else if (directory.incomplete && loading) queueQuery(0);
     }
 
-    private void updateHistoryAction() {
-        historyAction.update(isGlobal() ? ChatRoomFilter.scope(allRooms, activeFilters).ids()
-                        : Collections.singleton(roomId()),
-                draftFilter != null || activeTab == Tab.MEMBERS || (activeTab == Tab.CHATS && !directory.incomplete));
+    /** Name the chats this search covers, so their older messages load first, and show whether any are left. */
+    private void updateProgress() {
+        if (scopedRooms != allRooms || scopedFilters != activeFilters) {
+            scopedRooms = allRooms;
+            scopedFilters = activeFilters;
+            workScope = isGlobal() ? ChatRoomFilter.scope(allRooms, activeFilters).ids()
+                    : Collections.singleton(roomId());
+            directory.focus(workScope);
+        }
+        progress = directory.progress(workScope);
+        boolean listing = progress == ChatDirectory.Progress.LISTING;
+        boolean messages = activeTab != Tab.CHATS && activeTab != Tab.MEMBERS && hasActiveSearch()
+                && progress == ChatDirectory.Progress.LOADING;
+        progressLine.setActive(draftFilter == null && !readFailed
+                && (loading || (isGlobal() && listing) || messages));
+    }
+
+    /** Null when everything in scope has been searched. */
+    private String progressText() {
+        switch (progress) {
+            case LISTING: return isGlobal() ? activity.getString(string(activity, "progress_chats")) : null;
+            case LOADING: return activity.getString(string(activity,
+                    hasActiveSearch() ? "progress_searching" : "progress_loading"));
+            case WAITING: return activity.getString(string(activity, "progress_waiting"));
+            case FULL: return activity.getString(string(activity, "progress_recent"));
+            default: return null;
+        }
     }
 
     private boolean showWarmBrowse() {
@@ -650,7 +692,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         ChatSearch.clearNavigatingGlobal(this);
         ui.removeCallbacksAndMessages(null);
         directory.unwatch(directoryReady);
-        if (historyAction != null) historyAction.storageDialog.dismiss();
+        directory.attend(this, false, true);
+        directory.focus(Collections.emptySet());
         roomAvatars.clear();
         worker.close();
         pillAvatars.clear();
@@ -704,6 +747,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         pillShape.setCornerRadius(dp(ctx, 20));
         pillShape.setColor(fieldColor);
         pill.setBackground(pillShape);
+        // Chips scroll under the rounded ends instead of over them.
+        pill.setClipToOutline(true);
 
         searchGlass = new ImageView(ctx);
         searchGlass.setImageResource(icon(ctx, "icon_search_24"));
@@ -887,9 +932,13 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         singleTabHeading.setVisibility(View.GONE);
         panel.addView(singleTabHeading);
 
+        FrameLayout edge = new FrameLayout(ctx);
         View divider = new View(ctx);
         divider.setBackgroundColor(lineColor);
-        panel.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(ctx, 1) / 2)));
+        edge.addView(divider, new FrameLayout.LayoutParams(-1, Math.max(1, dp(ctx, 1) / 2)));
+        progressLine = new ChatProgressLine(ctx);
+        edge.addView(progressLine, new FrameLayout.LayoutParams(-1, -1));
+        panel.addView(edge, new LinearLayout.LayoutParams(-1, ChatProgressLine.height(ctx)));
 
         // Inline warning banner for scope conflict / unsupported operator / invalid date
         warningBanner = text(ctx, "Body.Small");
@@ -906,9 +955,6 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         status.setPaddingRelative(dp(ctx, 16), dp(ctx, 6), dp(ctx, 16), dp(ctx, 6));
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         panel.addView(status, new LinearLayout.LayoutParams(-1, -2));
-
-        historyAction = new ChatHistoryAction(ctx, directory, session);
-        panel.addView(historyAction.view, new LinearLayout.LayoutParams(-1, -2));
 
         // Centered empty / error state with muted icon, bold title, muted helper text, and optional action pill
         emptyState = new LinearLayout(ctx);
@@ -1384,12 +1430,6 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     }
 
     @Override
-    public void onSearchStorage() {
-        hideKeyboard();
-        historyAction.storageDialog.show(roomId(), null);
-    }
-
-    @Override
     public void onMenuDismissed() {
         // Leave focus/keyboard unobtrusive after closing menu.
     }
@@ -1415,6 +1455,12 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     @Override public View avatar(ChatFilterPills.Kind kind, String individual) {
                         if (kind == ChatFilterPills.Kind.IN_CHAT) return roomAvatars.take(activity, displayed.rooms, individual);
                         return pillAvatars.take(activity, displayed.senders, individual);
+                    }
+
+                    @Override public String name(ChatFilterPills.Kind kind, String id, String saved) {
+                        // A name can be recovered after the filter was chosen.
+                        ChatPeople.Member room = kind == ChatFilterPills.Kind.IN_CHAT ? roomById.get(id) : null;
+                        return room == null ? saved : room.name;
                     }
 
                     @Override public void onRemoveSelection(String id) {
@@ -1445,6 +1491,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 });
 
         searchGlass.setVisibility(pillCount > 0 ? View.GONE : View.VISIBLE);
+        pillScroller.setHorizontalFadingEdgeEnabled(pillCount > 0);
         if (draftFilter != null) {
             input.setHint(draftHint(draftFilter));
         } else if (pillCount > 0) {
@@ -1504,6 +1551,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
     private void queueQuery(int delay) {
         revision++;
+        answering = refreshWaiting = false;
         ui.removeCallbacks(runSearch);
         worker.cancel(!isGlobal());
         if (worker.cache == null) {
@@ -1516,6 +1564,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
     private void submitQuery() {
         final int submitted = revision;
+        answering = true;
+        final long started = android.os.SystemClock.uptimeMillis();
         final String words = queryText;
         final ChatQuery.FilterSpec filterSpec = activeFilters;
         final ChatCache shared = directory.snapshot;
@@ -1533,7 +1583,9 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 ChatQuery parsed = new ChatQuery(words, isGlobal() ? filterSpec.withRooms(rooms) : filterSpec,
                         scopeKind, roomId(), roomName());
                 ChatBrowse matches = !parsed.hasCriteria && loaded.browse != null ? loaded.browse
-                        : new ChatBrowse(loaded.index.search(parsed, ChatSearchIndex.Category.MESSAGES));
+                        : new ChatBrowse(loaded.search(parsed, isGlobal() ? null : roomId(), () -> submitted != revision));
+                if (submitted != revision) return;
+                int available = loaded.totalMessages(isGlobal() ? null : roomId());
                 List<ChatSearchIndex.Match> msgs = matches.messages;
                 List<ChatSearchIndex.Match> media = matches.media;
                 List<ChatSearchIndex.Match> pins = matches.pins;
@@ -1569,8 +1621,19 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 List<ChatSearchIndex.SenderOption> senderOptions = loaded.index.sendersForRooms(rooms, filterSpec.senders);
                 java.util.Set<java.time.LocalDate> days = loaded.index.activeDays(isGlobal() ? null : roomId(), rooms);
 
+                java.util.Set<String> eligible = loaded.index.ids;
+                if (!isGlobal() && loaded.stored != null) {
+                    eligible = new java.util.HashSet<>(eligible);
+                    for (ChatSearchIndex.Match match : msgs) eligible.add(match.message.id);
+                }
+                final java.util.Set<String> highlighted = eligible;
+
                 ui.post(() -> {
                     if (closing || revision != submitted) return;
+                    answering = false;
+                    // A slow search over a large history must not run back to back while more arrives.
+                    long now = android.os.SystemClock.uptimeMillis();
+                    mergeAfter = now + Math.min(15_000, Math.max(400, 3 * (now - started)));
                     boolean resetScroll = !key.equals(displayedKey);
                     displayedKey = key;
                     resultVersion++;
@@ -1578,8 +1641,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     readFailed = false;
                     cacheAvailable = loaded.cacheAvailable;
                     pinsSupported = !isGlobal() && loaded.pinsSupported;
-                    totalAvailableMessages = loaded.index.totalMessages();
-                    eligibleIds = loaded.index.ids;
+                    totalAvailableMessages = available;
+                    eligibleIds = highlighted;
                     messageMatches = msgs;
                     mediaMatches = media;
                     pinMatches = pins;
@@ -1622,6 +1685,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     }
                     if (!expanded) updateHighlights();
                     renderUi(resetScroll);
+                    if (refreshWaiting) {
+                        refreshWaiting = false;
+                        mergeDirectory();
+                    }
                 });
             } catch (InterruptedException cancelled) {
                 Thread.currentThread().interrupt();
@@ -1629,6 +1696,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 ChatSearch.logFailure("Could not search chat messages", exception);
                 ui.post(() -> {
                     if (closing || revision != submitted) return;
+                    answering = refreshWaiting = false;
                     resultVersion++;
                     loading = false;
                     readFailed = true;
@@ -1746,7 +1814,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
     private void renderUi(boolean resetScroll) {
         activatePage();
-        updateHistoryAction();
+        updateProgress();
         if (draftFilter != null) {
             tabScroller.setVisibility(View.GONE);
             singleTabHeading.setVisibility(View.GONE);
@@ -2010,12 +2078,11 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     ? activity.getString(string(activity, "scope_available"))
                     : activity.getString(string(activity, "scope_room"), roomName());
         }
-        if (hasActiveSearch()) {
-            int hitCount = activeCategoryCount();
-            status.setText(scopeLabel + " · " + plural("count", hitCount));
-        } else {
-            status.setText(scopeLabel);
-        }
+        String line = hasActiveSearch() ? scopeLabel + " · " + plural("count", activeCategoryCount()) : scopeLabel;
+        String work = progressText();
+        if (work != null) line += " · " + work;
+        // Repeating an unchanged line would make a screen reader repeat it too.
+        if (!line.contentEquals(status.getText())) status.setText(line);
     }
 
     private int activeCategoryCount() {
@@ -2082,6 +2149,15 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             emptyBody.setText(string(activity, isGlobal() ? "cached_retry" : "retry"));
         }
         emptyIcon.setImageResource(icon(activity, iconName));
+        // Nothing yet is not the same as nothing. Say so while older messages are still on the way.
+        String work = activeTab == Tab.MEMBERS || activeTab == Tab.PINS ? null : progressText();
+        if (work != null && (activeTab != Tab.CHATS || progress == ChatDirectory.Progress.LISTING)) {
+            if (hasActiveSearch() && (progress == ChatDirectory.Progress.LOADING
+                    || progress == ChatDirectory.Progress.LISTING)) {
+                emptyTitle.setText(string(activity, "empty_so_far"));
+            }
+            emptyBody.setText(work);
+        }
         emptyBody.setVisibility(emptyBody.getText().length() == 0 ? View.GONE : View.VISIBLE);
 
         // Actionable recovery: "Search messages" on empty content tab, or "Clear filters" when filters eliminated hits.
@@ -2372,6 +2448,13 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     private final class Overlay extends FrameLayout {
         Overlay(Context context) {
             super(context);
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            // Older messages load only while someone is looking at this screen.
+            if (!closing) directory.attend(ChatSearchMode.this, visibility == VISIBLE, true);
         }
 
         @Override

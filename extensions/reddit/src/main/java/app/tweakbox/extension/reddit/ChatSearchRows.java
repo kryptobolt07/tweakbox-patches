@@ -673,7 +673,9 @@ final class ChatSearchRows extends BaseAdapter {
 
             boolean showYouPrefix = false;
             if (globalDirect) {
-                sender.setText(roomMeta.name);
+                // A chat nobody could name yet still has a named person in its messages.
+                sender.setText(roomMeta.placeholder && !isSelf && !ChatNames.weak(msg.sender)
+                        ? msg.sender : roomMeta.name);
                 showYouPrefix = isSelf;
             } else if (globalGroup) {
                 String primaryName = isSelf ? roomMeta.name : msg.sender;
