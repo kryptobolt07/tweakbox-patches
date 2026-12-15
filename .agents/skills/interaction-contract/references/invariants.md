@@ -12,6 +12,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 
 - **Back returns to the exact previous state:** query, filters, tab, scroll position, focus and open sheets. Nothing in between may appear, not even for a frame.
 - **Interrupted or cancelled gestures restore everything.** A back swipe that is started and then cancelled leaves the screen exactly as it was.
+- **A restored screen is complete in its first frame.** Scroll position, sticky headers, counts and selection are applied before anything is drawn, not one layout pass later.
 - **Each entry point has one exit.** A screen opened from A goes back to A, never to a host screen the user did not come from.
 - **Opening a destination goes straight to it.** Do not route through an unrelated screen (for example opening search in order to reach a detail view). If a detail needs its own surface, build that surface.
 
@@ -23,6 +24,8 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **Animate only cheap properties:** translation, scale and alpha. Do not change layout, inflate views or bind large lists during the motion. Prepare the next state before the animation or after it.
 - **Indicators that follow a gesture track it continuously** (for example a tab underline that follows the pager's scroll offset), and settle with the same curve the content uses. They must not jump between positions or wait for the gesture to end.
 - **Use one set of motion constants** per surface so that speed is tuned in one place.
+- **Going back moves the screen being left.** It slides away and reveals the previous one, which may shift slightly beneath it. If the leaving screen cannot be shown during the motion, do not slide the returning one over it; cut or fade instead. Waiting a little before the motion, with the old screen still in place, is better than the wrong motion.
+- **A faster budget never shortens a safety wait.** Speeding up a transition must not cut a timeout that guards correctness (a capture, a load, a settle). Check what each wait protects before changing it.
 
 ## 4. Loading, progress and feedback
 
@@ -41,6 +44,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 ## 6. Layout and visual language
 
 - **Use the host's own components and theme tokens** for text, surfaces, dividers and accents. Check contrast in light and dark themes. Do not invent colours.
+- **Match the host page's own background,** not a neighbouring surface. Hosts often have several close greys (page, canvas, card, field); compare against the screen you sit on in light and dark.
 - **Segmented controls and tab strips** either fill the width evenly or are deliberately left-aligned. Leftover space must not suggest a missing item.
 - **No duplicate controls.** When extending a host screen, either own the whole surface or add only what is new. The same action must never appear twice.
 - Only add sections that have content the product actually supports. Remove placeholders for features the host does not have.

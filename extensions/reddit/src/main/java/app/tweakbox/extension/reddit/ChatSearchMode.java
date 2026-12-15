@@ -795,6 +795,11 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     int clamped = Math.min(Math.max(0, anchor.index), rows.getCount() - 1);
                     list.setSelectionFromTop(clamped, anchor.top);
                     pendingScrollRestore = null;
+                    // This runs after layout and before the first frame is drawn. Lay the list out at the restored
+                    // place now, so its rows and the date above them are right in that frame (search contract I05).
+                    layoutNow(list);
+                    updateStickyDate();
+                    if (stickyDate != null) stickyDate.settle();
                 }
                 if (tabX >= 0 && pendingTabScrollX == tabX) {
                     tabScroller.scrollTo(tabX, 0);
@@ -1950,7 +1955,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             status.setVisibility(View.GONE);
             coverage.setVisibility(View.GONE);
             keepSearching.setVisibility(View.GONE);
-            if (stickyDate != null) stickyDate.setVisibility(View.GONE);
+            if (stickyDate != null) stickyDate.setVisibility(View.INVISIBLE);
 
             List<ChatSearchRows.Item> suggestions = ChatFilterSuggestions.build(activity, draftFilter,
                     draftInputText, draftSelections, allRooms, allSenders, currentNames);
@@ -2036,6 +2041,14 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         updateStickyDate();
         updateMatchBarCount();
         glanceSoon();
+    }
+
+    /** Lays a view out again within its current bounds, in this pass. */
+    private static void layoutNow(View view) {
+        if (view.getWidth() <= 0 || view.getHeight() <= 0) return;
+        view.measure(View.MeasureSpec.makeMeasureSpec(view.getWidth(), View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(view.getHeight(), View.MeasureSpec.EXACTLY));
+        view.layout(view.getLeft(), view.getTop(), view.getRight(), view.getBottom());
     }
 
     /** Stops a fling that is still running, which would otherwise carry on from the old position. */

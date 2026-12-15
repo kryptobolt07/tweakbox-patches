@@ -117,10 +117,6 @@
         <item quantity="one">%d match</item>
         <item quantity="other">%d matches</item>
     </plurals>
-    <plurals name="tweakbox_reddit_chat_search_details_members">
-        <item quantity="one">%d member</item>
-        <item quantity="other">%d members</item>
-    </plurals>
     <string name="tweakbox_reddit_chat_search_count_more">%d+ matches</string>
     <plurals name="tweakbox_reddit_chat_search_coverage">
         <item quantity="one">Searched %d available message</item>
@@ -148,30 +144,6 @@
     <string name="tweakbox_reddit_chat_search_status_banned">Banned</string>
     <string name="tweakbox_reddit_chat_search_status_unknown">Status unknown</string>
     <string name="tweakbox_reddit_chat_search_status_deleted">Deleted account</string>
-    <string name="tweakbox_reddit_chat_search_details_search">Search</string>
-    <string name="tweakbox_reddit_chat_search_details_mute">Mute</string>
-    <string name="tweakbox_reddit_chat_search_details_unmute">Unmute</string>
-    <string name="tweakbox_reddit_chat_search_details_profile">Profile</string>
-    <string name="tweakbox_reddit_chat_search_details_invite">Invite</string>
-    <string name="tweakbox_reddit_chat_search_details_karma">%s karma</string>
-    <string name="tweakbox_reddit_chat_search_details_since">Redditor since %s</string>
-    <string name="tweakbox_reddit_chat_search_details_blocked">Blocked</string>
-    <string name="tweakbox_reddit_chat_search_details_rename">Rename group</string>
-    <string name="tweakbox_reddit_chat_search_details_pin">Pin chat</string>
-    <string name="tweakbox_reddit_chat_search_details_unpin">Unpin chat</string>
-    <string name="tweakbox_reddit_chat_search_details_persistent">Persistent messaging</string>
-    <string name="tweakbox_reddit_chat_search_details_persistent_summary">Sent messages can\'t be deleted while this is on</string>
-    <string name="tweakbox_reddit_chat_search_details_persistent_other">Only the person who turned it on can change it</string>
-    <string name="tweakbox_reddit_chat_search_details_notifications">Notification settings</string>
-    <string name="tweakbox_reddit_chat_search_details_hide">Hide chat</string>
-    <string name="tweakbox_reddit_chat_search_details_leave">Leave group</string>
-    <string name="tweakbox_reddit_chat_search_details_member_list">Manage members</string>
-    <string name="tweakbox_reddit_chat_search_details_show_more">Show more</string>
-    <string name="tweakbox_reddit_chat_search_details_load_older">Load older messages</string>
-    <string name="tweakbox_reddit_chat_search_details_loading_older">Loading older messages…</string>
-    <string name="tweakbox_reddit_chat_search_details_no_media">No media in saved messages yet</string>
-    <string name="tweakbox_reddit_chat_search_details_no_links">No links in saved messages yet</string>
-    <string name="tweakbox_reddit_chat_search_details_no_pins">No pinned messages</string>
     <string name="tweakbox_reddit_chat_search_no_username">Username unavailable</string>
     <string name="tweakbox_reddit_chat_search_no_messages">No messages yet</string>
     <string name="tweakbox_reddit_chat_search_sent_image">Sent an image</string>

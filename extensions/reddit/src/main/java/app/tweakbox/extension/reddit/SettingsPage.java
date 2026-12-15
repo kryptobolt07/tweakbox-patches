@@ -45,7 +45,8 @@ final class SettingsPage {
         this.activity = activity;
         back = new ChatBackGuard(activity, this::close);
         root = new FrameLayout(activity);
-        root.setBackgroundColor(color(activity, "rdt_ds_color_canvas"));
+        // Reddit's settings use the page background, white or black. Canvas is the grey under feed cards.
+        root.setBackgroundColor(color(activity, "rdt_ds_color_rpl_neutral_background"));
         root.setClickable(true);
         root.setTranslationZ(dp(activity, 16));
 
@@ -144,7 +145,6 @@ final class SettingsPage {
         if (installed(activity, CHAT)) {
             section(list, ChatSearchUi.resource(activity, "string", CHAT));
             list.addView(toggle("chat_search", ExtraFeatures.SEARCH));
-            if (ChatDetails.installed()) list.addView(toggle("chat_details", ExtraFeatures.DETAILS));
             section(list, string(activity, "history_section"));
             history = new ChatSettings(activity);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);

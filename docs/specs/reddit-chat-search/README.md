@@ -12,7 +12,7 @@
 - **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (index and coverage), [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) (saved by default), [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md) (on-demand fetching and storage limits)
 - **Backlog:** [T-007 and T-012](../../TODO.md)
 
-**Build `20261215-201956-6x5ZDi`, 15 Dec 2026.** Planned against its [interaction contract](contract.md): a new question or filter starts at the top, transitions take about half as long, the section underline follows a gentler curve, a thin loading bar runs along the top edge of the search header, media rows keep each item's aspect ratio, and search can be switched off in Reddit's Settings › Extra features ([ADR 0018](../../decisions/0018-reddit-settings-home.md)). Ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
+**Build `20261215-205725-Zgk8HP`, 15 Dec 2026.** Planned against its [interaction contract](contract.md): a new question or filter starts at the top, transitions take about half as long, the section underline follows a gentler curve, a thin loading bar runs along the top edge of the search header, media rows keep each item's aspect ratio, sections that fit share the whole width, the chat slides off on the way back with the sticky date already in place, background work waits until Reddit's chat list has loaded, and search can be switched off in Reddit's Settings › Extra features ([ADR 0018](../../decisions/0018-reddit-settings-home.md)). Ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
 
 ## Parts
 
@@ -42,7 +42,6 @@ Start where the question arises. “Who sent me the itinerary?” starts on the 
 | Chats home | A full-width **Search chats and messages** field below the Chats title and actions, above the existing list filters and first conversation. Opens global search across the account’s [chat directory](directory.md). | Restore the same home list, selected filters and scroll position. |
 | Direct or titled direct chat | Header magnifier opens search in this conversation only. | Restore the conversation and draft. |
 | Private group | Same magnifier, locked to this group, with member browsing. | Restore the group and draft. |
-| [Expanded Chat Details](../reddit-chat-details.md), when applied | Its Search, Media and **See all** open the same room search at that section. | Restore the conversation. The details page has closed. |
 
 The home field occupies a real row, aligned to list gutters. Keep it available on an empty list. Leave New chat, requests, discovery, app-wide search and Reddit's list filters intact. The field is a launch target with one accessible name. Prepare browse results off the UI thread on first bind. Only focus the editor after a tap. Home filters continue to organize the underlying list. The global field explicitly says it searches all eligible chats.
 

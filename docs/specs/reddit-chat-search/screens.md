@@ -133,7 +133,7 @@ The sliders button stays fixed beside the field while the categories below scrol
 |---|---|
 | Discord browse and menu screenshots | Keep the scoped field, anchored filter action and scrollable tabs. Omit channels, invite actions, presence dots, custom roles and Files. The [pinned app](../../apps/reddit/README.md#chat) exposes hosts and shared content. |
 | Discord query screenshot, counted result tabs | Keep member and message counts in groups. Skip a redundant member list in direct chats. Put the conversation name on global hits only. |
-| [Chat Details](../reddit-chat-details.md) | Both surfaces can reuse member and content data. Details owns identity and management actions. Search owns query state and jumping to a match. Search works independently of the details patch. |
+| [Chat Details](../reddit-chat-details.md) (retired) | Reddit's own settings page owns identity and management actions. Search owns query state and jumping to a match. |
 | Reddit Tweaks | Preserve local query semantics, coverage, result jumps and bounded rendering. Replace the browser sidebar and filter rail with Reddit screens and one anchored menu. See [optional older history](history.md) for reuse across searches. |
 
 ## One manual pass

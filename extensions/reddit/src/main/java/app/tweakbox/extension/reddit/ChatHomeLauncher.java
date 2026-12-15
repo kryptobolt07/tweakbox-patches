@@ -77,18 +77,45 @@ final class ChatHomeLauncher extends FrameLayout {
         setOnClickListener(view -> open(null));
     }
 
+    /**
+     * Reddit loads its chat list as Chats home appears, and redraws this row with each change. Search's own work
+     * (listing every chat, saving what Reddit has cached) waits until the list has been still for {@link #QUIET_MS},
+     * or {@link #LONGEST_MS} at most, so it never competes with that first load. Opening search starts it at once.
+     */
+    private static final long QUIET_MS = 1500, LONGEST_MS = 8000;
+    private long waitingSince;
+    private boolean settled;
+    private final Runnable settle = () -> {
+        waitingSince = 0;
+        settled = true;
+        startWork();
+    };
+
     void bind(HomeBinding next) {
         binding = next;
         Object activeSession = next == null ? null : next.session();
         if (activeSession != null) {
             HOME_STATE.syncSession(activeSession);
-            if (HOME_STATE.directory.snapshot == null) HOME_STATE.directory.prepare(getContext(), activeSession);
-            HOME_STATE.directory.attend(this, isAttachedToWindow() && getWindowVisibility() == VISIBLE, false);
+            if (settled) {
+                startWork();
+            } else {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (waitingSince == 0) waitingSince = now;
+                removeCallbacks(settle);
+                postDelayed(settle, Math.max(0, Math.min(QUIET_MS, waitingSince + LONGEST_MS - now)));
+            }
         }
         if (mode != null && activeSession != null && !mode.isNavigating() && !mode.isForSession(activeSession)) {
             mode.close(false);
         }
         tryRestoreImmediately();
+    }
+
+    private void startWork() {
+        Object activeSession = binding == null ? null : binding.session();
+        if (activeSession == null || !isAttachedToWindow()) return;
+        if (HOME_STATE.directory.snapshot == null) HOME_STATE.directory.prepare(getContext(), activeSession);
+        HOME_STATE.directory.attend(this, getWindowVisibility() == VISIBLE, false);
     }
 
     static boolean shown() {
@@ -153,7 +180,7 @@ final class ChatHomeLauncher extends FrameLayout {
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (binding != null) HOME_STATE.directory.attend(this, visibility == VISIBLE, false);
+        if (binding != null && settled) HOME_STATE.directory.attend(this, visibility == VISIBLE, false);
     }
 
     @Override
@@ -166,6 +193,9 @@ final class ChatHomeLauncher extends FrameLayout {
 
     @Override
     protected void onDetachedFromWindow() {
+        removeCallbacks(settle);
+        waitingSince = 0;
+        settled = false;
         HOME_STATE.directory.attend(this, false, false);
         // A search that started on the way back belongs to the view that comes next.
         if (mode != null && active.get() == this) {

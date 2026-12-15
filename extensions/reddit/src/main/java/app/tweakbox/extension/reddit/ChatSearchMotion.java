@@ -42,8 +42,12 @@ final class ChatSearchMotion {
     private static final int BAR_IN_MS = 160;
     private static final int BAR_OUT_MS = 110;
     private static final int PUSH_POP_MS = 170;
-    private static final int FALLBACK_POP_MS = 160;
-    private static final long CAPTURE_HOLD_MS = 32L;
+    private static final int FALLBACK_FADE_MS = 100;
+    /**
+     * Longest wait for the picture of the chat on the way back. The chat stays on screen while it waits, so a longer
+     * wait only delays the slide. Giving up shows no chat at all, which reads as the results sliding over it.
+     */
+    private static final long CAPTURE_HOLD_MS = 120L;
     private static final float PARALLAX = 0.28f;
     private static final float SCRIM_ALPHA = 0.20f;
 
@@ -418,19 +422,15 @@ final class ChatSearchMotion {
             return;
         }
 
-        // Fallback when PixelCopy fails or times out: opaque backing stays mounted, results glide in.
+        // No picture of the chat. Nothing slides: a slide without the chat looks like the results moving over it.
+        // The results are in place and fade up briefly instead.
         removeTransientLayers(root);
-        float offset = -dir * width * 0.22f;
-        header.setTranslationX(offset);
-        header.setAlpha(0.65f);
-        panel.setTranslationX(offset);
-        panel.setAlpha(0.65f);
+        header.setAlpha(0.6f);
+        panel.setAlpha(0.6f);
         root.postOnAnimation(() -> {
             if (disposed || !root.isAttachedToWindow()) return;
-            header.animate().translationX(0f).alpha(1f).setDuration(FALLBACK_POP_MS)
-                    .setInterpolator(SLIDE_OUT).start();
-            panel.animate().translationX(0f).alpha(1f).setDuration(FALLBACK_POP_MS)
-                    .setInterpolator(SLIDE_OUT)
+            header.animate().alpha(1f).setDuration(FALLBACK_FADE_MS).setInterpolator(SLIDE_OUT).start();
+            panel.animate().alpha(1f).setDuration(FALLBACK_FADE_MS).setInterpolator(SLIDE_OUT)
                     .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
         });
     }

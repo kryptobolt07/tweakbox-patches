@@ -116,18 +116,9 @@ public final class ChatSearch {
         }
     }
 
-    /** The chat can still be in place below its details. Otherwise it picks the errand up when it returns. */
-    static void runErrand() {
-        View chat = conversation.get();
-        if (chat != null) ((SearchButton) chat).run();
-    }
-
     static Object model(Object session, String roomId) {
         return ROOM_MODELS.get(new Snapshot(session, roomId, null, null, false));
     }
-
-    /** The session that a chat was last shown with. */
-    static Object sessionOf(String roomId) { return ROOM_MODELS.session(roomId); }
 
     static Object model(Snapshot snapshot) {
         return snapshot == null ? null : ROOM_MODELS.get(snapshot);
@@ -457,11 +448,6 @@ public final class ChatSearch {
             return slot < 0 ? null : models[slot].get();
         }
 
-        synchronized Object session(String room) {
-            for (int i = 0; i < SIZE; i++) if (room.equals(rooms[i])) return sessions[i].get();
-            return null;
-        }
-
         private int find(Snapshot snapshot) {
             for (int i = 0; i < SIZE; i++) {
                 if (sessions[i] != null && sessions[i].get() == snapshot.session
@@ -528,27 +514,6 @@ public final class ChatSearch {
             setOnClickListener(view -> open());
         }
 
-        private final Runnable errands = this::run;
-
-        /** Returning from chat details, once they have left the screen. */
-        private void run() {
-            removeCallbacks(errands);
-            if (ChatErrand.next == null || snapshot == null || !snapshot.ready || !isAttachedToWindow()) return;
-            if (ChatDetails.onScreen()) {
-                postDelayed(errands, 32);
-                return;
-            }
-            ChatErrand errand = ChatErrand.take(snapshot.roomId);
-            if (errand == null) return;
-            Snapshot chat = snapshot;
-            if (errand.event == null) {
-                post(() -> open(errand.section));
-            } else {
-                follow(chat.roomId, errand.event, errand.newer).offer(chat.messages);
-                post(() -> ChatSearch.scrollTo(chat, errand.event));
-            }
-        }
-
         void bind(Snapshot next) {
             if (next == null || snapshot == null || snapshot.session != next.session
                     || !snapshot.roomId.equals(next.roomId)) {
@@ -563,7 +528,6 @@ public final class ChatSearch {
             }
             if (next != null && next.ready && isAttachedToWindow()) {
                 notifyConversationReady(next, this);
-                run();
             }
             if (mode == null) return;
             if (!mode.isForRoom(next)) {
@@ -579,23 +543,19 @@ public final class ChatSearch {
             conversation = new WeakReference<>(this);
             if (snapshot != null && snapshot.ready) {
                 notifyConversationReady(snapshot, this);
-                run();
             }
         }
 
-        private void open() { open(null); }
-
-        private void open(String section) {
+        private void open() {
             if (snapshot == null || !isAttachedToWindow()) return;
-            if (mode != null && section == null) {
+            if (mode != null) {
                 mode.reopen();
                 return;
             }
-            if (mode != null) mode.close(false);
             // Clear any stale home return state when user manually opens an unrelated room search.
             HOME_STATE.clearReturn();
             try {
-                mode = ChatSearchMode.openRoom(this, snapshot, recents, section, () -> mode = null);
+                mode = ChatSearchMode.openRoom(this, snapshot, recents, null, () -> mode = null);
             } catch (RuntimeException exception) {
                 if (mode != null) mode.close(false);
                 mode = null;

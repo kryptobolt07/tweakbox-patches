@@ -25,10 +25,6 @@
 | `MatrixUsersDbFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatCache.kt:21` | `class(Lcom/reddit/matrix/data/datasource/local/db/MatrixUsersDB;)`, `name(<init>)` |
 | `connection` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatCache.kt:34` | `name(getDatabaseName)`; returns `L` |
 | `query` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatCache.kt:40` | returns `Landroid/database/Cursor;` |
-| `room` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatDetailsPatch.kt:36` | `class(Lcom/reddit/matrix/feature/roomsettings/RoomSettingsViewModel;)`, `name(<init>)` |
-| `ChatDetailsPatch#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatDetailsPatch.kt:60` | `string("OnPersistentModeChange(newValue=")` |
-| `ChatDetailsPatch#inline2` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatDetailsPatch.kt:62` | `string("OnUserClick(redditUser=")` |
-| `ChatDetailsPatch#inline3` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatDetailsPatch.kt:74` | — |
 | `v1Vm` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:69` | `class(Lcom/reddit/matrix/feature/home/ChatHomeViewModel;)`, `name(<init>)` |
 | `repo` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:25` | `name(<init>)` |
 | `state` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:28` | `class(Lcom/reddit/matrix/feature/chat/ChatViewModel;)`, `string("m.relates_to")`, `string("m.thread")`; returns `Ljava/lang/Object;` |
@@ -43,46 +39,40 @@
 | `RemoveScreenFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:32` | `class(Lcom/reddit/navstack/NavStackHostImpl$removeEntryAt$2;)`, `name(invokeSuspend)`, `call(java.util.List.get)` |
 | `StartBackSwipeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:43` | `call(kotlin.Pair.component1)`, `call(kotlin.Pair.component2)`, `field(Lcom/reddit/navstack/AttachLifecycleCallCoordinator$PredictiveBackDestinationState;:InProgress)`; returns `Ljava/lang/Object;` |
 | `ChatScreenModelFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:59` | `class(Lcom/reddit/matrix/feature/chat/ChatScreen;)`; returns `Lcom/reddit/matrix/feature/chat/ChatViewModel;` |
-| `RoomSettingsRenderFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:69` | `class(Lcom/reddit/matrix/feature/roomsettings/RoomSettingsScreen;)`, `literal(-0x103953a7)`, `call(Lcom/reddit/matrix/feature/roomsettings/RoomSettingsScreen;)`; returns `V` |
-| `DirectSettingsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:80` | `literal(-0x7501ece8)`; returns `V` |
-| `GroupSettingsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:88` | `literal(-0x6ce12206)`; returns `V` |
-| `MuteChatFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:96` | `string("OnMuteNotificationPress(newValue=")` |
-| `LeaveSettingsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:98` | `name(hashCode)`, `literal(-0x46577399)` |
-| `ChatHeaderActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:101` | `literal(0x2968529c)`, `literal(-0x5cd57260)`; returns `V` |
-| `ComposeAndroidViewFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:111` | `literal(-0x6a521d79)`; returns `V` |
-| `FillMaxWidthFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:117` | `name(<clinit>)`, `field(Landroidx/compose/foundation/layout/Direction;:Horizontal)`; returns `V` |
-| `ChatHomeViewStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:130` | `string("ChatHomeViewState(tabsViewState=")` |
-| `ChatV2HomeViewStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:134` | `string("ChatV2HomeViewState(tabsViewState=")` |
-| `ChatHomeScreenRenderFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:138` | `class(Lcom/reddit/matrix/feature/home/ChatHomeScreen;)`, `literal(-0x2dc86f88)`, `call(Lcom/reddit/matrix/feature/home/ChatHomeScreen;)`; returns `V` |
-| `ChatV2HomeScreenRenderFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:147` | `class(Lcom/reddit/matrix/feature/home/v2/ChatV2HomeScreen;)`, `literal(0x2795f94a)`, `call(Lcom/reddit/matrix/feature/home/v2/ChatV2HomeScreen;)`; returns `V` |
-| `ChatHomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:156` | `literal(0x78faf403)`, `field(Landroidx/compose/ui/node/d;:d)`; returns `V` |
-| `ChatV2HomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:166` | `string("chat_inbox_tabs")`, `literal(0x7247e621)`; returns `V` |
-| `HomeSessionChainFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:176` | `class(Lcom/reddit/matrix/feature/home/v2/ChatV2HomeViewModel;)` |
-| `SessionParamsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:189` | `string("SessionParams(credentials=")` |
-| `CredentialsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:193` | `class(Lorg/matrix/android/sdk/api/auth/data/Credentials;)`, `string(", accessToken=")`, `string("Credentials(userId=")` |
-| `ChatViewStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:203` | `string("ChatViewState(session=")`, `string(", room=")`, `string(", content=")` |
-| `ScrollToMessageFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:212` | `string("ScrollToMessage(eventId=")`; returns `Ljava/lang/String;` |
-| `RoomStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:218` | `string("RoomSummaryViewState(roomId=")`, `string(", directUserId=")`, `string(", membership=")`, `string(", roomType=")` |
-| `ContentStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:227` | `string("ContentViewState(messages=")` |
-| `VisibleMessageFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:231` | `string("Message(moderationStatus=")`, `string(", timelineEvent=")`, `string(", isRedactedContent=")`, `field(Z)` |
-| `MessageBodyFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:240` | `classFp(VisibleMessageFingerprint)`, `name(<init>)`, `call(getBody)`, `field(Ljava/lang/String;)` |
-| `MessageTypeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:249` | `classFp(VisibleMessageFingerprint)`, `field(Lcom/reddit/matrix/domain/model/MessageType;:TEXT)`; returns `Lcom/reddit/matrix/domain/model/MessageType;` |
-| `TimelineEventFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:255` | `class(Lorg/matrix/android/sdk/api/session/room/timeline/TimelineEvent;)`, `string("TimelineEvent(root=")`, `string(", eventId=")`, `string(", senderInfo=")` |
-| `EventMetadataFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:264` | `class(Lorg/matrix/android/sdk/api/session/events/model/Event;)`, `string(", originServerTs=")`, `string(", roomId=")`, `field(Ljava/lang/String;)` |
-| `SenderInfoFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:273` | `class(Lorg/matrix/android/sdk/api/session/room/sender/SenderInfo;)`, `string("SenderInfo(userId=")`, `field(Ljava/lang/String;)` |
-| `MemberFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:285` | `string("RoomMemberSummary(membership=")`, `string(", userId=")`, `string(", displayName=")`, `string(", avatarUrl=")` |
-| `PowerLevelFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:294` | `call(java.util.Map.get)`, `field(Lorg/matrix/android/sdk/api/session/room/model/PowerLevelsContent;)`; returns `I` |
-| `JoinedMembersFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:303` | `class(Lcom/reddit/matrix/data/repository/RoomRepositoryImpl$setupRoomObservers$8;)`, `name(invokeSuspend)`, `field(this$0)` |
-| `PinnedMessagesObserverFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:313` | `class(Lcom/reddit/matrix/data/repository/RoomRepositoryImpl$setupRoomObservers$6;)`, `name(invokeSuspend)`, `field(this$0)` |
-| `ProfileFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:323` | `string("screen_args")`, `call(com.reddit.matrix.feature.user.presentation.UserActionsScreen$Args.<init>)`; returns `V` |
-| `AvatarUrlFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:332` | `string("mxc://")`, `string("&height=")`, `string("&method=")`; returns `Ljava/lang/String;` |
+| `ChatHeaderActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:66` | `literal(0x2968529c)`, `literal(-0x5cd57260)`; returns `V` |
+| `ComposeAndroidViewFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:76` | `literal(-0x6a521d79)`; returns `V` |
+| `FillMaxWidthFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:82` | `name(<clinit>)`, `field(Landroidx/compose/foundation/layout/Direction;:Horizontal)`; returns `V` |
+| `ChatHomeViewStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:95` | `string("ChatHomeViewState(tabsViewState=")` |
+| `ChatV2HomeViewStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:99` | `string("ChatV2HomeViewState(tabsViewState=")` |
+| `ChatHomeScreenRenderFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:103` | `class(Lcom/reddit/matrix/feature/home/ChatHomeScreen;)`, `literal(-0x2dc86f88)`, `call(Lcom/reddit/matrix/feature/home/ChatHomeScreen;)`; returns `V` |
+| `ChatV2HomeScreenRenderFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:112` | `class(Lcom/reddit/matrix/feature/home/v2/ChatV2HomeScreen;)`, `literal(0x2795f94a)`, `call(Lcom/reddit/matrix/feature/home/v2/ChatV2HomeScreen;)`; returns `V` |
+| `ChatHomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:121` | `literal(0x78faf403)`, `field(Landroidx/compose/ui/node/d;:d)`; returns `V` |
+| `ChatV2HomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:131` | `string("chat_inbox_tabs")`, `literal(0x7247e621)`; returns `V` |
+| `HomeSessionChainFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:141` | `class(Lcom/reddit/matrix/feature/home/v2/ChatV2HomeViewModel;)` |
+| `SessionParamsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:154` | `string("SessionParams(credentials=")` |
+| `CredentialsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:158` | `class(Lorg/matrix/android/sdk/api/auth/data/Credentials;)`, `string(", accessToken=")`, `string("Credentials(userId=")` |
+| `ChatViewStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:168` | `string("ChatViewState(session=")`, `string(", room=")`, `string(", content=")` |
+| `ScrollToMessageFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:177` | `string("ScrollToMessage(eventId=")`; returns `Ljava/lang/String;` |
+| `RoomStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:183` | `string("RoomSummaryViewState(roomId=")`, `string(", directUserId=")`, `string(", membership=")`, `string(", roomType=")` |
+| `ContentStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:192` | `string("ContentViewState(messages=")` |
+| `VisibleMessageFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:196` | `string("Message(moderationStatus=")`, `string(", timelineEvent=")`, `string(", isRedactedContent=")`, `field(Z)` |
+| `MessageBodyFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:205` | `classFp(VisibleMessageFingerprint)`, `name(<init>)`, `call(getBody)`, `field(Ljava/lang/String;)` |
+| `MessageTypeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:214` | `classFp(VisibleMessageFingerprint)`, `field(Lcom/reddit/matrix/domain/model/MessageType;:TEXT)`; returns `Lcom/reddit/matrix/domain/model/MessageType;` |
+| `TimelineEventFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:220` | `class(Lorg/matrix/android/sdk/api/session/room/timeline/TimelineEvent;)`, `string("TimelineEvent(root=")`, `string(", eventId=")`, `string(", senderInfo=")` |
+| `EventMetadataFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:229` | `class(Lorg/matrix/android/sdk/api/session/events/model/Event;)`, `string(", originServerTs=")`, `string(", roomId=")`, `field(Ljava/lang/String;)` |
+| `SenderInfoFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:238` | `class(Lorg/matrix/android/sdk/api/session/room/sender/SenderInfo;)`, `string("SenderInfo(userId=")`, `field(Ljava/lang/String;)` |
+| `MemberFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:250` | `string("RoomMemberSummary(membership=")`, `string(", userId=")`, `string(", displayName=")`, `string(", avatarUrl=")` |
+| `PowerLevelFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:259` | `call(java.util.Map.get)`, `field(Lorg/matrix/android/sdk/api/session/room/model/PowerLevelsContent;)`; returns `I` |
+| `JoinedMembersFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:268` | `class(Lcom/reddit/matrix/data/repository/RoomRepositoryImpl$setupRoomObservers$8;)`, `name(invokeSuspend)`, `field(this$0)` |
+| `PinnedMessagesObserverFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:278` | `class(Lcom/reddit/matrix/data/repository/RoomRepositoryImpl$setupRoomObservers$6;)`, `name(invokeSuspend)`, `field(this$0)` |
+| `ProfileFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:288` | `string("screen_args")`, `call(com.reddit.matrix.feature.user.presentation.UserActionsScreen$Args.<init>)`; returns `V` |
+| `AvatarUrlFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:297` | `string("mxc://")`, `string("&height=")`, `string("&method=")`; returns `Ljava/lang/String;` |
 
 ### Hooks & extension bridges (from Kotlin)
 
 | Fingerprint | Source | Extension calls |
 |---|---|---|
 | `BubbleTextFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/BubbleHighlight.kt:133` | `ChatSearchHighlight.highlight(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
-| `RoomSettingsRenderFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatDetailsPatch.kt:30` | `ChatDetails.bind(Ljava/lang/Object;)V` |
 | `ChatHomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:50` | `ChatSearch.renderHome(Ljava/lang/Object;Ljava/lang/Object;)V` |
 | `ChatV2HomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:59` | `ChatSearch.renderHome(Ljava/lang/Object;Ljava/lang/Object;)V` |
 | `RemoveScreenFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReturn.kt:30` | `ChatSearch.leaving(Ljava/lang/Object;)V` |

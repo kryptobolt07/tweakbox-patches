@@ -95,21 +95,20 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 3. Turn on airplane mode during a search. The status says it waits, and it continues after reconnecting.
 4. Apply one, two and four filters. Pills stay inside the rounded field, and chat pills show the right picture and name.
 5. Open old chats from results. Check title, search icon and room search. Include a deleted account.
-6. In Tweakbox settings compare the overview, then try **Clear saved messages**, **This session only** and **Off**. Off must load nothing more.
-7. Build with **Search chat messages** only and check the settings button and sheet in light and dark themes.
+6. In Settings › Extra features compare the overview, then try **Clear saved messages**, **This session only** and **Off**. Off must load nothing more.
+7. Build with **Search chat messages** only and check the Extra features row and page in light and dark themes.
 
 ### Scoped filters, previews, sections and the way back
 
 `20261215-043613-dnljG9`, universal, **Search chat messages**, **View posts signed out** and **Expanded chat details**, with fingerprint validation. **Search chat messages** alone also applied (`20261215-043603-fX3uQ2`). `./gradlew check buildAndroid` passed with **55 JVM tests**. The injected code around every new hook was read in the patched APK. **Not tested on a phone.**
 
 1. Filter by one person and search a rare word. Loading ends much sooner than without the filter, and only chats with that person appear.
-2. Type a word. The ring turns in the search field and stops. Nothing moves under the section tabs.
+2. Type a word. A thin bar runs along the top edge of the search header and stops. Nothing moves under the section tabs.
 3. Open the date filter. No dots, years scroll back to 2017, and days before June 2017 are disabled.
 4. Look at the Chats section. Rows show the last message and time. Missing ones fill in while the list rests. Compare a deleted account with the browser extension.
 5. Swipe and tap between all sections. The underline follows, is centred under its label, and no focus ring appears on any button.
 6. Open results and go back, with the gesture, slowly, cancelled halfway, and with the button. Reddit's Chats page never shows.
 7. Open ten old images from Media. Each ends up where other results do, not at the bottom edge.
-8. Follow the [acceptance list of Expanded Chat Details](../reddit-chat-details.md#acceptance).
 
 ### On-demand fetching, limits, deleted accounts and transitions
 

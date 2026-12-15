@@ -27,7 +27,7 @@ final class ChatStickyDate extends LinearLayout {
         setPaddingRelative(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 8));
         setClickable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        setVisibility(GONE);
+        setVisibility(INVISIBLE);
 
         int lineColor = color(context, "rdt_line_color");
         int metaColor = color(context, "rdt_meta_text_color");
@@ -48,25 +48,29 @@ final class ChatStickyDate extends LinearLayout {
         addView(right, new LayoutParams(0, ruleH, 1f));
     }
 
+    /**
+     * Hidden means invisible, not gone: the heading keeps its size, so showing it needs no layout pass and it appears
+     * in the same frame as the rows below it.
+     */
     void update(ListView list, ChatSearchRows rows, boolean enabled) {
         if (!enabled || list == null || rows == null || rows.getCount() == 0 || list.getVisibility() != VISIBLE) {
-            setVisibility(GONE);
+            setVisibility(INVISIBLE);
             return;
         }
         int first = list.getFirstVisiblePosition();
         if (first < 0 || first >= rows.getCount()) {
-            setVisibility(GONE);
+            setVisibility(INVISIBLE);
             return;
         }
         ChatSearchRows.Item topItem = rows.getItem(first);
         if (topItem.type != ChatSearchRows.TYPE_MESSAGE || !topItem.selected || topItem.match == null) {
-            setVisibility(GONE);
+            setVisibility(INVISIBLE);
             return;
         }
         View firstChild = list.getChildAt(0);
         // When the top message's own divider is fully visible at rest, avoid showing a duplicate.
         if (topItem.showDayHeading && firstChild != null && firstChild.getTop() >= 0) {
-            setVisibility(GONE);
+            setVisibility(INVISIBLE);
             return;
         }
         String label = rows.formatDayHeading(topItem.match.message.timestamp);
@@ -83,5 +87,13 @@ final class ChatStickyDate extends LinearLayout {
             }
         }
         setTranslationY(shift);
+    }
+
+    /** Lays the heading out now, at its place, so a changed date is drawn in this frame rather than the next. */
+    void settle() {
+        if (getVisibility() != VISIBLE || getWidth() <= 0) return;
+        measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
+        layout(getLeft(), getTop(), getRight(), getTop() + getMeasuredHeight());
     }
 }

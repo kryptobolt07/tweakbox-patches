@@ -62,41 +62,6 @@ internal object ChatScreenModelFingerprint : Fingerprint(
     parameters = listOf(),
 )
 
-internal const val ROOM_SETTINGS_SCREEN = "Lcom/reddit/matrix/feature/roomsettings/RoomSettingsScreen;"
-internal const val ROOM_SETTINGS_VIEW_MODEL = "Lcom/reddit/matrix/feature/roomsettings/RoomSettingsViewModel;"
-private const val FUNCTION_0 = "Lkotlin/jvm/functions/Function0;"
-
-internal object RoomSettingsRenderFingerprint : Fingerprint(
-    definingClass = ROOM_SETTINGS_SCREEN,
-    returnType = "V",
-    filters = listOf(
-        literal(-0x103953a7),
-        methodCall(definingClass = ROOM_SETTINGS_SCREEN, returnType = ROOM_SETTINGS_VIEW_MODEL),
-        opcode(Opcode.MOVE_RESULT_OBJECT, location = MatchAfterImmediately()),
-    ),
-)
-
-// The second filter is the row with the avatar and the name.
-internal object DirectSettingsFingerprint : Fingerprint(
-    returnType = "V",
-    filters = listOf(
-        literal(-0x7501ece8),
-        methodCall(parameters = listOf("Lcom/reddit/matrix/domain/model/RedditUser;", FUNCTION_0, "L", "I"), returnType = "V"),
-    ),
-)
-
-internal object GroupSettingsFingerprint : Fingerprint(
-    returnType = "V",
-    filters = listOf(
-        literal(-0x6ce12206),
-        methodCall(parameters = listOf("L", "L", FUNCTION_0, "Ljava/lang/String;", "L", "I", "I"), returnType = "V"),
-    ),
-)
-
-internal object MuteChatFingerprint : Fingerprint(strings = listOf("OnMuteNotificationPress(newValue="))
-
-internal object LeaveSettingsFingerprint : Fingerprint(name = "hashCode", filters = listOf(literal(-0x46577399)))
-
 // Compose group keys for the pinned build. The first object field read follows the skip branch.
 internal object ChatHeaderActionsFingerprint : Fingerprint(
     returnType = "V",

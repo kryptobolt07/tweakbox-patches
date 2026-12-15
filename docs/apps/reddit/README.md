@@ -3,7 +3,7 @@
 - **App:** `com.reddit.frontpage`
 - **Updated:** `2026-12-15`
 - **Verified:** `2026.49.0`
-- **Summary:** Reddit Android 2026.49.0 (APKM), with experimental chat search, proposed chat details, six feature briefs and shared Matrix research.
+- **Summary:** Reddit Android 2026.49.0 (APKM), with experimental chat search, six feature briefs and shared Matrix research.
 - **Compatibility:** `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
 - **Reference:** Reddit Tweaks browser extension (`../redditchat`), behaviour reference only ([ADR 0003](../../decisions/0003-reddit-tweaks-is-a-behaviour-reference.md))
 
@@ -30,7 +30,7 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 5 | P1 | Restore deleted content | 4 / M–L | brief (needs ADR) | [reddit-restore-deleted](../../specs/reddit-restore-deleted.md) | — |
 | 6 | P2 | Removal detection | 4 / L | brief (needs ADR) | [reddit-removal-detection](../../specs/reddit-removal-detection.md) | — |
 | 7 | P4 | Reverse image search (quick win) | 3 / S | brief | [reddit-reverse-image-search](../../specs/reddit-reverse-image-search.md) | — |
-| 8 | C3 | Expanded chat details | 3 / M | in-progress | [reddit-chat-details](../../specs/reddit-chat-details.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatDetailsPatch.kt`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/ChatDetails*.java` |
+| 8 | C3 | Expanded chat details | 3 / M | retired | [reddit-chat-details](../../specs/reddit-chat-details.md) | — |
 | 9 | P7 | Signed-out view (automatic) | 4 / M | in-progress (POC) | [reddit-signed-out-view](../../specs/reddit-signed-out-view.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/*.kt`, `patches/src/main/resources/reddit/signedout/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/SignedOut*.java` |
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
@@ -57,7 +57,7 @@ Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/
 - **Auth:** The SDK authenticates room requests. The extension currently uses a fixed-host, read-only HTTPS client with the active session and redirects disabled.
 - **Conversation screen:** Takes `room_id`, `thread_id`, `event_id` route args. Timeline listener maps SDK events to presentation model (applying edits/redactions/visibility). Candidate anchors: `onTimelineUpdated: size : ` and `Timeline updated. Messages size: `.
 - **Jump to a message:**the app's own chat event `ScrollToMessage(eventId=…)`, sent to the chat view model's public `onEvent` (it extends `com.reddit.screen.presentation.CompositionViewModel`). It is the same path that `event_id` deep links use. It scrolls to the message and flashes it for about 1.5 s. If the message isn't loaded, it reloads the timeline around it.
-- **Header tap:** the top bar sends one singleton `OpenSettings` event. The view model opens `com.reddit.matrix.feature.roomsettings.RoomSettingsScreen` (argument `room_id`), titled "Direct Chat Settings" or "Group Chat Settings". It offers mute, pin or unpin, hide or leave, persistent messaging, and invite, but no member list. Both bodies are one scrolling column. [Expanded Chat Details](../../specs/reddit-chat-details.md) replaces both bodies below Reddit's top bar and acts through the page's own events `[note:chat-settings-screen]`.
+- **Header tap:** the top bar sends one singleton `OpenSettings` event. The view model opens `com.reddit.matrix.feature.roomsettings.RoomSettingsScreen` (argument `room_id`), titled "Direct Chat Settings" or "Group Chat Settings". It offers mute, pin or unpin, hide or leave, persistent messaging, and invite, but no member list. Both bodies are one scrolling column. Tweakbox leaves it as Reddit draws it. A replacement was tried and retired ([Expanded Chat Details](../../specs/reddit-chat-details.md)) `[note:chat-settings-screen]`.
 - **Navigation stack:** every exit of a screen passes one removal routine, and a back gesture draws the screen below as soon as it starts `@v2026.49.0`. Cover or skip there, not when the screen below attaches.
 - **Members:** `com.reddit.matrix.feature.groupmembers.GroupMembersScreen` lists the joined members from the SDK room (display name and avatar). Hosts come from power levels and are labelled "Host" (`matrix_admin`). The chat UI shows no presence. The room repository state behind the chat view model already exposes the same joined-member flow and the power-levels content, so a screen inside the chat can read them without opening the members screen. A member is "Host" at power level 100; the power-levels helper's `(userId) -> int` applies the users map, then `users_default`, then 0.
 - **Message types:** text, image, sticker, GIF and unknown. There are no file messages. Links are pre-detected per message, with ranges. Pins come from the `m.room.pinned_events` state, and a pinned-message tap uses the same jump.
