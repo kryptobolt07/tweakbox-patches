@@ -30,12 +30,41 @@ final class RichText {
 
     /** The document as the JSON string Reddit sends. */
     static String document(String markdown) {
+        return document(markdown, null);
+    }
+
+    /**
+     * As {@link #document(String)}, turning images and gifs the body embeds (listed in the record's
+     * {@code media_metadata}) into Reddit's own media blocks.
+     */
+    static String document(String markdown, JSONObject mediaMetadata) {
+        MEDIA.set(mediaMetadata);
         try {
             JSONArray blocks = blocks(lines(decode(markdown == null ? "" : markdown)));
             return new JSONObject().put("document", blocks).toString();
         } catch (JSONException impossible) {
             return "{\"document\":[]}";
+        } finally {
+            MEDIA.remove();
         }
+    }
+
+    private static final ThreadLocal<JSONObject> MEDIA = new ThreadLocal<>();
+    private static final Pattern MEDIA_LINE = Pattern.compile(
+            "^!\\[[^\\]]*]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)$|^(https://(?:preview|i)\\.redd\\.it/\\S+)$");
+
+    /** A line that is only an embedded image or gif, as Reddit's media block; null otherwise. */
+    private static JSONObject media(String line) throws JSONException {
+        JSONObject metadata = MEDIA.get();
+        if (metadata == null) return null;
+        Matcher m = MEDIA_LINE.matcher(line.trim());
+        if (!m.matches()) return null;
+        JSONObject element = ArchiveMedia.mediaElement(m.group(1) != null ? m.group(1) : m.group(2), metadata);
+        if (element == null) return null;
+        // Reddit sends giphy and emote media inside a paragraph, and uploaded images as blocks of their own.
+        String id = element.optString("id");
+        return id.startsWith("giphy|") || id.startsWith("emote|")
+                ? new JSONObject().put("e", "par").put("c", new JSONArray().put(element)) : element;
     }
 
     private static String decode(String text) {
@@ -62,7 +91,11 @@ final class RichText {
                 continue;
             }
             Matcher m;
-            if (FENCE.matcher(line).matches()) {
+            JSONObject media = media(line);
+            if (media != null) {
+                out.put(media);
+                i++;
+            } else if (FENCE.matcher(line).matches()) {
                 String fence = line.trim().substring(0, 3);
                 List<String> code = new ArrayList<>();
                 i++;

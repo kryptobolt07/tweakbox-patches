@@ -30,9 +30,6 @@ final class ArchiveModel {
             .ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSxx", Locale.ROOT).withZone(ZoneOffset.UTC);
     private static final String DEFAULT_AVATAR = "https://www.redditstatic.com/avatars/defaults/v2/avatar_default_%d.png";
     /** Reddit's still-image sizes, by the widths its preview service produces. */
-    private static final String[][] STILL_SIZES = {
-            {"small", "108"}, {"medium", "216"}, {"large", "320"}, {"xlarge", "640"},
-            {"xxlarge", "960"}, {"xxxlarge", "1080"}};
 
     /** The community a record is shown in, as the archive or Reddit describes it. */
     static final class Where {
@@ -126,160 +123,6 @@ final class ArchiveModel {
         return value.isEmpty() || "null".equals(value) ? null : value;
     }
 
-    // ---- Media ------------------------------------------------------------------------------------------------------
-
-    /** What a post shows, decided the way Reddit decides its own cards. */
-    enum Kind { TEXT, IMAGE, GALLERY, VIDEO, EMBED, LINK }
-
-    static Kind kind(JSONObject post) {
-        if (gallery(post) != null) return Kind.GALLERY;
-        JSONObject video = redditVideo(post);
-        if (video != null && url(video.optString("dash_url")) != null) return Kind.VIDEO;
-        if (embed(post) != null && preview(post) != null) return Kind.EMBED;
-        String hint = post.optString("post_hint", "");
-        String link = url(post.optString("url"));
-        if ("image".equals(hint) && preview(post) != null) return Kind.IMAGE;
-        if (link != null && directImage(link)) return Kind.IMAGE;
-        boolean self = post.optBoolean("is_self") || post.optString("domain", "").startsWith("self.");
-        if (!self && link != null && !link.contains("/comments/" + Archive.bare(post.optString("id"), "t3_"))) {
-            return Kind.LINK;
-        }
-        return Kind.TEXT;
-    }
-
-    private static boolean directImage(String link) {
-        String lower = link.toLowerCase(Locale.ROOT);
-        int query = lower.indexOf('?');
-        if (query >= 0) lower = lower.substring(0, query);
-        return lower.contains("://i.redd.it/") || lower.endsWith(".jpg") || lower.endsWith(".jpeg")
-                || lower.endsWith(".png") || lower.endsWith(".webp");
-    }
-
-    private static JSONObject redditVideo(JSONObject post) {
-        for (String key : new String[]{"secure_media", "media"}) {
-            JSONObject media = post.optJSONObject(key);
-            JSONObject video = media == null ? null : media.optJSONObject("reddit_video");
-            if (video != null) return video;
-        }
-        return null;
-    }
-
-    private static JSONObject embed(JSONObject post) {
-        for (String key : new String[]{"secure_media", "media"}) {
-            JSONObject media = post.optJSONObject(key);
-            JSONObject oembed = media == null ? null : media.optJSONObject("oembed");
-            if (oembed != null && url(oembed.optString("thumbnail_url")) != null) return oembed;
-        }
-        return null;
-    }
-
-    /** The first preview image: {@code {source, resolutions[]}} with url, width and height. */
-    private static JSONObject preview(JSONObject post) {
-        JSONObject preview = post.optJSONObject("preview");
-        JSONArray images = preview == null ? null : preview.optJSONArray("images");
-        JSONObject first = images == null || images.length() == 0 ? null : images.optJSONObject(0);
-        JSONObject source = first == null ? null : first.optJSONObject("source");
-        return source == null || url(source.optString("url")) == null ? null : first;
-    }
-
-    /** One image: url, width, height. */
-    static final class Image {
-        final String url;
-        final int width, height;
-
-        Image(String url, int width, int height) {
-            this.url = url;
-            this.width = Math.max(1, width);
-            this.height = Math.max(1, height);
-        }
-    }
-
-    /** All sizes of a preview image, smallest first, source last. */
-    private static List<Image> sizes(JSONObject image) {
-        List<Image> sizes = new ArrayList<>();
-        if (image == null) return sizes;
-        JSONArray resolutions = image.optJSONArray("resolutions");
-        for (int i = 0; resolutions != null && i < resolutions.length(); i++) {
-            JSONObject size = resolutions.optJSONObject(i);
-            String link = size == null ? null : url(size.optString("url"));
-            if (link != null) sizes.add(new Image(link, size.optInt("width"), size.optInt("height")));
-        }
-        JSONObject source = image.optJSONObject("source");
-        String link = source == null ? null : url(source.optString("url"));
-        if (link != null) sizes.add(new Image(link, source.optInt("width"), source.optInt("height")));
-        return sizes;
-    }
-
-    /** The size Reddit's feed uses: the widest at most 1080 px, else the smallest. */
-    private static Image feedSize(List<Image> sizes) {
-        Image best = null;
-        for (Image size : sizes) {
-            if (size.width <= 1080 && (best == null || size.width > best.width)) best = size;
-        }
-        return best != null ? best : sizes.isEmpty() ? null : sizes.get(0);
-    }
-
-    /** Gallery pages in order: each the list of its sizes (smallest first) and its mime type. */
-    static List<List<Image>> gallery(JSONObject post) {
-        JSONObject data = post.optJSONObject("gallery_data");
-        JSONObject meta = post.optJSONObject("media_metadata");
-        JSONArray items = data == null ? null : data.optJSONArray("items");
-        if (items == null || meta == null || items.length() == 0) return null;
-        List<List<Image>> pages = new ArrayList<>();
-        for (int i = 0; i < items.length(); i++) {
-            JSONObject item = items.optJSONObject(i);
-            JSONObject entry = item == null ? null : meta.optJSONObject(item.optString("media_id"));
-            if (entry == null || !"valid".equalsIgnoreCase(entry.optString("status", "valid"))) continue;
-            List<Image> sizes = new ArrayList<>();
-            JSONArray previews = entry.optJSONArray("p");
-            for (int p = 0; previews != null && p < previews.length(); p++) {
-                JSONObject size = previews.optJSONObject(p);
-                String link = size == null ? null : url(size.optString("u"));
-                if (link != null) sizes.add(new Image(link, size.optInt("x"), size.optInt("y")));
-            }
-            JSONObject source = entry.optJSONObject("s");
-            String link = source == null ? null : url(source.optString("u", source.optString("gif")));
-            if (link != null) sizes.add(new Image(link, source.optInt("x"), source.optInt("y")));
-            if (!sizes.isEmpty()) pages.add(sizes);
-        }
-        return pages.isEmpty() ? null : pages;
-    }
-
-    private static JSONObject cellMedia(Image image, boolean obfuscated) throws JSONException {
-        return new JSONObject()
-                .put("__typename", "CellMediaSource")
-                .put("isObfuscated", obfuscated)
-                .put("obfuscatedPath", JSONObject.NULL)
-                .put("path", image.url)
-                .put("size", new JSONObject().put("height", image.height).put("width", image.width));
-    }
-
-    private static JSONObject mediaSource(Image image) throws JSONException {
-        return new JSONObject()
-                .put("__typename", "MediaSource")
-                .put("dimensions", new JSONObject().put("height", image.height).put("width", image.width))
-                .put("url", image.url);
-    }
-
-    /** Reddit's {@code StillMedia}: every named size it has, others null. */
-    private static JSONObject still(List<Image> sizes, boolean withAlt) throws JSONException {
-        JSONObject still = new JSONObject().put("__typename", "StillMedia");
-        if (withAlt) still.put("altText", JSONObject.NULL);
-        for (String[] named : STILL_SIZES) {
-            Image match = null;
-            for (Image size : sizes) if (size.width == Integer.parseInt(named[1])) match = size;
-            still.put(named[0], match == null ? JSONObject.NULL : mediaSource(match));
-        }
-        if (withAlt) {
-            still.put("midlarge480", JSONObject.NULL).put("xlargePlus720", JSONObject.NULL);
-            Image source = sizes.isEmpty() ? null : sizes.get(sizes.size() - 1);
-            still.put("source", source == null ? JSONObject.NULL : mediaSource(source));
-        } else {
-            still.put("source", JSONObject.NULL);
-        }
-        return still;
-    }
-
     // ---- Authors ----------------------------------------------------------------------------------------------------
 
     /** The author block of full posts and comments; {@code null} for a deleted account, as Reddit sends it. */
@@ -364,7 +207,7 @@ final class ArchiveModel {
                     .put("indicators", indicators)
                     .put("isShowDevPlatformPrivacyLink", false));
         }
-        JSONObject media = mediaCell(post, fullname, obfuscated, where);
+        JSONObject media = ArchiveMedia.cell(post, fullname, obfuscated, where != null ? where.id : null);
         if (media != null) {
             cells.put(media);
         } else {
@@ -442,97 +285,6 @@ final class ArchiveModel {
         return indicators;
     }
 
-    private static JSONObject mediaCell(JSONObject post, String fullname, boolean obfuscated, Where where)
-            throws JSONException {
-        switch (kind(post)) {
-            case GALLERY: {
-                JSONArray pages = new JSONArray();
-                int height = 0;
-                for (List<Image> page : gallery(post)) {
-                    Image size = feedSize(page);
-                    if (size == null) continue;
-                    if (pages.length() == 0) height = Math.round(size.height * (1080f / size.width));
-                    pages.put(new JSONObject().put("__typename", "GalleryCellPage").put("image",
-                            cellMedia(size, obfuscated)));
-                }
-                if (pages.length() == 0) return null;
-                return new JSONObject()
-                        .put("__typename", "GalleryCell")
-                        .put("height", Math.max(1, Math.min(height, 1920)))
-                        .put("id", cellId("GalleryCell", fullname))
-                        .put("pages", pages);
-            }
-            case VIDEO: {
-                JSONObject video = redditVideo(post);
-                Image size = feedSize(sizes(preview(post)));
-                Image stream = new Image(url(video.optString("dash_url")), video.optInt("width"),
-                        video.optInt("height"));
-                return new JSONObject()
-                        .put("__typename", "LegacyVideoCell")
-                        .put("callToAction", "")
-                        .put("id", cellId("LegacyVideoCell", fullname))
-                        .put("isGif", video.optBoolean("is_gif"))
-                        .put("media", cellMedia(stream, obfuscated))
-                        .put("packagedMedia", JSONObject.NULL)
-                        .put("preview", size == null ? JSONObject.NULL : cellMedia(size, obfuscated))
-                        .put("subredditId", orNull(where != null ? where.id : null))
-                        .put("subredditVisualName", post.optString("subreddit"))
-                        .put("title", post.optString("title"))
-                        .put("type", "DASH")
-                        .put("videoIdentifier", Archive.bare(post.optString("id"), "t3_"));
-            }
-            case EMBED: {
-                JSONObject oembed = embed(post);
-                Image size = feedSize(sizes(preview(post)));
-                Image player = new Image(url(post.optString("url")), oembed.optInt("width"),
-                        oembed.optInt("height"));
-                if (size == null || player.url == null) return null;
-                if (!"youtube".equalsIgnoreCase(oembed.optString("provider_name"))) {
-                    return imageCell(size, fullname, obfuscated);
-                }
-                return new JSONObject()
-                        .put("__typename", "YoutubeCell")
-                        .put("createdAt", iso(post.optLong("created_utc")))
-                        .put("id", cellId("YoutubeCell", fullname))
-                        .put("isAdPost", false)
-                        .put("preview", cellMedia(size, obfuscated))
-                        .put("title", post.optString("title"))
-                        .put("video", cellMedia(player, obfuscated));
-            }
-            case IMAGE: {
-                Image size = feedSize(sizes(preview(post)));
-                if (size == null) size = new Image(url(post.optString("url")), 1080, 1080);
-                return imageCell(size, fullname, obfuscated);
-            }
-            case LINK: {
-                String link = url(post.optString("url"));
-                String thumb = url(post.optString("thumbnail"));
-                Image size = feedSize(sizes(preview(post)));
-                Object media = thumb != null ? cellMedia(new Image(thumb, post.optInt("thumbnail_width", 140),
-                        post.optInt("thumbnail_height", 140)), obfuscated)
-                        : size != null ? cellMedia(size, obfuscated) : JSONObject.NULL;
-                String domain = text(post, "domain");
-                return new JSONObject()
-                        .put("__typename", "LinkCell")
-                        .put("authorInfo", JSONObject.NULL)
-                        .put("domain", domain != null ? domain : host(link))
-                        .put("id", cellId("LinkCell", fullname))
-                        .put("linkedComment", JSONObject.NULL)
-                        .put("media", media)
-                        .put("path", link);
-            }
-            default:
-                return null;
-        }
-    }
-
-    private static JSONObject imageCell(Image size, String fullname, boolean obfuscated) throws JSONException {
-        return new JSONObject()
-                .put("__typename", "ImageCell")
-                .put("id", cellId("ImageCell", fullname))
-                .put("media", cellMedia(size, obfuscated));
-    }
-
     private static JSONObject actionCell(JSONObject post, String fullname) throws JSONException {
         return new JSONObject()
                 .put("__typename", "ActionCell")
@@ -593,15 +345,21 @@ final class ArchiveModel {
 
     /** Markdown, Reddit's richtext document and plain preview of a body, as Reddit's {@code Content}. */
     static JSONObject content(String markdown, boolean comment) throws JSONException {
+        return content(markdown, comment, null);
+    }
+
+    /** As {@link #content(String, boolean)}, with the record's {@code media_metadata} for images and gifs it shows. */
+    static JSONObject content(String markdown, boolean comment, JSONObject mediaMetadata) throws JSONException {
         JSONObject content = new JSONObject();
         if (comment) content.put("__typename", "Content");
         String preview = previewText(new JSONObject().put("selftext", markdown));
+        String document = RichText.document(markdown, mediaMetadata);
         String plain = plain(markdown);
         content.put("html", plain.isEmpty() ? JSONObject.NULL : plain)
                 .put("markdown", markdown)
                 .put("preview", orNull(preview))
-                .put("richtext", RichText.document(markdown))
-                .put("richtextMedia", new JSONArray());
+                .put("richtext", document)
+                .put("richtextMedia", ArchiveMedia.richtextMedia(mediaMetadata, ArchiveMedia.usedIds(document)));
         if (comment) {
             content.remove("html");
             content.put("translationInfo", new JSONObject().put("isTranslated", false)
@@ -614,13 +372,17 @@ final class ArchiveModel {
      * A post as {@code PostsByIds} sends it, for Reddit's post page and its feed prefetch. Archived and read-only, as
      * Reddit marks its own posts older than six months.
      */
+    /** The media a self post's body embeds; a gallery's metadata belongs to its pages, not its text. */
+    private static JSONObject bodyMedia(JSONObject post) {
+        return post.has("gallery_data") ? null : post.optJSONObject("media_metadata");
+    }
+
     static JSONObject post(JSONObject post, Where where, Icons icons) throws JSONException {
         String fullname = fullname(post);
         String title = text(post, "title");
         long created = post.optLong("created_utc");
         if (fullname == null || title == null || created <= 0) return null;
-        Kind kind = kind(post);
-        boolean self = kind == Kind.TEXT;
+        boolean self = ArchiveMedia.kind(post) == ArchiveMedia.Kind.TEXT;
         String body = text(post, "selftext");
         boolean usableBody = body != null && ThreadRecovery.usable(body);
         String link = self ? "https://www.reddit.com" + permalink(post) : url(post.optString("url"));
@@ -636,7 +398,7 @@ final class ArchiveModel {
                 .put("automatedFeedback", JSONObject.NULL)
                 .put("awardings", new JSONArray())
                 .put("commentCount", Math.max(0, post.optInt("num_comments")))
-                .put("content", usableBody ? content(body, false) : JSONObject.NULL)
+                .put("content", usableBody ? content(body, false, bodyMedia(post)) : JSONObject.NULL)
                 .put("createdAt", iso(created))
                 .put("crosspostCount", JSONObject.NULL)
                 .put("crosspostRoot", JSONObject.NULL)
@@ -648,7 +410,7 @@ final class ArchiveModel {
                 .put("editedAt", editedAt > 0 ? iso(editedAt) : JSONObject.NULL)
                 .put("flair", flair(post, "link_flair", false))
                 .put("followedForNotificationsStatus", "NOT_FOLLOWING")
-                .put("gallery", kind == Kind.GALLERY ? fullGallery(post) : JSONObject.NULL)
+                .put("gallery", ArchiveMedia.gallery(post))
                 .put("id", fullname)
                 .put("isArchived", true)
                 .put("isAuthorBlocked", false)
@@ -670,7 +432,7 @@ final class ArchiveModel {
                 .put("isTranslatable", false)
                 .put("isTranslated", false)
                 .put("languageCode", JSONObject.NULL)
-                .put("media", fullMedia(post, kind))
+                .put("media", ArchiveMedia.media(post))
                 .put("mediaSynthesis", JSONObject.NULL)
                 .put("moderationInfo", JSONObject.NULL)
                 .put("outboundLink", link == null ? JSONObject.NULL
@@ -686,106 +448,13 @@ final class ArchiveModel {
                 .put("score", post.optInt("score", 1))
                 .put("subreddit", subreddit(post, where))
                 .put("suggestedCommentSort", JSONObject.NULL)
-                .put("thumbnail", thumbnail(post))
+                .put("thumbnail", ArchiveMedia.thumbnail(post))
                 .put("translatedLanguage", JSONObject.NULL)
                 .put("trend", JSONObject.NULL)
                 .put("upvoteRatio", post.optDouble("upvote_ratio", 1.0))
                 .put("url", link != null ? link : "https://www.reddit.com" + permalink(post))
                 .put("voteState", "NONE");
         return result;
-    }
-
-    private static Object thumbnail(JSONObject post) throws JSONException {
-        String thumb = url(post.optString("thumbnail"));
-        if (thumb == null) return JSONObject.NULL;
-        return mediaSource(new Image(thumb, post.optInt("thumbnail_width", 140), post.optInt("thumbnail_height", 140)));
-    }
-
-    private static Object fullMedia(JSONObject post, Kind kind) throws JSONException {
-        if (kind == Kind.TEXT || kind == Kind.GALLERY) return JSONObject.NULL;
-        List<Image> sizes = sizes(preview(post));
-        if (sizes.isEmpty() && kind == Kind.IMAGE) sizes = Collections.singletonList(
-                new Image(url(post.optString("url")), 1080, 1080));
-        if (sizes.isEmpty() && kind == Kind.LINK) return JSONObject.NULL;
-        JSONObject media = new JSONObject()
-                .put("__typename", "Media")
-                .put("animated", JSONObject.NULL)
-                .put("download", JSONObject.NULL)
-                .put("obfuscated_still", still(Collections.emptyList(), false))
-                .put("packagedMedia", JSONObject.NULL)
-                .put("still", still(sizes, true))
-                .put("streaming", JSONObject.NULL)
-                .put("typeHint", kind == Kind.VIDEO ? "VIDEO" : kind == Kind.EMBED ? "EMBED"
-                        : kind == Kind.LINK ? "LINK" : "IMAGE")
-                .put("video", JSONObject.NULL);
-        if (kind == Kind.VIDEO) {
-            JSONObject video = redditVideo(post);
-            media.put("streaming", new JSONObject()
-                    .put("__typename", "StreamingMedia")
-                    .put("dashUrl", url(video.optString("dash_url")))
-                    .put("dimensions", new JSONObject().put("height", video.optInt("height"))
-                            .put("width", video.optInt("width")))
-                    .put("duration", video.optInt("duration"))
-                    .put("hlsUrl", orNull(url(video.optString("hls_url"))))
-                    .put("isGif", video.optBoolean("is_gif"))
-                    .put("scrubberMediaUrl", orNull(url(video.optString("scrubber_media_url")))));
-        } else if (kind == Kind.EMBED) {
-            JSONObject oembed = embed(post);
-            media.put("video", new JSONObject()
-                    .put("__typename", "VideoMedia")
-                    .put("attribution", new JSONObject()
-                            .put("authorName", orNull(text(oembed, "author_name")))
-                            .put("authorUrl", orNull(url(oembed.optString("author_url"))))
-                            .put("description", JSONObject.NULL)
-                            .put("providerName", orNull(text(oembed, "provider_name")))
-                            .put("providerUrl", orNull(url(oembed.optString("provider_url"))))
-                            .put("title", orNull(text(oembed, "title"))))
-                    .put("dimensions", new JSONObject().put("height", oembed.optInt("height"))
-                            .put("width", oembed.optInt("width")))
-                    .put("embedHtml", orNull(text(oembed, "html")))
-                    .put("url", url(post.optString("url"))));
-        }
-        return media;
-    }
-
-    private static JSONObject fullGallery(JSONObject post) throws JSONException {
-        JSONArray items = new JSONArray();
-        JSONObject data = post.optJSONObject("gallery_data");
-        JSONArray refs = data == null ? null : data.optJSONArray("items");
-        List<List<Image>> pages = gallery(post);
-        for (int i = 0; pages != null && i < pages.size(); i++) {
-            List<Image> sizes = pages.get(i);
-            Image source = sizes.get(sizes.size() - 1);
-            JSONObject ref = refs == null ? null : refs.optJSONObject(i);
-            JSONObject asset = new JSONObject()
-                    .put("__typename", "ImageAsset")
-                    .put("height", source.height)
-                    .put("id", ref == null ? String.valueOf(i) : ref.optString("media_id", String.valueOf(i)))
-                    .put("mimetype", "image/jpeg")
-                    .put("status", "VALID")
-                    .put("url", source.url)
-                    .put("userId", JSONObject.NULL)
-                    .put("width", source.width);
-            for (String[] named : STILL_SIZES) {
-                Image match = null;
-                for (Image size : sizes) if (size.width == Integer.parseInt(named[1])) match = size;
-                asset.put(named[0], match == null ? JSONObject.NULL : mediaSource(match));
-                asset.put("obfuscated_" + named[0], JSONObject.NULL);
-            }
-            items.put(new JSONObject()
-                    .put("__typename", "PostGalleryItem")
-                    .put("adEvents", JSONObject.NULL)
-                    .put("adUrl", JSONObject.NULL)
-                    .put("callToAction", JSONObject.NULL)
-                    .put("caption", ref == null ? JSONObject.NULL : orNull(text(ref, "caption")))
-                    .put("displayAddress", JSONObject.NULL)
-                    .put("id", ref == null ? String.valueOf(i) : String.valueOf(ref.optLong("id", i)))
-                    .put("media", asset)
-                    .put("outboundUrl", ref == null ? JSONObject.NULL : orNull(url(ref.optString("outbound_url"))))
-                    .put("overlayData", JSONObject.NULL)
-                    .put("subcaptionStrikethrough", JSONObject.NULL));
-        }
-        return new JSONObject().put("items", items);
     }
 
     private static JSONObject subreddit(JSONObject post, Where where) throws JSONException {
@@ -852,6 +521,10 @@ final class ArchiveModel {
         if (id == null || body == null || created <= 0) return null;
         String author = record.optString("author", "");
         boolean deleted = deletedName(author);
+        // A comment the archive also only has as a placeholder gets Reddit's own "deleted by user" or "removed by
+        // moderator" line, which Reddit shows for comments without an author.
+        String removal = !deleted ? null : "[deleted]".equals(body.trim()) ? "DELETED"
+                : "[removed]".equals(body.trim()) ? "MODERATOR" : null;
         String postAuthor = post == null ? null : post.optString("author", null);
         Object edited = record.opt("edited");
         long editedAt = edited instanceof Number ? ((Number) edited).longValue() : 0;
@@ -865,7 +538,7 @@ final class ArchiveModel {
                 .put("authorFlair", flair(record, "author_flair", true))
                 .put("authorInfo", redditor(author, text(record, "author_fullname"), icons))
                 .put("commentStats", JSONObject.NULL)
-                .put("content", content(body, true))
+                .put("content", content(body, true, record.optJSONObject("media_metadata")))
                 .put("createdAt", iso(created))
                 .put("distinguishedAs", "moderator".equals(record.optString("distinguished")) ? "MODERATOR"
                         : JSONObject.NULL)
@@ -879,14 +552,14 @@ final class ArchiveModel {
                 .put("isInitiallyCollapsed", false)
                 .put("isLocked", false)
                 .put("isOP", !deleted && author.equalsIgnoreCase(postAuthor))
-                .put("isRemoved", false)
+                .put("isRemoved", "MODERATOR".equals(removal))
                 .put("isSaved", false)
                 .put("isScoreHidden", false)
                 .put("isStickied", record.optBoolean("stickied"))
                 .put("isTranslatable", false)
                 .put("languageCode", JSONObject.NULL)
                 .put("permalink", base + id + "/")
-                .put("removedByCategory", JSONObject.NULL)
+                .put("removedByCategory", removal == null ? JSONObject.NULL : removal)
                 .put("score", record.optInt("score", 1))
                 .put("tombstone", JSONObject.NULL)
                 .put("voteState", "NONE");

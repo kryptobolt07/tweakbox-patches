@@ -65,6 +65,8 @@ final class Archive {
         Archive previous = current;
         current = new Archive();
         previous.activity.invalidate();
+        ArchiveStore kept = store();
+        if (kept != null) kept.clear();
         ActivityBadges.clear();
         ActivityFilters.clear();
     }
@@ -291,11 +293,24 @@ final class Archive {
             Object[] kept = answers.get(url);
             if (kept != null && System.currentTimeMillis() - (Long) kept[0] < KEEP_MS) return (JSONArray) kept[1];
         }
-        JSONArray data = share(url);
+        ArchiveStore store = store();
+        JSONArray data = store == null ? null : store.read(url.toString(), System.currentTimeMillis());
+        if (data == null) {
+            data = share(url);
+            if (data != null && store != null) store.write(url.toString(), data);
+        }
         if (data != null) {
             synchronized (answers) { answers.put(url, new Object[]{System.currentTimeMillis(), data}); }
         }
         return data;
+    }
+
+    private static volatile ArchiveStore store;
+
+    private static ArchiveStore store() {
+        ArchiveStore kept = store;
+        if (kept == null) kept = store = ArchiveStore.app();
+        return kept;
     }
 
     private JSONArray share(HttpUrl url) {
@@ -326,9 +341,9 @@ final class Archive {
     private JSONArray fetch(HttpUrl url) {
         int[] status = new int[1];
         JSONArray data = fetchOnce(url, status);
-        // The archive answers 422 when a query runs too long under load; one later try usually succeeds.
-        if (data == null && status[0] == 422) {
-            try { Thread.sleep(RETRY_MS); } catch (InterruptedException interrupted) {
+        // The archive answers 422 when a query runs past its time limit under load; a later try often succeeds.
+        for (int attempt = 1; data == null && status[0] == 422 && attempt <= RETRIES; attempt++) {
+            try { Thread.sleep(RETRY_MS * attempt); } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return null;
             }
@@ -338,6 +353,7 @@ final class Archive {
     }
 
     private static final long RETRY_MS = 800L;
+    private static final int RETRIES = 2;
 
     private JSONArray fetchOnce(HttpUrl url, int[] status) {
         if (!active()) return null;

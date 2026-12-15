@@ -73,4 +73,23 @@ public class RichTextTest {
         assertEquals("2", table.getJSONArray("c").getJSONArray(0).getJSONObject(1).getJSONArray("c")
                 .getJSONObject(0).getString("t"));
     }
+
+    @Test public void embeddedMediaBecomesMediaBlocks() throws Exception {
+        JSONObject metadata = new JSONObject()
+                .put("abc123", new JSONObject().put("status", "valid").put("e", "Image").put("m", "image/png")
+                        .put("s", new JSONObject().put("u", "https://preview.redd.it/abc123.png?width=640&amp;s=x")
+                                .put("x", 640).put("y", 480)))
+                .put("giphy|xyz", new JSONObject().put("status", "valid").put("e", "AnimatedImage").put("m", "image/gif")
+                        .put("s", new JSONObject().put("gif", "https://giphy.com/media/xyz/giphy.gif")
+                                .put("x", 200).put("y", 200)));
+        JSONArray blocks = new JSONObject(RichText.document("Look\n\n![img](abc123)\n\n![gif](giphy|xyz)", metadata))
+                .getJSONArray("document");
+        assertEquals("par", blocks.getJSONObject(0).getString("e"));
+        assertEquals("img", blocks.getJSONObject(1).getString("e"));
+        assertEquals("abc123", blocks.getJSONObject(1).getString("id"));
+        assertEquals("gif", blocks.getJSONObject(2).getJSONArray("c").getJSONObject(0).getString("e"));
+        // Without metadata the markdown stays as it was.
+        assertEquals("par", new JSONObject(RichText.document("![img](abc123)")).getJSONArray("document")
+                .getJSONObject(0).getString("e"));
+    }
 }
