@@ -1,3 +1,9 @@
+## [1.1.0-dev.16](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.15...v1.1.0-dev.16) (2026-12-15)
+
+### ✨ New Features
+
+* Add Reddit-style chat transitions, signed-out search and opt-in comment recovery ([46adebc](https://github.com/kryptobolt07/tweakbox-patches/commit/46adebcc710e29adc9adf77e52187f170b2b7533))
+
 ## [1.1.0-dev.15](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.14...v1.1.0-dev.15) (2026-12-15)
 
 ### 🐛 Bug Fixes
