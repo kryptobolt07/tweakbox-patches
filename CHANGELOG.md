@@ -1,3 +1,9 @@
+## [1.1.0-dev.13](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.12...v1.1.0-dev.13) (2026-12-15)
+
+### ✨ New Features
+
+* **reddit:** native Extra features settings, full-page chat details and smoother chat search ([721ada7](https://github.com/kryptobolt07/tweakbox-patches/commit/721ada761c067e97bcc7de4465b3d4bc9901bcf8))
+
 ## [1.1.0-dev.12](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.11...v1.1.0-dev.12) (2026-12-14)
 
 ### ✨ New Features

@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.1.0-dev.12** (`dev`) · **4 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.1.0-dev.13** (`dev`) · **4 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -10,7 +10,7 @@
 
 | Patch | Details |
 |---|---|
-| **Expanded chat details** | Adds quick actions and a chat's media, pins, links and members to Reddit's chat settings page. |
+| **Expanded chat details** | Turns a chat's settings page into one page with its people, actions, media, links and pins. |
 | **Search chat messages** | Adds scoped search on Chats home and inside Reddit conversations. |
 | **View posts signed out** | Loads mature posts this account cannot open from Reddit's public signed-out view, view only and inside the normal post screen, and hides the mature banner. |
 
