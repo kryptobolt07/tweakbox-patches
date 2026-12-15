@@ -110,6 +110,11 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 6. Open results and go back, with the gesture, slowly, cancelled halfway, and with the button. Reddit's Chats page never shows.
 7. Open ten old images from Media. Each ends up where other results do, not at the bottom edge.
 
+### Chat transition comparison
+
+- I04/I17. Open the same chat from Chats and from global search with Reddit-style transitions on. Compare frame recordings for centre pivot, scale and fade on entry and return. No sideways travel. Check the target is settled.
+- I05. Turn the option off. At 60 Hz and the highest available refresh, check the first change after Back, frame spacing, stationary results, restored date and no home flash. Test arrow, system Back, cancelled gesture, animation scale zero and rapid return. No phone measurements yet.
+
 ### On-demand fetching, limits, deleted accounts and transitions
 
 `20261215-034846-0FbK1N` (replaces `20261215-033439-4eYARF`), same patches, both applied with fingerprint validation. `./gradlew check buildAndroid` passed with **48 JVM tests**, 6 of them new: each cached message is written once, only new and changed ones later, limits, removal by Reddit during and between sessions, a failed write, and counts. 100,000 synthetic messages with the production tables took 24 MB. **Not tested on a phone.** Check on top of the lists below:

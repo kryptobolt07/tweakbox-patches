@@ -156,10 +156,10 @@ final class SettingsPage {
         }
         if (installed(activity, RECOVERY)) {
             section(list, ChatSearchUi.resource(activity, "string", RECOVERY));
-            list.addView(toggle("signed_out_search", ExtraFeatures.SIGNED_OUT_SEARCH));
             list.addView(toggle("archive", ExtraFeatures.ARCHIVE));
             list.addView(toggle("recover_threads", ExtraFeatures.RECOVER_THREADS));
             list.addView(toggle("recover_profiles", ExtraFeatures.RECOVER_PROFILES));
+            list.addView(toggle("recover_communities", ExtraFeatures.COMMUNITIES));
             list.addView(toggle("recovery_shapes", ExtraFeatures.SHAPES));
         }
         if (installed(activity, SIGNED_OUT)) {

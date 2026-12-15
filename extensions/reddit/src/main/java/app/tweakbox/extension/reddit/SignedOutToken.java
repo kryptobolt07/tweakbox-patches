@@ -138,7 +138,7 @@ final class SignedOutToken {
         return null;
     }
 
-    private static String buildUserAgent(Context context) {
+    static String buildUserAgent(Context context) {
         String version = "2026.49.0";
         try {
             PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);

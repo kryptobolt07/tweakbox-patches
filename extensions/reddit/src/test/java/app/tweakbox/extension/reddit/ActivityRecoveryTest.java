@@ -1,0 +1,74 @@
+package app.tweakbox.extension.reddit;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+import java.util.Arrays;
+import java.util.Collections;
+import static org.junit.Assert.*;
+
+public class ActivityRecoveryTest {
+    private static JSONObject post(String id) throws Exception {
+        return new JSONObject().put("id", id).put("author", "alex").put("created_utc", 500)
+                .put("title", "Example").put("subreddit", "news");
+    }
+
+    @Test public void bannerAndMixedFeedPreserveLivePostAndCursor() throws Exception {
+        JSONObject banner = new JSONObject().put("__typename", "ProfilesNoContentBannerUnit")
+                .put("profileNoContentType", "POST_VISITOR_FILTERED");
+        JSONObject live = new JSONObject().put("node", new JSONObject().put("groupId", "t3_1"));
+        JSONObject feed = new JSONObject().put("edges", new JSONArray().put(new JSONObject().put("node", banner)).put(live))
+                .put("pageInfo", ActivityRows.pageInfo("native"));
+        assertTrue(ActivityRows.append(feed, Arrays.asList(post("1"), post("2")), false, "Archive", "local"));
+        assertEquals("native", feed.getJSONObject("pageInfo").getString("endCursor"));
+        assertEquals(2, feed.getJSONArray("edges").length());
+        assertSame(live, feed.getJSONArray("edges").getJSONObject(0));
+        JSONObject item = feed.getJSONArray("edges").getJSONObject(1).getJSONObject("node");
+        assertEquals("CellGroup", item.getString("__typename"));
+        assertEquals("t3_2", item.getString("groupId"));
+        assertTrue(item.getJSONArray("cells").getJSONObject(1).getString("text").startsWith("Archive"));
+    }
+
+    @Test public void untouchedLiveRowsAndRecoveryPaging() throws Exception {
+        JSONObject feed = new JSONObject().put("edges", new JSONArray());
+        assertTrue(ActivityRows.append(feed, Collections.singletonList(post("1")), false, "Archive", "local"));
+        assertEquals("local", feed.getJSONObject("pageInfo").getString("endCursor"));
+        JSONObject data = ActivityRows.page(ActivityRecovery.POSTS, null, feed);
+        assertSame(feed, ActivityRows.connection(ActivityRecovery.POSTS, data));
+        Archive archive = Archive.session();
+        assertFalse(archive.activity.apply(archive, ActivityRecovery.POSTS, new JSONObject().put("username", "alex"), data));
+        assertFalse(archive.activity.apply(archive, ActivityRecovery.FEED, new JSONObject().put("subredditName", "news"),
+                new JSONObject().put("subredditV3", JSONObject.NULL)));
+    }
+
+    @Test public void unavailableVariantsAreExplicitAndReadOnly() throws Exception {
+        JSONObject user = new JSONObject().put("__typename", "DeletedRedditor").put("id", "t2_a");
+        assertTrue(ActivityHeaders.missingAccount(user));
+        assertFalse(ActivityHeaders.missingAccount(user.put("__typename", "Redditor")));
+        JSONObject account = ActivityHeaders.account("alex", "t2_a", "Archive", 500, 1, 0);
+        assertFalse(account.getBoolean("isAcceptingChats"));
+        assertFalse(account.getBoolean("isAcceptingFollowers"));
+        JSONObject sub = new JSONObject().put("__typename", "UnavailableSubreddit").put("id", "t5_b");
+        for (String reason : new String[]{"BANNED", "PRIVATE"}) assertTrue(ActivityHeaders.closed(sub.put("forbiddenReason", reason)));
+        for (String reason : new String[]{"QUARANTINED", "LEGAL_BLOCK", "AGE_RESTRICTED", "GATED", "UNKNOWN"}) {
+            assertFalse(ActivityHeaders.closed(sub.put("forbiddenReason", reason)));
+        }
+        assertTrue(ActivityHeaders.community("news", "t5_b", "Archive", 500).getBoolean("isPostingRestricted"));
+    }
+
+    @Test public void searchChecksAuthorAndPostType() throws Exception {
+        JSONObject author = new JSONObject().put("name", "Alex");
+        JSONObject item = new JSONObject().put("__typename", "SubredditPost").put("id", "t3_q")
+                .put("authorInfo", author).put("postTitle", "Title").put("createdAt", "2025-01-02T01:02:03Z")
+                .put("subreddit", new JSONObject().put("__typename", "Subreddit").put("name", "topic"));
+        JSONObject posts = new JSONObject().put("edges", new JSONArray().put(new JSONObject().put("node", item)))
+                .put("pageInfo", ActivityRows.pageInfo("older"));
+        JSONObject reply = new JSONObject().put("data", new JSONObject().put("search", new JSONObject()
+                .put("general", new JSONObject().put("posts", posts))));
+        assertEquals("older", ProfileSearch.decode(reply, "alex", false).next);
+        assertEquals("Title", ProfileSearch.decode(reply, "alex", false).records.get(0).getString("title"));
+        assertTrue(ProfileSearch.decode(reply, "other", false).records.isEmpty());
+        item.put("isNsfw", true);
+        assertTrue(ProfileSearch.decode(reply, "alex", false).records.isEmpty());
+    }
+}

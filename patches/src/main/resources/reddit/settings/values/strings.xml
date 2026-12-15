@@ -7,5 +7,5 @@
     <string name="tweakbox_reddit_settings_chat_search_summary">Search buttons in chats and on the Chats page</string>
     <string name="tweakbox_reddit_settings_history_section">Saved chat history</string>
     <string name="tweakbox_reddit_settings_reddit_slide">Use Reddit-style transitions</string>
-    <string name="tweakbox_reddit_settings_reddit_slide_summary">Slide results and the chat together when opening a chat or going back. Turn off for the shorter slide and fade.</string>
+    <string name="tweakbox_reddit_settings_reddit_slide_summary">Zoom and fade between search results and a chat, like Reddit’s Chats list. Turn off for a slide and fade.</string>
 </resources>

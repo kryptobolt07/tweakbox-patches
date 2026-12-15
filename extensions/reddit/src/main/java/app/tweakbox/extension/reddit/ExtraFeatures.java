@@ -15,8 +15,8 @@ final class ExtraFeatures {
     static final String ARCHIVE = "archive";
     static final String RECOVER_THREADS = "recover_threads";
     static final String RECOVER_PROFILES = "recover_profiles";
+    static final String COMMUNITIES = "recover_communities";
     static final String SHAPES = "recovery_shapes";
-    static final String SIGNED_OUT_SEARCH = "signed_out_search";
 
     private static volatile Context app;
     private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
@@ -40,7 +40,7 @@ final class ExtraFeatures {
     static void set(Context context, String key, boolean value) {
         bind(context);
         KNOWN.put(key, value);
-        if (!value && ARCHIVE.equals(key)) Archive.clear();
+        if (!value && (ARCHIVE.equals(key) || RECOVER_PROFILES.equals(key) || COMMUNITIES.equals(key))) Archive.clear();
         SharedPreferences preferences = preferences();
         if (preferences != null) preferences.edit().putBoolean(key, value).apply();
     }
@@ -58,7 +58,7 @@ final class ExtraFeatures {
 
     /** Applying a patch is the user's choice to have it, so features start on. The archive waits for consent. */
     static boolean startsOn(String key) {
-        return !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key);
+        return !COMMUNITIES.equals(key) && !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key);
     }
 
     private static SharedPreferences preferences() {

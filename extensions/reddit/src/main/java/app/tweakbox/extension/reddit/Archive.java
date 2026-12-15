@@ -45,22 +45,7 @@ final class Archive {
         }
     };
 
-    private final Map<String, String> profiles = new LinkedHashMap<String, String>(16, 0.75f, true) {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
-            return size() > 64;
-        }
-    };
-
-    synchronized boolean remember(String id, String user) {
-        if (!id.startsWith("t2_") || bare(id, "t2_") == null) return false;
-        profiles.put(id, user);
-        return true;
-    }
-
-    synchronized boolean validCursor(String id, String user) {
-        return user.equalsIgnoreCase(profiles.get(id));
-    }
-
+    final ActivityRecovery activity = new ActivityRecovery();
     private Archive() {}
 
     static Archive session() { return current; }
@@ -75,7 +60,9 @@ final class Archive {
 
     /** Forgets everything, as on an account switch. */
     static void clear() {
+        Archive previous = current;
         current = new Archive();
+        previous.activity.invalidate();
     }
 
     /**
@@ -140,7 +127,10 @@ final class Archive {
                 String id = record == null ? null : bare(record.optString("id", null), kind.prefix);
                 if (id == null) continue;
                 records.add(record);
-                if (author == null || author.equalsIgnoreCase(record.optString("author"))) cache.put(kind.prefix + id, record);
+                if ((author == null || author.equalsIgnoreCase(record.optString("author")))
+                        && (subreddit == null || subreddit.equalsIgnoreCase(record.optString("subreddit")))) {
+                    cache.put(kind.prefix + id, record);
+                }
             }
         }
         return records;

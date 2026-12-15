@@ -35,7 +35,9 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 
-`TweakboxNetwork` and `AppContext` are shared by recovery and Signed-Out View. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomSlide` supplies the Reddit-style motion curve for Chat Search.
+`TweakboxNetwork` and `AppContext` are shared by recovery and Signed-Out View. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomMotion` supplies the two chat motion curves. `ChatRoomCapture` captures the exiting chat during results restoration.
+
+`ProfileSearch.kt` hooks the profile search click. `ProfileActivity` uses Reddit theme resources for scoped search. `ProfileSearch.java` uses Reddit’s own persisted operation IDs. `ActivityRecovery`, `ActivityHeaders` and `ActivityRows` adapt profile and community replies. `ActivityIndex` shares reads and merges rows. `ActivityStream` tracks paging by source and tab.
 
 ## Targets & packaging
 

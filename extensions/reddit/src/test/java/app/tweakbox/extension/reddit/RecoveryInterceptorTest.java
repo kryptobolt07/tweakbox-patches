@@ -39,15 +39,18 @@ public class RecoveryInterceptorTest {
         assertFalse(ExtraFeatures.startsOn(ExtraFeatures.ARCHIVE));
         assertFalse(ExtraFeatures.startsOn(ExtraFeatures.SHAPES));
         assertFalse(ExtraFeatures.startsOn(ExtraFeatures.REDDIT_SLIDE));
-        assertTrue(ExtraFeatures.startsOn(ExtraFeatures.SIGNED_OUT_SEARCH));
+        assertFalse(ExtraFeatures.startsOn(ExtraFeatures.COMMUNITIES));
+        assertEquals(ORIGINAL, read("SearchPosts", ""));
+        assertEquals(ORIGINAL, read("SearchComments", ""));
         assertEquals(ORIGINAL, read("SubmittedComments", "native"));
         assertEquals(ORIGINAL, read("PostComments", ""));
         assertEquals(ORIGINAL, read("SomeMutation", ""));
-        assertEquals(3, requests.get());
+        assertEquals(5, requests.get());
     }
 
     @Test public void staleLocalCursorEndsWithoutContactingReddit() throws Exception {
         String reply = read("SubmittedComments", "tbx-archive:t2_x:500");
+        assertTrue(read("SubmittedPostsFeedSdui", "tbx-archive:unknown").contains("hasNextPage"));
         assertTrue(reply.contains("\"hasNextPage\":false"));
         assertEquals(0, requests.get());
     }

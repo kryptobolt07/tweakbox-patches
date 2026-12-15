@@ -682,6 +682,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         try {
             headerBackground = background;
             restoringHeader = pendingRestore != null;
+            if (isGlobal() && pendingRestore != null) motion.captureChat(content);
             build(background);
             directory.watch(directoryReady);
             observed = directory.snapshot;

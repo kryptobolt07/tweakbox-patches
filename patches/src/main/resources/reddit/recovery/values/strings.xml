@@ -2,14 +2,34 @@
 <resources>
     <string name="tweakbox_reddit_recovery_settings_section">Search and recovery</string>
     <string name="tweakbox_reddit_recovered_marker">Recovered from the archive</string>
-    <string name="tweakbox_reddit_settings_signed_out_search">Search signed out</string>
-    <string name="tweakbox_reddit_settings_signed_out_search_summary">Search public Reddit results without changing your login. If unavailable, retry with your account.</string>
     <string name="tweakbox_reddit_settings_archive">Use the archive</string>
     <string name="tweakbox_reddit_settings_archive_summary">Send post or comment IDs, time ranges and profile names you look up to Arctic Shift, a third-party archive. Archived text may be outdated.</string>
     <string name="tweakbox_reddit_settings_recover_threads">Deleted comments in threads</string>
     <string name="tweakbox_reddit_settings_recover_threads_summary">With the archive on, show labelled copies of deleted or removed comments.</string>
-    <string name="tweakbox_reddit_settings_recover_profiles">Hidden profile comments</string>
-    <string name="tweakbox_reddit_settings_recover_profiles_summary">With the archive on, show archived comments when a profile’s Comments tab is empty.</string>
+    <string name="tweakbox_reddit_settings_recover_profiles">Hidden profile activity</string>
+    <string name="tweakbox_reddit_settings_recover_profiles_summary">Find public posts and comments on filtered profiles. Search this activity from the profile. With the archive on, also check empty tabs and deleted or suspended accounts.</string>
     <string name="tweakbox_reddit_settings_recovery_shapes">Recovery diagnostics</string>
     <string name="tweakbox_reddit_settings_recovery_shapes_summary">Log response structure for profile and community screens on this device. Excludes text, names and IDs.</string>
+    <string name="tweakbox_reddit_settings_recover_communities">Archived community posts</string>
+    <string name="tweakbox_reddit_settings_recover_communities_summary">With the archive on, send banned or private community names to Arctic Shift to find historical public posts.</string>
+    <string name="tweakbox_reddit_public_marker">From Reddit search</string>
+    <string name="tweakbox_reddit_deleted_account">Deleted account</string>
+    <string name="tweakbox_reddit_unavailable_account">Unavailable account</string>
+    <string name="tweakbox_reddit_unavailable_community">Unavailable community</string>
+
+    <string name="tweakbox_reddit_back">Back</string>
+    <string name="tweakbox_reddit_activity_hint">Search u/%s</string>
+    <string name="tweakbox_reddit_reddit_search">Reddit search</string>
+    <string name="tweakbox_reddit_retry">Retry</string>
+    <string name="tweakbox_reddit_posts">Posts</string>
+    <string name="tweakbox_reddit_comments">Comments</string>
+    <string name="tweakbox_reddit_load_older">Load older</string>
+    <string name="tweakbox_reddit_activity_loading">Loading activity…</string>
+    <string name="tweakbox_reddit_activity_empty">No matching activity</string>
+    <string name="tweakbox_reddit_activity_end">End of available activity</string>
+    <string name="tweakbox_reddit_post">Post</string>
+    <string name="tweakbox_reddit_comment">Comment</string>
+    <string name="tweakbox_reddit_hidden">Hidden on profile · Reddit search</string>
+    <string name="tweakbox_reddit_removed">Deleted or removed · Archive</string>
+    <string name="tweakbox_reddit_archive_header">Archive preview. Dates and counts refer to loaded copies only.</string>
 </resources>

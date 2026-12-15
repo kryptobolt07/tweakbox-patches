@@ -42,6 +42,10 @@ Option B, in this order of sources:
 - **Not recovered:** content Reddit removed for legal reasons or on the author's request to erase it, where Reddit's reply says so (to confirm per reply type). Votes, replies, awards and joins stay with Reddit: a recovered item that Reddit no longer has is read-only.
 - **Storage:** recovered records live in memory for the session only, per account, and are dropped on account switch.
 
+## Profile search update · 2026-12-15
+
+Keep Reddit’s ordinary search signed in when the user is signed in. Scope public queries to profile activity. The user authorized a profile search replacement, so the search action opens a Reddit-themed Android view with Posts and Comments and a separate button for the original search. Native profile feeds, community pages and thread comments continue to use option B. Each selected tab can run one Reddit and one archive read concurrently. It shares identical work with native feed recovery.
+
 ## Consequences
 
 - Each surface needs the reply's operation name and field paths, found in the app and pinned per Reddit version. A Reddit schema change disables only that surface: the interceptor leaves a reply it cannot read untouched.

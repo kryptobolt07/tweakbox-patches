@@ -24,13 +24,10 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Fills Reddit's own replies with content Reddit hides or no longer serves (ADR 0019), so Reddit's own screens draw it:
- * search signed out, deleted comments in threads, and hidden profile comments. Replies it cannot read pass unchanged.
+ * thread comments, profiles and archived community feeds. Replies it cannot read pass unchanged.
  */
 final class RecoveryInterceptor implements Interceptor {
     private static final String LOG_TAG = "TweakboxRecover";
-    /** Search operations sent signed out when that switch is on. */
-    static final Set<String> SEARCH = new HashSet<>(Arrays.asList(
-            "SearchPosts", "SearchComments", "SearchPeople", "DynamicSearch", "SearchDynamicTypeahead"));
     /** Replies whose structure is logged once, to build the next recovery surfaces. */
     private static final Set<String> SHAPES = new HashSet<>(Arrays.asList(
             "UserProfileDetails", "SubredditInfoByName", "SubredditFeedSdui", "SubmittedPostsFeedSdui", "PostsByIds"));
@@ -49,9 +46,8 @@ final class RecoveryInterceptor implements Interceptor {
     private static final Set<String> SHAPED = Collections.synchronizedSet(new HashSet<>());
 
     static boolean isolatedRead(String op) {
-        if (SEARCH.contains(op)) return on(ExtraFeatures.SIGNED_OUT_SEARCH) && !SignedOutEntry.isLoggedOut();
         if (ThreadRecovery.OPERATIONS.contains(op)) return archiveOn(ExtraFeatures.RECOVER_THREADS);
-        return ProfileRecovery.COMMENTS.equals(op) && archiveOn(ExtraFeatures.RECOVER_PROFILES);
+        return ActivityRecovery.enabled(op);
     }
 
     @Override
@@ -61,26 +57,22 @@ final class RecoveryInterceptor implements Interceptor {
         if (op == null || !request.url().isHttps() || !"gql-fed.reddit.com".equals(request.url().host())) {
             return chain.proceed(request);
         }
-        boolean searching = SEARCH.contains(op);
-        boolean profile = ProfileRecovery.COMMENTS.equals(op);
+        boolean activity = ActivityRecovery.handles(op);
         boolean diagnose = SHAPES.contains(op) && on(ExtraFeatures.SHAPES);
         boolean recover = isolatedRead(op);
-        if (searching && recover && request.header(SignedOutInterceptor.ROUTE_HEADER) == null) {
-            return signedOutSearch(chain, request, op);
-        }
         JSONObject variables = null;
-        if (!recover && !diagnose && !profile) return chain.proceed(request);
+        if (!recover && !diagnose && !ActivityRecovery.feed(op)) return chain.proceed(request);
         Archive archive = Archive.session();
-        if (profile) {
+        if (activity) {
             JSONObject payload = requestJson(request);
             variables = payload == null ? null : payload.optJSONObject("variables");
-            if (variables != null && variables.optString("after", "").startsWith(ProfileRecovery.CURSOR)) {
+            if (ActivityRecovery.feed(op) && variables != null && variables.optString("after", "").startsWith(ProfileRecovery.CURSOR)) {
                 // Never send a local cursor to Reddit, even after disabling the archive or changing accounts.
-                return continuation(request, archive, variables, recover);
+                return continuation(request, archive, op, variables, recover);
             }
         }
         Response original = chain.proceed(request);
-        if ((!recover && !diagnose) || searching) return original;
+        if (!recover && !diagnose) return original;
         try {
             JSONObject reply = readJson(original);
             if (reply == null) return original;
@@ -89,21 +81,21 @@ final class RecoveryInterceptor implements Interceptor {
                 synchronized (SHAPED) {
                     if (SHAPED.size() < 32 && SHAPED.add(op + shape)) Log.i(LOG_TAG, "Shape " + op + " " + shape);
                 }
-                return original;
             }
-            if (!archive.active() || reply.has("errors") || !reply.has("data")) return original;
-            if (profile) {
-                if (variables == null || !variables.isNull("after")) return original;
-                String user = ProfileRecovery.username(variables);
-                JSONObject connection = ProfileRecovery.emptyConnection(reply);
-                if (user == null || connection == null) return original;
-                String id = reply.getJSONObject("data").getJSONObject("redditorInfoByName").optString("id", "");
-                if (!archive.remember(id, user) || !fillProfile(archive, user, 0, connection)) return original;
-                ProfileRecovery.bindCursor(connection, id);
+            if (!recover || reply.has("errors") || !reply.has("data") || Archive.session() != archive) return original;
+            if (activity) {
+                final JSONObject vars = variables;
+                final JSONObject data = reply.optJSONObject("data");
+                Future<Boolean> work = WORK.submit(() -> archive == Archive.session() && ActivityRecovery.enabled(op)
+                        && archive.activity.apply(archive, op, vars, data));
+                if (!work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS) || archive != Archive.session()
+                        || !ActivityRecovery.enabled(op)) return original;
+                return withBody(original, reply.toString());
             } else {
+                if (!archive.active()) return original;
                 ThreadRecovery.Plan plan = ThreadRecovery.plan(reply.optJSONObject("data"));
                 if (plan.gaps.isEmpty() || plan.postId == null) return original;
-                String label = marker();
+                String label = label("recovered_marker");
                 Future<Integer> work = WORK.submit(() -> {
                     if (!archive.active() || !on(ExtraFeatures.RECOVER_THREADS)) return 0;
                     Map<String, JSONObject> ids = archive.byIds(Archive.Kind.COMMENT, plan.ids());
@@ -124,57 +116,29 @@ final class RecoveryInterceptor implements Interceptor {
         }
     }
 
-    private static Response signedOutSearch(Chain chain, Request request, String op) throws IOException {
-        Response anonymous = null;
+    private static Response continuation(Request request, Archive archive, String op, JSONObject variables,
+                                         boolean recover) throws IOException {
         try {
-            anonymous = SignedOutInterceptor.anonymous(chain, request);
-            if (anonymous != null && anonymous.code() == 200) {
-                String head = anonymous.peekBody(1024).string();
-                if (head.matches("(?s).*\"data\"\\s*:\\s*\\{.*")) return anonymous;
-            }
-        } catch (IOException | RuntimeException offline) {
-            Log.w(LOG_TAG, "Public search failed for " + op);
-        }
-        if (anonymous != null) anonymous.close();
-        return chain.proceed(request);
-    }
-
-    private static boolean fillProfile(Archive archive, String user, long before, JSONObject connection)
-            throws Exception {
-        Future<List<JSONObject>> work = WORK.submit(() -> !on(ExtraFeatures.RECOVER_PROFILES) ? null
-                : archive.page(Archive.Kind.COMMENT, user, null, before));
-        List<JSONObject> records = work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS);
-        if (records == null || records.isEmpty() || !archive.active() || !on(ExtraFeatures.RECOVER_PROFILES)) {
-            return false;
-        }
-        return ProfileRecovery.fill(connection, records, marker(), user, before) > 0;
-    }
-
-    /** Local paging reuses the Redditor id from the original reply, with no repeat first-page call. */
-    private static Response continuation(Request request, Archive archive, JSONObject variables, boolean recover)
-            throws IOException {
-        try {
-            String user = ProfileRecovery.username(variables);
-            long before = ProfileRecovery.archiveBefore(variables);
-            String cursor = variables.optString("after").substring(ProfileRecovery.CURSOR.length());
-            String id = cursor.substring(0, Math.max(0, cursor.indexOf(':')));
-            JSONObject connection = new JSONObject();
-            ProfileRecovery.fill(connection, Collections.emptyList(), null);
-            if (recover && before > 0 && user != null && archive.validCursor(id, user)) {
+            JSONObject data = null;
+            if (recover) {
                 try {
-                    fillProfile(archive, user, before, connection);
-                    ProfileRecovery.bindCursor(connection, id);
+                    Future<JSONObject> work = WORK.submit(() -> archive.activity.continuation(archive, op, variables,
+                            archive == Archive.session() && ActivityRecovery.enabled(op)));
+                    data = work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS);
                 } catch (Exception failed) {
                     if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
-                    Log.w(LOG_TAG, "Archive page unavailable");
+                    Log.w(LOG_TAG, "Activity page unavailable");
                 }
             }
-            JSONObject profile = new JSONObject().put("__typename", "Redditor").put("id", id).put("comments", connection);
-            JSONObject reply = new JSONObject().put("data", new JSONObject().put("redditorInfoByName", profile));
+            if (data == null || archive != Archive.session() || !ActivityRecovery.enabled(op)) {
+                data = ActivityRows.page(op, "", new JSONObject().put("edges", new org.json.JSONArray())
+                        .put("dist", 0).put("pageInfo", ActivityRows.pageInfo(null)));
+            }
+            JSONObject reply = new JSONObject().put("data", data);
             return new Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
                     .header("Cache-Control", "no-store").body(ResponseBody.create(reply.toString(), JSON)).build();
         } catch (org.json.JSONException invalid) {
-            throw new IOException("Cannot build profile page", invalid);
+            throw new IOException("Cannot build activity page", invalid);
         }
     }
 
@@ -229,13 +193,13 @@ final class RecoveryInterceptor implements Interceptor {
         }
     }
 
-    private static String marker() {
+    static String label(String suffix) {
         Context context = SignedOutSession.appContext();
         if (context != null) {
             int id = context.getResources().getIdentifier(
-                    "tweakbox_reddit_recovered_marker", "string", context.getPackageName());
+                    "tweakbox_reddit_" + suffix, "string", context.getPackageName());
             if (id != 0) return context.getString(id);
         }
-        return "Recovered from the archive";
+        return suffix.replace('_', ' ');
     }
 }
