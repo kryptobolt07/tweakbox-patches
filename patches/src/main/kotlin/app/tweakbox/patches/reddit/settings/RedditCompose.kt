@@ -1,31 +1,36 @@
-package app.tweakbox.patches.reddit.signedout
+package app.tweakbox.patches.reddit.settings
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.methodCall
 import app.tweakbox.patches.reddit.chat.ComposeAndroidViewFingerprint
+import app.tweakbox.patches.reddit.chat.replaceBridge
 
-internal const val UI = "Lapp/tweakbox/extension/reddit/SignedOutCompose;"
+internal const val COMPOSE = "Lapp/tweakbox/extension/reddit/RedditCompose;"
 private const val HOST = "Lcom/reddit/screen/RedditComposeView;"
 private const val SENTIMENT = "Lcom/reddit/ui/compose/ds/BadgeSentiment;"
 private const val SLOT = "Lkotlin/jvm/functions/Function2;"
 private const val CALLBACK = "Lkotlin/jvm/functions/Function1;"
+private const val CLICK = "Lkotlin/jvm/functions/Function0;"
+private const val LIST_ITEM = "Lcom/reddit/ui/compose/ds/ListItemSize;"
 
-internal fun wireSignedOutCompose() {
+/** Reddit's own Compose host and design-system components, for every patch that draws Reddit UI. */
+internal fun wireRedditCompose() {
     val unit = Fingerprint(definingClass = "Lkotlin/Unit;", name = "<clinit>").match()
         .classDef.fields.single { it.type == "Lkotlin/Unit;" }
-    replaceSignedOutBridge(UI, "unit", 1) {
+    replaceBridge(COMPOSE, "unit", 1) {
         """
             sget-object v0, $unit
             return-object v0
         """
     }
-    replaceSignedOutBridge(UI, "create", 1) {
+    replaceBridge(COMPOSE, "create", 1) {
         """
             new-instance v0, $HOST
             invoke-direct {v0, p0}, $HOST-><init>(Landroid/content/Context;)V
             return-object v0
         """
     }
-    replaceSignedOutBridge(UI, "content", 0) {
+    replaceBridge(COMPOSE, "content", 0) {
         """
             check-cast p0, $HOST
             invoke-virtual {p0, p1}, $HOST->setContent($SLOT)V
@@ -38,7 +43,7 @@ internal fun wireSignedOutCompose() {
         returnType = "V",
     ).originalMethod
     val composer = badge.parameterTypes[6].toString()
-    replaceSignedOutBridge(UI, "renderBadge", 9) {
+    replaceBridge(COMPOSE, "renderBadge", 9) {
         """
             move-object v0, p0
             const/4 v1, 0
@@ -57,19 +62,34 @@ internal fun wireSignedOutCompose() {
             return-void
         """
     }
-    wireSettingsRow(composer)
+    wireToggleRow(composer)
+    wireEntryRow(composer)
+    val androidView = ComposeAndroidViewFingerprint.originalMethod
+    replaceBridge(COMPOSE, "renderAndroidView", 6) {
+        """
+            move-object v0, p0
+            const/4 v1, 0
+            move-object v2, p1
+            move-object v3, p2
+            check-cast v3, $composer
+            const/4 v4, 0
+            const/4 v5, 2
+            invoke-static/range {v0 .. v5}, $androidView
+            return-void
+        """
+    }
 }
 
-private fun wireSettingsRow(composer: String) {
+private fun wireToggleRow(composer: String) {
     val row = Fingerprint(
         parameters = listOf(
-            SLOT, "Z", CALLBACK, "L", "Z", SLOT, SLOT, "L", "Lcom/reddit/ui/compose/ds/ListItemSize;",
+            SLOT, "Z", CALLBACK, "L", "Z", SLOT, SLOT, "L", LIST_ITEM,
             "L", SLOT, "Lcom/reddit/ui/compose/ds/ListItemContentInset;", composer, "I", "I", "I",
         ),
         returnType = "V",
     ).originalMethod
     // Supply title, checked state and onCheckedChange. Let Reddit choose the remaining defaults.
-    replaceSignedOutBridge(UI, "renderRow", 16) {
+    replaceBridge(COMPOSE, "renderToggle", 16) {
         """
             move-object/from16 v0, p0
             move/from16 v1, p1
@@ -92,17 +112,36 @@ private fun wireSettingsRow(composer: String) {
             return-void
         """
     }
-    val label = ComposeAndroidViewFingerprint.originalMethod
-    replaceSignedOutBridge(UI, "renderLabel", 6) {
+}
+
+/** The plain row of Reddit's settings list: a title, an optional subtitle and a tap. */
+private object SettingsRowFingerprint : Fingerprint(
+    returnType = "V",
+    parameters = listOf(
+        "Ljava/lang/String;", CLICK, "L", "Z", "Ljava/lang/String;", SLOT, SLOT, "L", "Z", "L", "I", "I",
+    ),
+    filters = listOf(methodCall(definingClass = "Lcom/reddit/ui/compose/ds/y;", name = "d")),
+)
+
+private fun wireEntryRow(composer: String) {
+    val row = SettingsRowFingerprint.originalMethod
+    // Title, tap and subtitle are given. The flags ask Reddit's defaults for modifier, enabled, slots and options.
+    replaceBridge(COMPOSE, "renderEntry", 12) {
         """
             move-object v0, p0
-            const/4 v1, 0
-            move-object v2, p1
-            move-object v3, p2
-            check-cast v3, $composer
-            const/4 v4, 0
-            const/4 v5, 2
-            invoke-static/range {v0 .. v5}, $label
+            move-object v1, p2
+            const/4 v2, 0
+            const/4 v3, 0
+            move-object v4, p1
+            const/4 v5, 0
+            const/4 v6, 0
+            const/4 v7, 0
+            const/4 v8, 0
+            move-object v9, p3
+            check-cast v9, $composer
+            const/4 v10, 0
+            const/16 v11, 0x1ec
+            invoke-static/range {v0 .. v11}, $row
             return-void
         """
     }

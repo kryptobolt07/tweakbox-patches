@@ -28,6 +28,13 @@ final class ChatSearchTabs {
     static <T> void render(Activity activity, HorizontalScrollView tabScroller, LinearLayout tabStrip,
                            TextView singleTabHeading, List<T> tabs, T activeTab, boolean reveal,
                            Function<T, String> tabLabel, Consumer<T> selectTab) {
+        render(activity, tabScroller, tabStrip, singleTabHeading, tabs, activeTab, reveal, tabLabel, selectTab, false);
+    }
+
+    /** {@code even} shares the width equally, for a short fixed set of sections (contract I11 of chat details). */
+    static <T> void render(Activity activity, HorizontalScrollView tabScroller, LinearLayout tabStrip,
+                           TextView singleTabHeading, List<T> tabs, T activeTab, boolean reveal,
+                           Function<T, String> tabLabel, Consumer<T> selectTab, boolean even) {
         if (tabs.size() <= 1) {
             tabScroller.setVisibility(View.GONE);
             singleTabHeading.setVisibility(View.VISIBLE);
@@ -42,8 +49,9 @@ final class ChatSearchTabs {
         }
         if (!reuse) tabStrip.removeAllViews();
 
-        tabScroller.setFillViewport(false);
-        tabStrip.setPaddingRelative(dp(activity, 8), 0, dp(activity, 20), 0);
+        tabScroller.setFillViewport(even);
+        if (even) tabStrip.setPaddingRelative(0, 0, 0, 0);
+        else tabStrip.setPaddingRelative(dp(activity, 8), 0, dp(activity, 20), 0);
 
         View selectedView = null;
 
@@ -56,7 +64,8 @@ final class ChatSearchTabs {
                 item = new TabItem(activity);
                 item.setTag(tab);
                 item.setOnClickListener(v -> selectTab.accept(tab));
-                tabStrip.addView(item, new LinearLayout.LayoutParams(-2, dp(activity, 48)));
+                tabStrip.addView(item, even ? new LinearLayout.LayoutParams(0, dp(activity, 48), 1f)
+                        : new LinearLayout.LayoutParams(-2, dp(activity, 48)));
             }
             boolean selected = tab == activeTab;
             item.update(tabLabel.apply(tab), selected);
@@ -202,7 +211,7 @@ final class ChatSearchTabs {
                 return;
             }
             resize = ValueAnimator.ofInt(start, end);
-            resize.setDuration(160);
+            resize.setDuration(120);
             resize.addUpdateListener(a -> resizeTo((int) a.getAnimatedValue()));
             resize.start();
         }

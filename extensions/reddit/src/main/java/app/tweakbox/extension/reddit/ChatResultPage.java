@@ -41,6 +41,8 @@ final class ChatResultPage extends LinearLayout {
     boolean recents;
     boolean skeletons;
     String key;
+    /** The question these rows answer. A new question starts the list at the top. */
+    String question;
 
     ChatResultPage(Context ctx, int background, int limit, ChatSearchRows rows, Runnable onKeepSearching) {
         super(ctx);

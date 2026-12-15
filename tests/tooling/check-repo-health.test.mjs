@@ -624,3 +624,24 @@ test('M4-M5: execution plan validates IDs, deps, verify, status, pipe-in-backtic
   });
   assert.deepEqual(check(goodFull), { errors: [], warnings: [], reviews: [] });
 });
+
+test('interaction contracts: required for active specs with extension code, validated when present', (t) => {
+  const extension = '- **Extension:** `extensions/demo/src/main/java/app/demo/Thing.java`\n';
+  const header = '\n## Interaction contract\n\n| ID | Action | Expected result | Resets | Keeps | Budget | Check |\n|---|---|---|---|---|---|---|\n';
+  const spec = (status, extra, body) => fixture(t, { 'docs/specs/demo-thing.md': SPEC(status, extra, `\nValidated on 1.2.3.\n${body}`) });
+  const errs = (root) => check(root).errors;
+
+  assert.ok(has(errs(spec('shipped', extension, '')), 'contract-missing:'));
+  assert.ok(!has(errs(spec('brief', extension, '')), 'contract-missing:'));
+  assert.ok(!has(errs(spec('shipped', '- **Extension:** none\n', '')), 'contract-missing:'));
+  assert.ok(has(errs(spec('shipped', extension, '\n## Interaction contract\n\n<!-- later -->\n')), 'contract-empty:'));
+  assert.ok(has(errs(spec('shipped', extension, '\n## Interaction contract\n\n| ID | Action |\n|---|---|\n| I01 | Tap |\n')), 'contract-columns:'));
+
+  const bad = errs(spec('shipped', extension, `${header}| I01 | Tap filter | Results reset | scroll | query | 150 ms | test |\n| I01 | | | — | — | — | — |\n| X9 | Back | Previous state | — | all | — | device |\n`));
+  assert.ok(bad.some((e) => e.startsWith('contract-ids:') && e.includes('duplicate')));
+  assert.ok(bad.some((e) => e.startsWith('contract-ids:') && e.includes('malformed')));
+  assert.ok(bad.some((e) => e.startsWith('contract-cell:') && e.includes('Action')));
+
+  const good = spec('shipped', extension, `${header}| I01 | Tap filter | Results reset | scroll | query | 150 ms | test |\n`);
+  assert.deepEqual(errs(good).filter((e) => e.startsWith('contract-')), []);
+});

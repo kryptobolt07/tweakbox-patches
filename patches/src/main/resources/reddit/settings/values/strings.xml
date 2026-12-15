@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tweakbox_reddit_settings_title">Tweakbox</string>
-    <string name="tweakbox_reddit_settings_close">Done</string>
+    <string name="tweakbox_reddit_settings_title">Extra features</string>
+    <string name="tweakbox_reddit_settings_summary">Chat search, chat details and other additions</string>
+    <string name="tweakbox_reddit_settings_back">Back</string>
+    <string name="tweakbox_reddit_settings_chat_search">Search chat messages</string>
+    <string name="tweakbox_reddit_settings_chat_search_summary">Search buttons in chats and on the Chats page</string>
+    <string name="tweakbox_reddit_settings_chat_details">Expanded chat details</string>
+    <string name="tweakbox_reddit_settings_chat_details_summary">A chat\'s settings page shows its media, links, pins and members</string>
+    <string name="tweakbox_reddit_settings_history_section">Saved chat history</string>
 </resources>

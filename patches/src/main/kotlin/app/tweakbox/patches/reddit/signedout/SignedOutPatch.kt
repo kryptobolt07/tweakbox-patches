@@ -50,7 +50,6 @@ val signedOutViewPatch = patch(
             }
         }
 
-        wireSignedOutCompose()
         wireNetworkAndCache()
         wirePostDetailLifecycle()
         wireSessionAndLinks()

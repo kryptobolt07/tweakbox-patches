@@ -85,6 +85,7 @@ public final class ChatSearch {
 
     /** Called from the conversation header composable with its view state and composer. */
     public static void render(Object viewState, Object composer) {
+        if (!ExtraFeatures.search()) return;
         try {
             Snapshot snapshot = readSnapshot(viewState);
             renderAndroidView(CREATE_ROOM_BUTTON, new BindRoomButton(snapshot), composer);
@@ -147,6 +148,7 @@ public final class ChatSearch {
 
     /** Called from the top Column of Chats home V1 and V2 to insert the full-width launcher row. */
     public static void renderHome(Object viewState, Object composer) {
+        if (!ExtraFeatures.search()) return;
         try {
             HomeBinding binding = HOME_BINDINGS.get(viewState);
             renderFullWidthAndroidView(CREATE_HOME_LAUNCHER, new BindHomeLauncher(binding), composer);

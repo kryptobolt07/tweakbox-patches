@@ -1,7 +1,7 @@
 # Reddit — Chat Search implementation and verification
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-14`
+- **Updated:** `2026-12-15`
 - **Verified:** `2026.49.0`
 - **Summary:** Redesign tasks, prototype evidence, offline checks and remaining device tests.
 
@@ -43,6 +43,7 @@ C02 adds persistence to the shared C03 reader. C05 makes it automatic. A and B r
 | C05 | Automatic history, settings, recovered names, titles and old chats | ChatDirectory.java, ChatStorage.java, ChatNames.java, ChatSettings.java, TweakboxSettingsPatch.kt | C02, C04 | `ChatNamesTest`, `ChatHistoryStoreTest`, L3 phone pass | done |
 | C06 | On-demand fetching, storage/age limits, deleted-account search & smooth transitions | ChatDemand.java, ChatDirectory.java, ChatHistoryCursor.java, ChatStorage.java, ChatPreferences.java, ChatSettings.java, ChatSearchMode.java, ChatSearchMotion.java | C05 | Unit tests (frontier order, date seeking, reaches, limits, migration, deleted), L3 phone pass | doing |
 | C07 | Scoped filters, last messages, deleted marker, ring, date sheet, sections, covered return and settled jumps | ChatQuery.java, ChatDirectory.java, ChatPreview.java, ChatClearButton.java, DateSheet.java, ChatResultPage.java, ChatSectionPager.java, ChatReturn.kt, ChatJump.java | C06 | `ChatHistoryTest`, `ChatPreviewTest`, `ChatJumpTest`, L3 phone pass | doing |
+| C08 | Contract fixes: scroll reset per question, faster motion, deferred underline slide, top-edge loading bar, aspect-ratio media rows, Extra features switch | ChatSearchMode.java, ChatResultPage.java, ChatSearchMotion.java, ChatSectionPager.java, ChatLoadingBar.java, ChatMediaRows.java, ChatSearchRows.java, ExtraFeatures.java | C07 | `ChatMediaRowsTest`, [contract](contract.md) I01–I12 on the phone | doing |
 | C02 | Persist normalized rows and stream coverage per account | [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) | C01 | H2–H5, restart and rollback fixtures passed, L3 pending | doing |
 
 See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](verification.md).
@@ -66,7 +67,9 @@ See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](
 ## Dead ends
 
 - `@v2026.49.0` Covering Chats home only once its launcher row was attached again came too late on the way back: Reddit draws the screen below when the gesture starts. Hook the gesture and the removal ([hooks](hooks.md)).
-- `@v2026.49.0` A loading line under the section tabs competed with the underline of the active tab. Loading belongs to the search, so it is a ring in the search field.
+- `@v2026.49.0` A loading line under the section tabs competed with the underline of the active tab. A ring in the search field then read as a stray spinner. Loading is now a thin bar along the top edge of the search header, away from the tabs.
+- `@v2026.49.0` Comparing a page's results with the ones on screen to decide whether to reset its scroll missed a new filter whose results were already shown. Each page remembers the question it last answered, and a different question starts at the top.
+- `@v2026.49.0` Fixed square media cells cropped wide and tall images. Rows of up to four items now share one height and keep each item's aspect ratio (`ChatMediaRows`).
 - `@v2026.49.0` Activity dots marked every day that had a message in memory, which on a busy account is every day. They are gone.
 - `@v2026.49.0` Sending a jump once can leave an old message at the bottom. The likely cause is that Reddit loads the page around it before anything newer. `ChatJump` sends the jump once more when later messages arrive, within 1.5 seconds. Not confirmed on a phone.
 - `@v2026.49.0` Downloading every chat's history in the background while Chats home or search was visible wasted bandwidth, battery and disk on large accounts. Fetch only what the open search needs (`ChatDemand`), read whole chats only inside a room or `In chat`, and let the user cap storage size and age in settings ([ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md)).

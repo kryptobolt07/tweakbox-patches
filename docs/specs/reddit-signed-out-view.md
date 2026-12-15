@@ -1,7 +1,7 @@
 # Reddit — Signed-Out View
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-14`
+- **Updated:** `2026-12-15`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Show mature posts the account cannot open by replacing Reddit's withheld reply with the public signed-out one, inside the normal Post Detail screen and limited to that post.
@@ -38,6 +38,17 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 - **Must:** Keep the public reply out of the stored feed, until shortly after the screen closes.
 - **Must:** Ship as an opt-in patch (`default = false`) pinned to `COMPATIBILITY_REDDIT`.
 
+## Interaction contract
+
+| ID | Action | Expected result | Resets | Keeps | Budget | Check |
+|---|---|---|---|---|---|---|
+| I01 | Open a withheld mature post (option on) | Post Detail shows the post and comments with the pill. No error frame first | — | Feed scroll and the signed-in account | Reddit's own load plus one request | X2 |
+| I02 | Tap reply, vote, join or award on that post | Nothing is sent. A short notice says *"Signed-out view is read-only"* | — | The post as shown | Notice within one frame | X5 |
+| I03 | Press Back from that post | The feed returns signed in. The next post opens signed in | Signed-out routing for that post | Feed scroll | Reddit's own Back | X3, X5 |
+| I04 | Open a post the account can open | It stays signed in and fully usable, only the mature banner hidden | — | Everything | No extra request | X4 |
+| I05 | Turn *Open mature posts signed out* off in Reddit's Settings › Extra features | Withheld posts show Reddit's own error again. No request goes signed out | Saved choice | Every other setting | Applies to the next post opened | X6, X7 |
+| I06 | Reopen Extra features after a restart | The toggle shows the saved choice | — | The choice | — | X7 |
+
 ## Native integration
 
 | Concern | Decision |
@@ -48,7 +59,7 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 | Lifecycle | Post Detail creation, attach and detach bound the state. A screen that never attaches stops counting after 10 s. |
 | Reply bar | `SignedOutSession.replyBarNotice` runs where Reddit builds the bar's state. It sets the disabled flag Reddit uses for promoted posts and the label, matched by post id. |
 | Cache | Calls for a signed-out post use `NetworkOnly` and `doNotStore`. `updateCachedLink` is skipped for it. |
-| Theming & accessibility | Reddit renders the post. The pill, settings entry and toggle use Reddit's own Compose components through `RedditComposeView`. |
+| Theming & accessibility | Reddit renders the post. The pill and toggle use Reddit's own Compose components through `RedditComposeView`. The toggle lives in Reddit's Settings › *Extra features*, a row of Reddit's own settings list shared with the chat features. |
 | Morphe coexistence | Morphe's 84 Reddit patches do not route Post Detail through anonymous tokens (S7). |
 
 ## Data, protocol & privacy
@@ -92,25 +103,22 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 | `PostDetailScreenArgumentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:118` | `name(toString)`, `string("PostDetailScreenArguments(analyticsScreenData=")`, `string(", linkKindWithId=")` |
 | `CommentComposerUiStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:124` | `name(toString)`, `string("CommentComposerElementUiState(isLocked=")`, `string(", promotedComposerDisabled=")` |
 | `CommentComposerParamsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:130` | `name(toString)`, `string("CommentComposerParams(subredditId=")`, `string(", postId=")` |
-| `unit` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:13` | `class(Lkotlin/Unit;)`, `name(<clinit>)` |
-| `badge` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:35` | `string("Badge")`; returns `V` |
-| `row` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutCompose.kt:64` | returns `V` |
-| `paramsField` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:227` | `class(Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;)`, `name(<init>)` |
-| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:238` | `call(<init>)` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:274` | — |
+| `paramsField` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:226` | `class(Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;)`, `name(<init>)` |
+| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:237` | `call(<init>)` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:273` | — |
 
 ### Hooks & extension bridges (from Kotlin)
 
 | Fingerprint | Source | Extension calls |
 |---|---|---|
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:79` | `SignedOutSession.installInterceptor(Lokhttp3/OkHttpClient\$Builder;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:87` | `SignedOutSession.routeFor(Ljava/lang/Object;)Ljava/lang/String`, `SignedOutSession.withRoute(Ljava/util/Map;Ljava/lang/String;)Ljava/util/Map`, `SignedOutSession.isSignedOutRoute(Ljava/lang/String;)Z` |
-| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:119` | `SignedOutSession.skipsCache(Ljava/lang/Object;)Z` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:145` | `SignedOutSession.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:150` | `SignedOutSession.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:158` | `SignedOutEntry.observeSession(Ljava/lang/Object;)V` |
-| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:210` | `SignedOutSession.hidesMatureBanner(Ljava/lang/Object;)Z` |
-| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:252` | `SignedOutSession.replyBarNotice(Ljava/lang/Object;)Ljava/lang/String` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:78` | `SignedOutSession.installInterceptor(Lokhttp3/OkHttpClient\$Builder;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:86` | `SignedOutSession.routeFor(Ljava/lang/Object;)Ljava/lang/String`, `SignedOutSession.withRoute(Ljava/util/Map;Ljava/lang/String;)Ljava/util/Map`, `SignedOutSession.isSignedOutRoute(Ljava/lang/String;)Z` |
+| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:118` | `SignedOutSession.skipsCache(Ljava/lang/Object;)Z` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:144` | `SignedOutSession.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:149` | `SignedOutSession.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:157` | `SignedOutEntry.observeSession(Ljava/lang/Object;)V` |
+| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:209` | `SignedOutSession.hidesMatureBanner(Ljava/lang/Object;)Z` |
+| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:251` | `SignedOutSession.replyBarNotice(Ljava/lang/Object;)Ljava/lang/String` |
 <!-- code-ref:end -->
 
 ## Expectations
@@ -123,7 +131,7 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 | X4 | A mature post the account can open stays signed in, without the banner | L3 | Vote state and reply box present | Pending |
 | X5 | Writes on a signed-out post are stopped. Back restores them elsewhere | L3 | `Blocked signed-out write` log line | Pending |
 | X6 | A post the public view also withholds keeps Reddit's own error. Option off changes nothing | L3 | Device pass | Pending |
-| X7 | Settings opens, and the Tweakbox toggle works and persists | L3 | Device pass | Pending |
+| X7 | Settings › Extra features opens, and the toggle works and persists | L3 | Device pass | Pending |
 | X8 | The reply bar is disabled on a signed-out post only, and works again elsewhere | L3 | Device pass | Pending |
 
 ## Dead ends

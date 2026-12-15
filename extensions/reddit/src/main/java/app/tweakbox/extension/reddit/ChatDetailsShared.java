@@ -17,30 +17,28 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The newest media, pins and links of a chat, and the members of a group. It shows what search has and requests
- * nothing. "See all" opens the same section in search, which loads the rest.
+ * What a chat shared and, for groups, who is in it (contract I03 to I06, I11). It shows what search has saved and
+ * pages through it in place. When nothing is saved yet it can ask for older messages of this chat only.
  */
 final class ChatDetailsShared extends LinearLayout
-        implements ChatDetails.Block, ChatSectionPager.Host, ChatSearchRows.Callback {
-    /** Named like the sections of search. */
+        implements ChatSectionPager.Host, ChatSearchRows.Callback {
     enum Section {
-        MEMBERS("tab_members", "no_members", 6), MEDIA("tab_media", "details_no_media", 9),
-        PINS("tab_pins", "empty_pins", 4), LINKS("tab_links", "details_no_links", 4);
+        MEMBERS("tab_members", "no_members", 20), MEDIA("tab_media", "details_no_media", 12),
+        PINS("tab_pins", "details_no_pins", 8), LINKS("tab_links", "details_no_links", 8);
 
         final String title, empty;
-        final int shown;
+        final int page;
 
-        Section(String title, String empty, int shown) {
+        Section(String title, String empty, int page) {
             this.title = title;
             this.empty = empty;
-            this.shown = shown;
+            this.page = page;
         }
     }
 
@@ -50,6 +48,8 @@ final class ChatDetailsShared extends LinearLayout
     private final TextView heading;
     private final ChatSectionPager pager;
     private final Map<Section, LinearLayout> pages = new EnumMap<>(Section.class);
+    /** How many items each section shows. Kept while the page shows the same chat. */
+    private final Map<Section, Integer> shown = new EnumMap<>(Section.class);
     private final Runnable changed = () -> ui.post(this::load);
     private ChatDetails.Target target;
     private ChatDirectory directory;
@@ -59,17 +59,17 @@ final class ChatDetailsShared extends LinearLayout
     private ChatCache cache;
     private ChatBrowse shared;
     private List<ChatPeople.Member> members = Collections.emptyList();
+    private boolean asking;
 
     ChatDetailsShared(Context context) {
         super(context);
         setOrientation(VERTICAL);
-        setPadding(0, dp(context, 16), 0, 0);
         setVisibility(GONE);
         scroller = new HorizontalScrollView(context);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.setFocusable(false);
         strip = new ChatSearchTabs.Strip(context);
-        scroller.addView(strip, new FrameLayout.LayoutParams(-2, -2));
+        scroller.addView(strip, new FrameLayout.LayoutParams(-1, -2));
         addView(scroller, new LayoutParams(-1, -2));
         heading = text(context, "Body.Small");
         heading.setVisibility(GONE);
@@ -81,22 +81,37 @@ final class ChatDetailsShared extends LinearLayout
         addView(pager, new LayoutParams(-1, -2));
     }
 
-    @Override public void bind(ChatDetails.Target next, Boolean notifications) {
-        if (next == null ? target == null : next.same(target)) return;
+    void bind(ChatDetails.Target next) {
+        // Sections need a chat that search has seen.
+        if (next != null && next.session == null) next = null;
+        if (next == null ? target == null : next.same(target)) {
+            target = next;
+            return;
+        }
         stop();
         target = next;
         setVisibility(next == null ? GONE : VISIBLE);
         pager.removeAllViews();
         pages.clear();
+        shown.clear();
         cache = null;
         shared = null;
         members = Collections.emptyList();
         if (next == null) return;
-        sections = next.group ? Arrays.asList(Section.values())
-                : Arrays.asList(Section.MEDIA, Section.PINS, Section.LINKS);
+        sections = sections(false);
         active = turnedFrom = null;
         select(sections.get(0), 0);
         if (isAttachedToWindow()) start();
+    }
+
+    /** Pins only when the chat has any. Reddit lets people pin messages, and most chats never do. */
+    private List<Section> sections(boolean pins) {
+        List<Section> out = new ArrayList<>();
+        if (target.group) out.add(Section.MEMBERS);
+        out.add(Section.MEDIA);
+        out.add(Section.LINKS);
+        if (pins) out.add(Section.PINS);
+        return out;
     }
 
     @Override protected void onAttachedToWindow() {
@@ -122,7 +137,11 @@ final class ChatDetailsShared extends LinearLayout
 
     private void stop() {
         ui.removeCallbacksAndMessages(null);
-        if (directory != null) directory.unwatch(changed);
+        if (directory != null) {
+            directory.unwatch(changed);
+            if (asking) directory.demand(this, null, 0);
+        }
+        asking = false;
         if (worker != null) worker.close();
         directory = null;
         worker = null;
@@ -144,12 +163,18 @@ final class ChatDetailsShared extends LinearLayout
                         chat.group ? ChatQuery.ScopeKind.GROUP : ChatQuery.ScopeKind.DIRECT, chat.room, "");
                 ChatBrowse found = new ChatBrowse(loaded.search(all, chat.room, () -> Thread.currentThread().isInterrupted()));
                 List<ChatPeople.Member> people = chat.group
-                        ? mine.findRoomMembers(model, loaded, "") : Collections.emptyList();
+                        ? hostsFirst(mine.findRoomMembers(model, loaded, "")) : Collections.emptyList();
                 ui.post(() -> {
                     if (worker != mine) return;
                     cache = loaded;
                     shared = found;
                     members = people;
+                    List<Section> next = sections(!found.pins.isEmpty());
+                    if (!next.equals(sections)) {
+                        sections = next;
+                        if (!sections.contains(active)) select(sections.get(0), 0);
+                        else renderTabs(false);
+                    }
                     for (Section section : pages.keySet()) fill(section);
                 });
             } catch (InterruptedException closed) {
@@ -158,6 +183,12 @@ final class ChatDetailsShared extends LinearLayout
                 ChatSearch.logFailure("Could not list what a chat shared", exception);
             }
         });
+    }
+
+    private static List<ChatPeople.Member> hostsFirst(List<ChatPeople.Member> all) {
+        List<ChatPeople.Member> out = new ArrayList<>(all);
+        Collections.sort(out, (a, b) -> a.host != b.host ? a.host ? -1 : 1 : a.name.compareToIgnoreCase(b.name));
+        return out;
     }
 
     private void select(Section next, int step) {
@@ -171,9 +202,13 @@ final class ChatDetailsShared extends LinearLayout
             pager.addView(page, new FrameLayout.LayoutParams(-1, -2));
             fill(next);
         }
-        ChatSearchTabs.render(ChatSearchMode.activity(getContext()), scroller, strip, heading, sections, active, true,
-                section -> getContext().getString(string(getContext(), section.title)), this::tapped);
+        renderTabs(true);
         pager.show(page, step);
+    }
+
+    private void renderTabs(boolean reveal) {
+        ChatSearchTabs.render(ChatSearchMode.activity(getContext()), scroller, strip, heading, sections, active, reveal,
+                section -> getContext().getString(string(getContext(), section.title)), this::tapped, true);
     }
 
     private void tapped(Section next) {
@@ -198,28 +233,36 @@ final class ChatDetailsShared extends LinearLayout
 
     @Override public void moved(float remaining) { strip.move(turnedFrom, remaining); }
 
-    private List<ChatSearchRows.Item> rows(Section section) {
+    private int limit(Section section) {
+        Integer known = shown.get(section);
+        return known == null ? section.page : known;
+    }
+
+    /** All items of a section, and whether there are more than it shows. */
+    private List<ChatSearchRows.Item> rows(Section section, boolean[] more) {
         List<ChatSearchRows.Item> out = new ArrayList<>();
-        int room = section.shown;
+        int room = limit(section);
         switch (section) {
             case MEMBERS:
                 for (ChatPeople.Member member : members) if (out.size() < room) out.add(ChatSearchRows.Item.person(member));
+                more[0] = members.size() > room;
                 break;
             case MEDIA:
-                int end = Math.min(room, shared.media.size());
-                for (int i = 0; i < end; i += 3) {
-                    out.add(ChatSearchRows.Item.mediaRow(shared.media.subList(i, Math.min(end, i + 3))));
-                }
+                out.addAll(ChatSearchRows.Item.media(shared.media.subList(0, Math.min(room, shared.media.size()))));
+                more[0] = shared.media.size() > room;
                 break;
             case PINS:
                 for (ChatSearchIndex.Match pin : shared.pins) if (out.size() < room) out.add(ChatSearchRows.Item.pin(pin));
+                more[0] = shared.pins.size() > room;
                 break;
             case LINKS:
+                int links = 0;
                 for (ChatSearchIndex.Match match : shared.links) {
                     for (ChatQuery.LinkHit link : match.message.links) {
-                        if (out.size() < room) out.add(ChatSearchRows.Item.link(match, link, false));
+                        if (links++ < room) out.add(ChatSearchRows.Item.link(match, link, false));
                     }
                 }
+                more[0] = links > room;
                 break;
         }
         return out;
@@ -228,41 +271,72 @@ final class ChatDetailsShared extends LinearLayout
     private void fill(Section section) {
         LinearLayout page = pages.get(section);
         page.removeAllViews();
+        Context context = getContext();
         if (shared == null) {
-            page.addView(section == Section.MEDIA ? ChatSkeletons.mediaRow(getContext())
-                    : ChatSkeletons.chatRow(getContext()));
+            page.addView(section == Section.MEDIA ? ChatSkeletons.mediaRow(context) : ChatSkeletons.chatRow(context));
             return;
         }
-        ChatSearchRows rows = new ChatSearchRows(getContext(), target.session, this);
+        boolean[] more = {false};
+        ChatSearchRows rows = new ChatSearchRows(context, target.session, this);
         rows.setIdentityContext(cache.currentUserId, cache.roomById, cache);
-        rows.update(rows(section), Collections.emptyList());
+        rows.update(rows(section, more), Collections.emptyList());
         for (int i = 0; i < rows.getCount(); i++) {
             ChatSearchRows.Item item = rows.getItem(i);
             View row = rows.getView(i, null, page);
             if (item.type != ChatSearchRows.TYPE_MEDIA_ROW) {
-                row.setForeground(getContext().getDrawable(
-                        attribute(getContext(), android.R.attr.selectableItemBackground)));
+                row.setForeground(context.getDrawable(attribute(context, android.R.attr.selectableItemBackground)));
                 row.setOnClickListener(v -> clicked(item));
             }
             page.addView(row, new LayoutParams(-1, -2));
         }
-        if (rows.getCount() == 0) {
-            TextView empty = text(getContext(), "Body.Small");
-            empty.setText(string(getContext(), section.empty));
-            empty.setTextColor(color(getContext(), "rdt_meta_text_color"));
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(getContext(), 16), dp(getContext(), 24), dp(getContext(), 16), dp(getContext(), 8));
-            page.addView(empty, new LayoutParams(-1, -2));
+        if (more[0]) {
+            page.addView(link(context, "details_show_more", () -> {
+                shown.put(section, limit(section) + section.page);
+                fill(section);
+            }), new LayoutParams(-1, -2));
         }
-        TextView more = text(getContext(), "Body.Small");
-        more.setText(string(getContext(), rows.getCount() == 0 ? "details_look" : "details_see_all"));
-        more.setTextColor(ChatSearchUi.accent(getContext()));
-        more.setTypeface(more.getTypeface(), android.graphics.Typeface.BOLD);
-        more.setGravity(Gravity.CENTER);
-        more.setMinHeight(dp(getContext(), 48));
-        more.setForeground(getContext().getDrawable(attribute(getContext(), android.R.attr.selectableItemBackground)));
-        more.setOnClickListener(v -> target.leave(ChatErrand.search(target.room, section.name())));
-        page.addView(more, new LayoutParams(-1, -2));
+        if (section == Section.MEMBERS && target.state.canSeeMembers) {
+            page.addView(link(context, "details_member_list", target::members), new LayoutParams(-1, -2));
+        }
+        if (rows.getCount() > 0 || section == Section.MEMBERS) return;
+        TextView empty = text(context, "Body.Small");
+        empty.setText(string(context, section.empty));
+        empty.setTextColor(color(context, "rdt_ds_color_tone2"));
+        empty.setGravity(Gravity.CENTER);
+        empty.setPadding(dp(context, 16), dp(context, 24), dp(context, 16), dp(context, 4));
+        page.addView(empty, new LayoutParams(-1, -2));
+        boolean loading = asking && directory != null && directory.progress() == ChatDirectory.Progress.LOADING;
+        if (loading) {
+            TextView working = text(context, "Body.Small");
+            working.setText(string(context, "details_loading_older"));
+            working.setTextColor(color(context, "rdt_ds_color_tone2"));
+            working.setGravity(Gravity.CENTER);
+            working.setMinHeight(dp(context, 48));
+            page.addView(working, new LayoutParams(-1, -2));
+        } else if (!asking && directory != null && directory.canFetch()) {
+            page.addView(link(context, "details_load_older", this::askForOlder), new LayoutParams(-1, -2));
+        }
+    }
+
+    /** Older messages of this chat only, as search would fetch them. Released when the page goes away. */
+    private void askForOlder() {
+        if (directory == null || target == null) return;
+        asking = true;
+        directory.demand(this, ChatDemand.chats("details:" + target.room, Collections.singleton(target.room),
+                ChatHistoryCursor.Window.ALL), 0);
+        for (Section section : pages.keySet()) fill(section);
+    }
+
+    private static TextView link(Context context, String text, Runnable click) {
+        TextView view = text(context, "Body.Small");
+        view.setText(string(context, text));
+        view.setTextColor(color(context, "rdt_ds_color_tone1"));
+        view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
+        view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(context, 48));
+        view.setForeground(context.getDrawable(attribute(context, android.R.attr.selectableItemBackground)));
+        view.setOnClickListener(v -> click.run());
+        return view;
     }
 
     private void clicked(ChatSearchRows.Item item) {

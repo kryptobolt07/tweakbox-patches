@@ -180,7 +180,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 && progress == ChatDirectory.Progress.LOADING;
         // While a chat opens, the ring shows that instead.
         if (navigating) return;
-        clear.setBusy(draftFilter == null && !readFailed
+        progressBar.setBusy(draftFilter == null && !readFailed
                 && (loading || (isGlobal() && listing) || messages));
     }
 
@@ -349,6 +349,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     private Tab lastRevealedTab;
     private EditText input;
     private ChatClearButton clear;
+    private ChatLoadingBar progressBar;
     private FrameLayout slidersAnchor;
     private ImageView slidersIcon;
     private TextView slidersBadge;
@@ -548,7 +549,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         if (navigatingRoomId != null && !navigatingRoomId.equals(chat.roomId)) return;
         destinationFilled |= !chat.messages.isEmpty();
         // Its movement would look like the chat still changing.
-        if (destinationLoaded()) clear.setBusy(false);
+        if (destinationLoaded()) progressBar.setBusy(false);
         if (homeState != null) homeState.arrived(ChatSearch.model(chat));
         if (destinationWatch != null) return;
         destinationWatch = new DestinationWatch(chatHeader);
@@ -559,7 +560,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
     /** Follows the covered chat frame by frame until it has come to rest. */
     private final class DestinationWatch implements Runnable, android.view.ViewTreeObserver.OnDrawListener {
-        private static final long QUIET_MS = 100, SETTLE_MS = 450, WITHOUT_TARGET_MS = 1200, HOME_MS = 1200;
+        private static final long QUIET_MS = 48, SETTLE_MS = 240, WITHOUT_TARGET_MS = 700, HOME_MS = 650;
         private final View chatHeader;
         private final int[] place = new int[2];
         private final long started = android.os.SystemClock.uptimeMillis();
@@ -611,7 +612,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         if (!navigating || closing || revealing) return;
         revealing = true;
         stopDestinationWatch();
-        clear.setBusy(false);
+        progressBar.setBusy(false);
         motion.slideInChat(content, root, header, panel, headerBackground, this::completeNavigation);
     }
 
@@ -827,6 +828,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         ChatSearch.clearNavigatingGlobal(this);
         ui.removeCallbacksAndMessages(null);
         motion.dispose(root, header, panel, bar);
+        if (progressBar != null) progressBar.dispose();
         directory.unwatch(directoryReady);
         directory.attend(this, false, true);
         directory.demand(this, null, 0);
@@ -870,6 +872,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         FrameLayout.LayoutParams headerParams = new FrameLayout.LayoutParams(-1, geometry.height);
         headerParams.topMargin = geometry.top;
         root.addView(header, headerParams);
+        progressBar = new ChatLoadingBar(header, accent(ctx), dp(ctx, 2));
 
         back = iconButton(ctx, "icon_arrow_back_24", iconColor, "close");
         back.setOnClickListener(v -> onBack());
@@ -1982,6 +1985,16 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         rebuildTabs();
         renderWarning();
 
+        // A new question gets a new answer from the top. The same question keeps each section where it was.
+        String asked = queryText + "\0" + activeFilters.signature();
+        if (!asked.equals(page.question)) {
+            if (page.question != null && pendingScrollRestore == null) {
+                resetScroll = true;
+                if (page.limit > PAGE_SIZE) renderedLimit = PAGE_SIZE;
+            }
+            page.question = asked;
+        }
+
         // In a room, focusing the empty editor shows room-local recent queries with Clear.
         boolean showRoomRecents = !isGlobal() && !hasActiveSearch() && editorFocused && !recents.isEmpty();
         boolean showSkeletons = shouldShowSkeletons(showRoomRecents);
@@ -2018,11 +2031,17 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 scheduleScrollRestoreOnLayout();
             }
         } else if (resetScroll) {
-            list.setSelection(0);
+            toTop(list);
         }
         updateStickyDate();
         updateMatchBarCount();
         glanceSoon();
+    }
+
+    /** Stops a fling that is still running, which would otherwise carry on from the old position. */
+    private static void toTop(ListView list) {
+        list.smoothScrollBy(0, 0);
+        list.setSelection(0);
     }
 
     private boolean shouldShowSkeletons(boolean showRoomRecents) {
@@ -2158,10 +2177,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             }
             case MEDIA: {
                 int cap = Math.min(mediaMatches.size(), renderedLimit);
-                for (int i = 0; i < cap; i += 3) {
-                    int end = Math.min(cap, i + 3);
-                    out.add(ChatSearchRows.Item.mediaRow(mediaMatches.subList(i, end)));
-                }
+                out.addAll(ChatSearchRows.Item.media(mediaMatches.subList(0, cap)));
                 if (cap < mediaMatches.size()) {
                     out.add(ChatSearchRows.Item.action(
                             activity.getString(string(activity, "load_more")), "load_more"));
@@ -2531,7 +2547,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         }
     }
 
-    private static final long OPEN_LIMIT_MS = 2500;
+    private static final long OPEN_LIMIT_MS = 1500;
 
     private void saveGlobalReturnAndNavigate(String targetRoomId, String targetEventId) {
         if (navigating || closing) return;
@@ -2561,7 +2577,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
 
         // The results stay on screen while Reddit builds the chat below them. See onDestinationReady.
         ChatSearch.registerNavigatingGlobal(this);
-        clear.setBusy(true);
+        progressBar.setBusy(true);
         root.postOnAnimation(() -> {
             if (!closing && navigating) ChatPeople.openFromHome(homeScreen, targetRoomId, targetEventId);
         });

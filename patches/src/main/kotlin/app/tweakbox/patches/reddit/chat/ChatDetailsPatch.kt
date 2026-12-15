@@ -2,29 +2,26 @@ package app.tweakbox.patches.reddit.chat
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.smali.ExternalLabel
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
 import com.android.tools.smali.dexlib2.AccessFlags
-import com.android.tools.smali.dexlib2.iface.Method
-import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
-import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
-import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 
 private const val DETAILS = "Lapp/tweakbox/extension/reddit/ChatDetails;"
-private const val ACTIONS = "(Ljava/lang/Boolean;Ljava/lang/Object;)V"
-private const val SHARED = "(Ljava/lang/Object;)V"
+private const val DIRECT_PAGE = "(Ljava/lang/Object;Ljava/lang/Boolean;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V"
+private const val GROUP_PAGE = "(Ljava/lang/Object;Ljava/lang/Boolean;Ljava/lang/Object;Ljava/lang/Object;)V"
 
 @Suppress("unused")
 val chatDetailsPatch = patch(
     name = "Expanded chat details",
-    description = "Adds quick actions and a chat's media, pins, links and members to Reddit's chat settings page.",
+    description = "Turns a chat's settings page into one page with its people, actions, media, links and pins.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
-    // The sections show what search knows, and open in it.
+    // The sections show what search knows.
     dependsOn(chatSearchPatch)
 
     execute {
@@ -45,72 +42,79 @@ val chatDetailsPatch = patch(
                 return-object v0
             """
         }
-        val mute = MuteChatFingerprint.classDef.type
-        replaceBridge(DETAILS, "newMute", 1) {
+        replaceBridge(DETAILS, "installed", 1) {
             """
-                new-instance v0, $mute
-                invoke-direct {v0, p0}, $mute-><init>(Z)V
-                return-object v0
+                const/4 v0, 0x1
+                return v0
             """
         }
-        val leave = LeaveSettingsFingerprint.classDef
-        val instance = leave.fields.single { it.type == leave.type && AccessFlags.STATIC.isSet(it.accessFlags) }
-        replaceBridge(DETAILS, "newBack", 1) {
-            """
-                sget-object v0, $instance
-                return-object v0
-            """
-        }
-
-        installDirectDetails()
-        installGroupDetails()
+        installEvents()
+        installPage(DirectSettingsFingerprint, "renderDirectPage$DIRECT_PAGE", listOf(0, 1, 2, 4, 6))
+        installPage(GroupSettingsFingerprint, "renderGroupPage$GROUP_PAGE", listOf(0, 1, 2, 5))
     }
 }
 
-// Insert the later block first, so the earlier index stays right.
-private fun installDirectDetails() {
-    val direct = DirectSettingsFingerprint.match()
-    val persistent = direct.method.lastCall {
-        it.parameterTypes.size == 5 && it.parameterTypes[1].toString() == FUNCTION_1 &&
-            it.parameterTypes[4].toString() == "I"
-    }
-    val last = direct.method.implementation!!.instructions[persistent] as FiveRegisterInstruction
-    direct.method.addInstruction(
-        persistent + 1,
-        "invoke-static {v${last.registerF}}, $DETAILS->renderDirectShared$SHARED",
+/** Every action of Reddit's page, as the events its own rows send. */
+private fun installEvents() {
+    withValue(MuteChatFingerprint.classDef.type, "newMute", "Z")
+    withValue(Fingerprint(strings = listOf("OnPersistentModeChange(newValue=")).classDef.type, "newPersistent", "Z")
+    withValue(
+        Fingerprint(strings = listOf("OnUserClick(redditUser=")).classDef.type, "newUserClick",
+        "Lcom/reddit/matrix/domain/model/RedditUser;",
     )
-    val name = direct.instructionMatches[1]
-    val registers = name.instruction as FiveRegisterInstruction
-    // Reddit is done with the first argument here.
-    direct.method.addInstructions(
-        name.index + 1,
+    singleton(LeaveSettingsFingerprint, "newBack")
+    mapOf(
+        "OnPinChatClicked" to "newPin",
+        "OnUnpinChatClicked" to "newUnpin",
+        "OnLeaveButtonPress" to "newLeave",
+        "OnRenameButtonPress" to "newRename",
+        "OnInviteMembersButtonPress" to "newInvite",
+        "OnViewMembersButtonPress" to "newMembers",
+        "OnNotificationSettingsPress" to "newNotificationSettings",
+    ).forEach { (name, bridge) -> singleton(Fingerprint(strings = listOf(name)), bridge) }
+}
+
+private fun withValue(event: String, bridge: String, value: String) {
+    val cast = if (value == "Z") "" else "check-cast p0, $value"
+    replaceBridge(DETAILS, bridge, 1) {
         """
-            move-object/from16 v${registers.registerC}, p1
-            invoke-static {v${registers.registerC}, v${registers.registerE}}, $DETAILS->renderDirectActions$ACTIONS
-        """,
-    )
-}
-
-private fun installGroupDetails() {
-    val group = GroupSettingsFingerprint.match()
-    val end = group.method.lastCall {
-        it.parameterTypes.size == 1 && it.parameterTypes[0].toString() == "Z" && it.returnType == "V"
-    }
-    val composer = (group.method.implementation!!.instructions[end] as FiveRegisterInstruction).registerC
-    group.method.addInstruction(end, "invoke-static {v$composer}, $DETAILS->renderGroupShared$SHARED")
-    val name = group.instructionMatches[1]
-    val first = (name.instruction as RegisterRangeInstruction).startRegister
-    // The composer is the fifth argument. The number after it is not needed any more.
-    group.method.addInstructions(
-        name.index + 1,
+            $cast
+            new-instance v0, $event
+            invoke-direct {v0, p0}, $event-><init>($value)V
+            return-object v0
         """
-            move-object/from16 v${first + 6}, p1
-            invoke-static {v${first + 6}, v${first + 5}}, $DETAILS->renderGroupActions$ACTIONS
-        """,
-    )
+    }
 }
 
-private fun Method.lastCall(accepts: (MethodReference) -> Boolean): Int =
-    implementation!!.instructions.indexOfLast { instruction ->
-        ((instruction as? ReferenceInstruction)?.reference as? MethodReference)?.let(accepts) == true
-    }.also { check(it >= 0) { "Missing call in $this" } }
+private fun singleton(fingerprint: Fingerprint, bridge: String) {
+    val event = fingerprint.classDef
+    val instance = event.fields.single { it.type == event.type && AccessFlags.STATIC.isSet(it.accessFlags) }
+    replaceBridge(DETAILS, bridge, 1) {
+        """
+            sget-object v0, $instance
+            return-object v0
+        """
+    }
+}
+
+/**
+ * Reddit's page body starts with this check. When the page is on, ours is drawn and Reddit's body returns before it
+ * starts its own group, so the two never mix. [arguments] are the parameters passed on, in the bridge's order.
+ */
+private fun installPage(body: Fingerprint, bridge: String, arguments: List<Int>) {
+    val method = body.method
+    val moves = arguments.mapIndexed { index, parameter -> "move-object/from16 v$index, p$parameter" }
+    val registers = arguments.indices.joinToString(", ") { "v$it" }
+    method.addInstructionsWithLabels(
+        0,
+        """
+            invoke-static {}, $DETAILS->replaces()Z
+            move-result v0
+            if-eqz v0, :native
+            ${moves.joinToString("\n")}
+            invoke-static {$registers}, $DETAILS->$bridge
+            return-void
+        """,
+        ExternalLabel("native", method.getInstruction(0)),
+    )
+}

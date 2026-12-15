@@ -31,6 +31,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
@@ -74,6 +75,7 @@ final class ChatSearchRows extends BaseAdapter {
         final ChatPeople.Member person;
         final ChatSearchIndex.Match match;
         final List<ChatSearchIndex.Match> mediaCells;
+        ChatMediaRows.Row<ChatSearchIndex.Match> mediaRow;
         final List<String> recentQueries;
         final ChatQuery.LinkHit link;
         final boolean showDayHeading;
@@ -128,9 +130,24 @@ final class ChatSearchRows extends BaseAdapter {
                     showDayHeading, showRoomLabel, dayGrouped);
         }
 
-        static Item mediaRow(List<ChatSearchIndex.Match> cells) {
-            return new Item(TYPE_MEDIA_ROW, null, null, null, null, null, null, null, cells, null, null, false, false, false);
+        static Item mediaRow(ChatMediaRows.Row<ChatSearchIndex.Match> row) {
+            Item item = new Item(TYPE_MEDIA_ROW, null, null, null, null, null, null, null, row.cells, null, null,
+                    false, false, false);
+            item.mediaRow = row;
+            return item;
         }
+
+        /** Media in justified rows, keeping their shapes. */
+        static List<Item> media(List<ChatSearchIndex.Match> matches) {
+            List<Item> out = new ArrayList<>();
+            for (ChatMediaRows.Row<ChatSearchIndex.Match> row : ChatMediaRows.pack(matches, SHAPE)) out.add(mediaRow(row));
+            return out;
+        }
+
+        private static final ChatMediaRows.Shape<ChatSearchIndex.Match> SHAPE = new ChatMediaRows.Shape<ChatSearchIndex.Match>() {
+            @Override public int width(ChatSearchIndex.Match match) { return match.message.mediaWidth; }
+            @Override public int height(ChatSearchIndex.Match match) { return match.message.mediaHeight; }
+        };
 
         static Item pin(ChatSearchIndex.Match match) {
             return new Item(TYPE_PIN, null, null, null, null, null, null, match, null, null, null, false, false, false);
@@ -339,7 +356,7 @@ final class ChatSearchRows extends BaseAdapter {
             }
             case TYPE_MEDIA_ROW: {
                 MediaGridRow row = recycled == null ? new MediaGridRow(context) : (MediaGridRow) recycled;
-                row.bind(item.mediaCells);
+                row.bind(item.mediaRow);
                 return row;
             }
             case TYPE_PIN: {
@@ -853,23 +870,25 @@ final class ChatSearchRows extends BaseAdapter {
         }
     }
 
-    /** Three-column media grid row with rounded shimmer tiles (transparent for stickers) and subtle badges. */
-    private final class MediaGridRow extends LinearLayout {
+    /** One justified media row (contract I10): each tile has its image's own shape and the row spans the width. */
+    private final class MediaGridRow extends android.view.ViewGroup {
         private static final String UNBOUND = "\0UNBOUND";
-        final FrameLayout[] tiles = new FrameLayout[3];
-        final GradientDrawable[] tileBgs = new GradientDrawable[3];
-        final ChatSkeletons.MediaImageView[] images = new ChatSkeletons.MediaImageView[3];
-        final TextView[] badges = new TextView[3];
-        final String[] boundUrls = new String[]{UNBOUND, UNBOUND, UNBOUND};
+        final FrameLayout[] tiles = new FrameLayout[ChatMediaRows.MOST];
+        final GradientDrawable[] tileBgs = new GradientDrawable[ChatMediaRows.MOST];
+        final ChatSkeletons.MediaImageView[] images = new ChatSkeletons.MediaImageView[ChatMediaRows.MOST];
+        final TextView[] badges = new TextView[ChatMediaRows.MOST];
+        final String[] boundUrls = new String[ChatMediaRows.MOST];
+        private final int gap, pad;
+        private ChatMediaRows.Row<ChatSearchIndex.Match> row;
 
         MediaGridRow(Context context) {
             super(context);
-            setOrientation(HORIZONTAL);
-            int pad = dp(context, 12);
-            int gap = dp(context, 4);
+            pad = dp(context, 12);
+            gap = dp(context, 4);
             setPaddingRelative(pad, dp(context, 2), pad, dp(context, 2));
-            for (int i = 0; i < 3; i++) {
-                FrameLayout tile = new SquareFrameLayout(context);
+            java.util.Arrays.fill(boundUrls, UNBOUND);
+            for (int i = 0; i < ChatMediaRows.MOST; i++) {
+                FrameLayout tile = new FrameLayout(context);
                 GradientDrawable bg = ChatPeople.createMediaSkeleton(context, 10);
                 tile.setBackground(bg);
                 tile.setClipToOutline(true);
@@ -896,9 +915,7 @@ final class ChatSearchRows extends BaseAdapter {
                 bp.setMargins(dp(context, 6), dp(context, 6), dp(context, 6), dp(context, 6));
                 tile.addView(gif, bp);
 
-                LayoutParams lp = new LayoutParams(0, -2, 1);
-                lp.setMargins(i == 0 ? 0 : gap, 0, i == 2 ? 0 : gap, 0);
-                addView(tile, lp);
+                addView(tile);
                 tiles[i] = tile;
                 tileBgs[i] = bg;
                 images[i] = img;
@@ -906,9 +923,51 @@ final class ChatSearchRows extends BaseAdapter {
             }
         }
 
-        void bind(List<ChatSearchIndex.Match> cells) {
-            int sizePx = dp(context, 160);
-            for (int i = 0; i < 3; i++) {
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = MeasureSpec.getSize(widthSpec);
+            int inner = width - getPaddingLeft() - getPaddingRight();
+            int count = row == null ? 0 : row.cells.size();
+            if (count == 0) {
+                setMeasuredDimension(width, getPaddingTop() + getPaddingBottom());
+                return;
+            }
+            int height = ChatMediaRows.height(row, inner, gap);
+            int used = 0;
+            for (int i = 0; i < ChatMediaRows.MOST; i++) {
+                if (i >= count) continue;
+                // A full row ends exactly at the edge, so the last tile takes what rounding left over.
+                int tileWidth = row.fill && i == count - 1 ? inner - used
+                        : Math.round(row.aspects[i] * height);
+                used += tileWidth + gap;
+                tiles[i].measure(MeasureSpec.makeMeasureSpec(Math.max(1, tileWidth), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+            }
+            setMeasuredDimension(width, height + getPaddingTop() + getPaddingBottom());
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            int x = rtl ? getWidth() - getPaddingRight() : getPaddingLeft();
+            int top = getPaddingTop();
+            for (int i = 0; i < ChatMediaRows.MOST; i++) {
+                View tile = tiles[i];
+                if (tile.getVisibility() == GONE) continue;
+                int w = tile.getMeasuredWidth();
+                if (rtl) {
+                    tile.layout(x - w, top, x, top + tile.getMeasuredHeight());
+                    x -= w + gap;
+                } else {
+                    tile.layout(x, top, x + w, top + tile.getMeasuredHeight());
+                    x += w + gap;
+                }
+            }
+        }
+
+        void bind(ChatMediaRows.Row<ChatSearchIndex.Match> next) {
+            row = next;
+            List<ChatSearchIndex.Match> cells = next == null ? null : next.cells;
+            int sizePx = dp(context, 200);
+            for (int i = 0; i < ChatMediaRows.MOST; i++) {
                 if (cells != null && i < cells.size()) {
                     ChatSearchIndex.Match match = cells.get(i);
                     ChatSearchIndex.Message msg = match.message;
@@ -942,7 +1001,7 @@ final class ChatSearchRows extends BaseAdapter {
                                 sticker ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
                     }
                 } else {
-                    tiles[i].setVisibility(View.INVISIBLE);
+                    tiles[i].setVisibility(View.GONE);
                     tiles[i].setOnClickListener(null);
                     if (boundUrls[i] != UNBOUND && !boundUrls[i].isEmpty()) {
                         boundUrls[i] = "";
@@ -951,17 +1010,7 @@ final class ChatSearchRows extends BaseAdapter {
                     }
                 }
             }
-        }
-    }
-
-    private static final class SquareFrameLayout extends FrameLayout {
-        SquareFrameLayout(Context context) {
-            super(context);
-        }
-
-        @Override
-        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            super.onMeasure(widthMeasureSpec, widthMeasureSpec);
+            requestLayout();
         }
     }
 

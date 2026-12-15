@@ -24,8 +24,9 @@ final class ChatSectionPager extends FrameLayout {
         void moved(float remaining);
     }
 
-    private static final int SLIDE_MS = 260;
-    private static final Interpolator SLIDE = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
+    /** Contract I02: one length and one curve for the content, the underline and the title colours. */
+    private static final int SLIDE_MS = 200;
+    private static final Interpolator SLIDE = new PathInterpolator(0.2f, 0f, 0f, 1f);
 
     private final Host host;
     private final int slop, flingSpeed;
@@ -72,8 +73,17 @@ final class ChatSectionPager extends FrameLayout {
         leaving = previous;
         side = step;
         move(1f);
-        if (!dragging) slideTo(0f, 0f, null);
+        // The new section is laid out in this frame. Starting the clock now would skip the first part of the slide.
+        if (!dragging) {
+            pending = () -> {
+                pending = null;
+                if (leaving != null && slide == null && !dragging) slideTo(0f, 0f, null);
+            };
+            postOnAnimation(pending);
+        }
     }
+
+    private Runnable pending;
 
     private int direction() { return getLayoutDirection() == LAYOUT_DIRECTION_RTL ? -side : side; }
 
@@ -90,7 +100,7 @@ final class ChatSectionPager extends FrameLayout {
         ValueAnimator animator = ValueAnimator.ofFloat(remaining, end);
         // A fast swipe keeps its speed instead of slowing down to the usual pace.
         long time = speed <= 0 ? SLIDE_MS
-                : Math.max(110, Math.min(SLIDE_MS, (long) (3000f * Math.abs(remaining - end) * getWidth() / speed)));
+                : Math.max(90, Math.min(SLIDE_MS, (long) (3000f * Math.abs(remaining - end) * getWidth() / speed)));
         animator.setDuration(ValueAnimator.areAnimatorsEnabled() ? time : 0);
         animator.setInterpolator(SLIDE);
         animator.addUpdateListener(a -> move((float) a.getAnimatedValue()));
@@ -121,6 +131,15 @@ final class ChatSectionPager extends FrameLayout {
 
     /** A new touch or another section ends what is still sliding. */
     void settleNow() {
+        if (pending != null) {
+            removeCallbacks(pending);
+            pending = null;
+            if (leaving != null && !dragging) {
+                move(0f);
+                rest();
+                return;
+            }
+        }
         if (slide != null) slide.end();
         else if (leaving != null && !dragging) rest();
     }

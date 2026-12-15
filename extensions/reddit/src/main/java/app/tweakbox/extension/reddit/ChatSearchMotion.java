@@ -33,15 +33,17 @@ import java.util.List;
  * 60/90/120/144 Hz and LTPO panels.
  */
 final class ChatSearchMotion {
-    private static final int GLOBAL_OPEN_MS = 210;
-    private static final int GLOBAL_CLOSE_MS = 160;
-    private static final int ROOM_OPEN_MS = 250;
-    private static final int ROOM_CLOSE_MS = 190;
-    private static final int BAR_IN_MS = 210;
-    private static final int BAR_OUT_MS = 150;
-    private static final int PUSH_POP_MS = 260;
-    private static final int FALLBACK_POP_MS = 230;
-    private static final long CAPTURE_HOLD_MS = 50L;
+    // The speed of every search transition is set here (interaction contract I04, I05, I08, I09). Exits are faster
+    // than enters, and nothing that blocks the user may take longer than 300 ms.
+    private static final int GLOBAL_OPEN_MS = 160;
+    private static final int GLOBAL_CLOSE_MS = 120;
+    private static final int ROOM_OPEN_MS = 180;
+    private static final int ROOM_CLOSE_MS = 140;
+    private static final int BAR_IN_MS = 160;
+    private static final int BAR_OUT_MS = 110;
+    private static final int PUSH_POP_MS = 170;
+    private static final int FALLBACK_POP_MS = 160;
+    private static final long CAPTURE_HOLD_MS = 32L;
     private static final float PARALLAX = 0.28f;
     private static final float SCRIM_ALPHA = 0.20f;
 
@@ -277,7 +279,7 @@ final class ChatSearchMotion {
     }
 
     /**
-     * Pre-mount scrim and snapshot layer before layout, hold the first draw for up to 50 ms while PixelCopy
+     * Pre-mount scrim and snapshot layer before layout, hold the first draw for up to two frames while PixelCopy
      * snapshots the exiting chat, paint frame 0 identically to the chat (paying one-time layout/upload cost),
      * then slide the bitmap off on the next vsync at locked high refresh rate.
      */

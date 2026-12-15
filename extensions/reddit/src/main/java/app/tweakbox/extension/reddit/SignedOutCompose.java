@@ -1,15 +1,11 @@
 package app.tweakbox.extension.reddit;
 
 import android.app.Activity;
-import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
 
-import kotlin.jvm.functions.Function1;
-import kotlin.jvm.functions.Function2;
-
-/** Patch-time bindings to the installed Reddit UI runtime. No navigation or data loading. */
+/** The signed-out view's pill and settings row, drawn with Reddit's own components. */
 final class SignedOutCompose {
     private SignedOutCompose() {}
 
@@ -18,11 +14,11 @@ final class SignedOutCompose {
         FrameLayout target = new FrameLayout(activity);
         target.setMinimumHeight(ChatSearchUi.dp(activity, 44));
         target.setContentDescription(text);
-        View view = create(activity);
+        View view = RedditCompose.create(activity);
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        content(view, (composer, flags) -> {
-            renderBadge(text, brand, composer);
-            return unit();
+        RedditCompose.content(view, (composer, flags) -> {
+            RedditCompose.renderBadge(text, brand, composer);
+            return RedditCompose.unit();
         });
         target.addView(view, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         return target;
@@ -39,35 +35,7 @@ final class SignedOutCompose {
     }
 
     static View settingsRow(Activity activity) {
-        View view = create(activity);
-        Function2<Object, Integer, Object> label = (composer, flags) -> {
-            renderLabel(SignedOutSettings::label, ignored -> unit(), composer);
-            return unit();
-        };
-        bindRow(view, label, SignedOutSettings.isAutoOpenMatureEnabled(activity));
-        return view;
+        return SettingsToggle.create(activity, SignedOutSettings::label,
+                SignedOutSettings::isAutoOpenMatureEnabled, SignedOutSettings::setAutoOpenMatureEnabled);
     }
-
-    private static void bindRow(View view, Function2<Object, Integer, Object> label, boolean checked) {
-        Function1<Boolean, Object> change = value -> {
-            if (view.isAttachedToWindow() && value != SignedOutSettings.isAutoOpenMatureEnabled(view.getContext())) {
-                SignedOutSettings.setAutoOpenMatureEnabled(view.getContext(), value);
-                bindRow(view, label, value);
-            }
-            return unit();
-        };
-        content(view, (composer, flags) -> {
-            renderRow(label, checked, change, composer);
-            return unit();
-        });
-    }
-
-    static Object unit() { throw new AssertionError(); }
-    static View create(Context context) { throw new AssertionError(); }
-    static void content(View host, Function2<Object, Integer, Object> slot) { throw new AssertionError(); }
-    private static void renderBadge(String text, boolean brand, Object composer) { throw new AssertionError(); }
-    private static void renderRow(Function2<Object, Integer, Object> title, boolean checked,
-            Function1<Boolean, Object> change, Object composer) { throw new AssertionError(); }
-    private static void renderLabel(Function1<Context, View> factory, Function1<View, Object> update,
-            Object composer) { throw new AssertionError(); }
 }

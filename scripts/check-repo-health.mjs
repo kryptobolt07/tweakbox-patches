@@ -25,6 +25,7 @@
  * 19. adr-number/adr-ref   unique 4-digit ADR prefixes (file & title), valid ADR refs, bidirectional Supersedes
  * 20. dead-ends-empty      `## Dead ends` in specs/specParts must be non-empty when present
  * 21. exec-plan-*          `## Execution plan` integrity (IDs, deps, verify, status, shipped-open, spec-only scope)
+ * 22. contract-*           active specs with extension code keep an `## Interaction contract` table (ADR 0017)
  *
  * Review prompts (always non-blocking): doc-budget, code-focus.
  *
@@ -765,6 +766,48 @@ function checkKnowledgeBase(root, errors, warnings, reviews) {
         errors.push(`exec-plan-status: ${rel} row ${rowId} has invalid Status "${st || '(empty)'}" (expected todo, doing, done, or dropped)`);
       } else if (specStatus === 'shipped' && st !== 'done' && st !== 'dropped') {
         errors.push(`exec-plan-shipped-open: ${rel} row ${rowId} is "${st}" while spec status is shipped`);
+      }
+    }
+  }
+
+  // M6: Interaction contract (ADR 0017). User-facing extension code needs planned behaviour, written before the code.
+  const contractColumns = ['ID', 'Action', 'Expected result', 'Resets', 'Keeps', 'Budget', 'Check'];
+  for (const spec of docs.filter((x) => x.kind === 'spec')) {
+    const members = [spec, ...childrenOf(docs, spec.rel)];
+    const sections = members
+      .map(({ rel, text }) => ({ rel, raw: sectionBody(text, 'Interaction contract') }))
+      .filter((m) => m.raw !== null);
+    const status = firstWord(spec.meta.Status);
+    const extension = plain(spec.meta.Extension ?? '');
+    const userFacing = extension !== '' && !/^none\b/i.test(extension);
+    if (!sections.length) {
+      if (userFacing && (status === 'in-progress' || status === 'shipped')) {
+        errors.push(`contract-missing: ${spec.rel} is ${status} with extension code but has no "## Interaction contract" (see ADR 0017)`);
+      }
+      continue;
+    }
+    /** @type {Set<string>} */
+    const seen = new Set();
+    for (const { rel, raw } of sections) {
+      const rows = parseTable(stripHtmlComments(raw));
+      if (!rows.length) {
+        errors.push(`contract-empty: ${rel} needs a contract table or the "## Interaction contract" heading removed`);
+        continue;
+      }
+      const missing = contractColumns.filter((column) => !Object.hasOwn(rows[0], column));
+      if (missing.length) {
+        errors.push(`contract-columns: ${rel} missing columns: ${missing.join(', ')}`);
+        continue;
+      }
+      for (const row of rows) {
+        const id = plain(row.ID);
+        if (!/^I\d{2}$/.test(id)) errors.push(`contract-ids: ${rel} has malformed contract ID "${id || '(empty)'}" (expected e.g. I01)`);
+        else if (seen.has(id)) errors.push(`contract-ids: ${rel} has duplicate contract ID "${id}"`);
+        else seen.add(id);
+        for (const column of ['Action', 'Expected result', 'Check']) {
+          const value = plain(row[column]);
+          if (!value || value === '—' || value === '-') errors.push(`contract-cell: ${rel} row ${id || '(row)'} has an empty ${column} cell`);
+        }
       }
     }
   }

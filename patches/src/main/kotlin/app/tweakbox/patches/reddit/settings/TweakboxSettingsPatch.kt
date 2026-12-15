@@ -26,8 +26,9 @@ private object BaseScreenDetachFingerprint : Fingerprint(
 )
 
 /**
- * Adds one Tweakbox entry to Reddit's settings screen. It has no name, so it is never offered on its own. Every patch
- * with options depends on it, and the patcher runs it once.
+ * Adds "Extra features" to Reddit's settings list and wires Reddit's own Compose components for every patch with UI.
+ * It has no name, so it is never offered on its own. Every patch with options depends on it, and the patcher runs it
+ * once.
  */
 internal val tweakboxSettingsPatch = patch {
     extendWith("extensions/reddit.mpe")
@@ -48,5 +49,7 @@ internal val tweakboxSettingsPatch = patch {
             0,
             "invoke-static {p0, p1}, $SETTINGS->onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V",
         )
+        wireRedditCompose()
+        installSettingsEntry()
     }
 }

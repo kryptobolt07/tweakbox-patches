@@ -1,0 +1,72 @@
+# Interaction invariants
+
+General rules that hold for almost any app. Sweep each category while writing a contract, and add a row or a reason it does not apply. Add new rules here in general terms when a reported problem reveals one that is missing.
+
+## 1. Changing the question vs changing the view
+
+- **New question, new answer.** Changing a query, filter, sort, scope or date range produces a new result set. Scroll goes back to the top, selection and expanded items clear, and work for the old question is cancelled. The old results must never flash in or mix with the new ones.
+- **Same question, different view.** Switching between sibling views of one result (tabs, sections, list or grid) keeps each view's own scroll position for as long as the question stays the same.
+- **Refinement keeps context only when it is truly the same list.** Loading more, or a live update that adds items, must not move what the user is reading.
+
+## 2. Navigation and return
+
+- **Back returns to the exact previous state:** query, filters, tab, scroll position, focus and open sheets. Nothing in between may appear, not even for a frame.
+- **Interrupted or cancelled gestures restore everything.** A back swipe that is started and then cancelled leaves the screen exactly as it was.
+- **Each entry point has one exit.** A screen opened from A goes back to A, never to a host screen the user did not come from.
+- **Opening a destination goes straight to it.** Do not route through an unrelated screen (for example opening search in order to reach a detail view). If a detail needs its own surface, build that surface.
+
+## 3. Motion and speed
+
+- **Respond within one frame.** Every tap or gesture changes something visible right away, even when data is still loading. Start the transition immediately and fill in content afterwards.
+- **Duration budgets:** small state changes take 100 to 150 ms, enters 180 to 250 ms, exits 150 to 200 ms. Nothing that blocks the user may take more than 300 ms. Exits are faster than enters.
+- **Run motion in parallel.** Chained steps (fade out, then move, then fade in) add up and feel slow.
+- **Animate only cheap properties:** translation, scale and alpha. Do not change layout, inflate views or bind large lists during the motion. Prepare the next state before the animation or after it.
+- **Indicators that follow a gesture track it continuously** (for example a tab underline that follows the pager's scroll offset), and settle with the same curve the content uses. They must not jump between positions or wait for the gesture to end.
+- **Use one set of motion constants** per surface so that speed is tuned in one place.
+
+## 4. Loading, progress and feedback
+
+- Show progress when work may take longer than about 300 ms, and only then. Remove it as soon as the work ends.
+- **Placement:** progress must not shift the layout, and must not sit where it reads as part of another control (for example right under a tab strip, where it looks like the selected tab's underline). Prefer a thin bar at the edge of the region that is loading.
+- Use a determinate indicator when the total is known.
+- Loading never blocks input that is still valid, such as typing, cancelling or going back.
+- Define the empty, partial, error and offline states with the same care as the loaded one.
+
+## 5. Content fidelity
+
+- Show media at its own aspect ratio unless the design says to crop it. If space is fixed, fit inside it and do not cut the content off.
+- Give items stable identity so that updates do not reorder or flicker them.
+- Render text that may be long, empty, right-to-left or contain emoji without breaking the layout.
+
+## 6. Layout and visual language
+
+- **Use the host's own components and theme tokens** for text, surfaces, dividers and accents. Check contrast in light and dark themes. Do not invent colours.
+- **Segmented controls and tab strips** either fill the width evenly or are deliberately left-aligned. Leftover space must not suggest a missing item.
+- **No duplicate controls.** When extending a host screen, either own the whole surface or add only what is new. The same action must never appear twice.
+- Only add sections that have content the product actually supports. Remove placeholders for features the host does not have.
+- Touch targets are at least 48 dp (or the platform's equivalent). No focus rings or keyboard-only highlights appear on touch input.
+
+## 7. Gestures and input
+
+- When gestures compete (vertical scroll inside horizontal paging, swipe-to-go-back inside a pager), decide who wins, by direction and distance, and write it down.
+- Rapid repeated taps are harmless: the action runs once, or each run is idempotent.
+- The keyboard opens and closes on purpose, never as a side effect of navigation.
+
+## 8. Settings and control
+
+- **Every added feature can be turned off** in the place where users look for settings, using the host's own setting rows, with a clear name and description.
+- **Off means untouched.** With a feature off, the host behaves exactly as it does without the change: no UI changes, no extra work, no background threads.
+- **Defaults are stated** and match the contract.
+- **Changes apply without restarting** where possible. If a restart is required, say so in the setting.
+
+## 9. Lifecycle and resources
+
+- Work tied to a screen stops when the screen goes away. No views, listeners or callbacks leak into the next screen.
+- Survive rotation, backgrounding and process death without losing the user's place or replaying actions.
+- Never block the main thread with disk, database or network work.
+
+## 10. Accessibility
+
+- Every control has a label. The reading order follows the visual order.
+- The layout works at the largest font scale and with display zoom.
+- Motion respects the system's reduced-motion setting.

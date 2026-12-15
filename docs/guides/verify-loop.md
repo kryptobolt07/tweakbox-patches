@@ -45,8 +45,9 @@ Open the feature's living spec in `docs/specs/<app>-<feature>.md` (or create one
 
 1. **Target:** app, package, APK type on APKMirror or Uptodown, exact versions to pin, and any experimental targets.
 2. **Expectations (`X1`…):** what must be observably true after patching, each with its level (L1–L3) and evidence (a validate run, a logcat line, a UI state).
-3. **Standing checks (`S1`–`S8` in the template):** mark one `n/a` only with a reason.
-4. **Out of scope:** issues you noticed but are not fixing. Log real follow-ups in `docs/TODO.md`.
+3. **Interaction contract (any user-facing change):** fill `## Interaction contract` with the [interaction-contract skill](../../.agents/skills/interaction-contract/SKILL.md) before coding. When the user reports a surprise, name the general rule it broke, add the rule to the skill's catalogue if it is missing, and add a contract row with a check ([ADR 0017](../decisions/0017-interaction-contracts-before-ui-work.md)).
+4. **Standing checks (`S1`–`S8` in the template):** mark one `n/a` only with a reason.
+5. **Out of scope:** issues you noticed but are not fixing. Log real follow-ups in `docs/TODO.md`.
 
 ## 2. Find the code (reverse engineering)
 
@@ -74,7 +75,7 @@ scripts/patch-apk.sh --quiet --no-build <apk>
 
 1. Install the exact output from L2 with `adb -s <serial> install -r <patched.apk>`. For a combined run, pass `--install=<serial>` to the helper, retaining the same patch selection and ABI. If the stock app is installed with another signature, ask the user before uninstalling it.
 2. Filter logcat by the extension tag and run time. Confirm hook behaviour in the UI. Keep raw captures local and omit messages, queries, account IDs and credentials from evidence summaries.
-3. Check each expectation in the UI. Install the default control for an opt-in patch, or explicitly disable a default-on patch with `-d "<Patch name>"`. Check original behaviour and extension log activity.
+3. Check each expectation and walk each contract row in the UI, in table order. Install the default control for an opt-in patch, or explicitly disable a default-on patch with `-d "<Patch name>"`. Check original behaviour and extension log activity.
 4. Keep in-app actions read-only. The user signs in; never enter credentials, post, buy, message or change account settings.
 
 ## 5. Commit / PR gate (L0 + minimal doc updates)
