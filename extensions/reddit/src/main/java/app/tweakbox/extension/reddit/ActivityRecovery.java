@@ -12,12 +12,27 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-/** Scope and paging for profile and community reads. Owned by one Archive session. */
+/** Scope, multi-page stream merging, and filter-aware paging for profile and community reads. */
 final class ActivityRecovery {
     static final String USER = "UserProfileDetails", SUB = "SubredditInfoByName";
     static final String POSTS = "SubmittedPostsFeedSdui", FEED = "SubredditFeedSdui";
     private static final String COMMENTS = ProfileRecovery.COMMENTS;
+    /** Max extra pages fetched in one round-trip when filling a filtered view or aligning with deep native pages. */
+    private static final int MAX_PAGES_PER_STEP = 3;
+    private static final int TARGET_ROWS_PER_STEP = 12;
+
     private final Map<String, ActivityIndex> indexes = bounded(4);
+    private final Map<String, Scope> scopes = bounded(16);
+    private final Map<String, Cursor> cursors = bounded(64);
+    private final Map<String, Stream> streams = bounded(16);
+    private final Map<String, Boolean> viewerBlocked = bounded(16);
+
+    private static final java.util.concurrent.ExecutorService META_POOL =
+            java.util.concurrent.Executors.newCachedThreadPool(r -> {
+                Thread t = new Thread(r, "tweakbox-sub-meta");
+                t.setDaemon(true);
+                return t;
+            });
 
     ActivityIndex index(String name) {
         synchronized (indexes) {
@@ -29,8 +44,13 @@ final class ActivityRecovery {
         synchronized (indexes) { for (ActivityIndex index : indexes.values()) index.notifyChanged(); }
     }
 
-    private final Map<String, Scope> scopes = bounded(16);
-    private final Map<String, Cursor> cursors = bounded(64);
+    void markViewerBlocked(String name) {
+        if (name != null) viewerBlocked.put(key(name, false), Boolean.TRUE);
+    }
+
+    boolean isViewerBlocked(String name) {
+        return name != null && Boolean.TRUE.equals(viewerBlocked.get(key(name, false)));
+    }
 
     private static <T> Map<String, T> bounded(int size) {
         return Collections.synchronizedMap(new LinkedHashMap<String, T>(size, 0.75f, true) {
@@ -45,6 +65,7 @@ final class ActivityRecovery {
         // Consume the evidence used for an unavailable header when Reddit requests its corresponding tab.
         private List<JSONObject> first;
         private boolean comments;
+        String communityIcon;
 
         Scope(String id, boolean archived, boolean filtered) {
             this.id = id;
@@ -52,11 +73,8 @@ final class ActivityRecovery {
             this.filtered = filtered;
         }
 
-        synchronized List<JSONObject> take(boolean forComments) {
-            if (comments != forComments) return null;
-            List<JSONObject> rows = first;
-            first = null;
-            return rows;
+        synchronized List<JSONObject> peek(boolean forComments) {
+            return comments == forComments ? first : null;
         }
     }
 
@@ -64,15 +82,24 @@ final class ActivityRecovery {
         final String op, name;
         final Scope scope;
         final String search;
-        final long before;
+        final long boundary;
+        final boolean ascending;
 
-        Cursor(String op, String name, Scope scope, String search, long before) {
+        Cursor(String op, String name, Scope scope, String search, long boundary, boolean ascending) {
             this.op = op;
             this.name = name;
             this.scope = scope;
             this.search = search;
-            this.before = before;
+            this.boundary = boundary;
+            this.ascending = ascending;
         }
+    }
+
+    /** Multi-page search stream aligned across native pages of a selectively hidden profile. */
+    private static final class Stream {
+        String nextCursor;
+        boolean exhausted;
+        final List<JSONObject> pending = new ArrayList<>();
     }
 
     static boolean feed(String op) { return COMMENTS.equals(op) || POSTS.equals(op) || FEED.equals(op); }
@@ -106,53 +133,192 @@ final class ActivityRecovery {
                 : USER.equals(op) ? "redditorInfoByName" : "subredditInfoByName")) return false;
         final boolean community = SUB.equals(op) || FEED.equals(op);
         String key = key(name, community);
+        ActivityFilters.recordScope(name, community);
         if (!feed(op)) return header(archive, data, name, key, community);
         Scope scope = scopes.get(key);
-        if (community && scope == null) return false;
+        ActivityFilters.State filter = ActivityFilters.peek(name, community);
+        boolean filterActive = filter != null && !filter.isDefault();
+        if (community && scope == null && !filterActive) return false;
         JSONObject parent = data.optJSONObject(parent(op));
         JSONObject connection = ActivityRows.connection(op, data);
         boolean archived = scope != null && scope.archived;
-        if (!archived && (parent == null || connection == null || (POSTS.equals(op)
-                && !"SDProfileFeed".equals(parent.optString("__typename"))))) return false;
+        boolean oldestFirst = filter != null && filter.oldestFirst && archive.active();
+        boolean archiveOnly = filter != null && filter.activity == ActivityFilters.ActivityMode.ARCHIVE && archive.active();
+        if (archived || oldestFirst || archiveOnly) {
+            if (!vars.isNull("after")) return false;
+            JSONArray preserved = new JSONArray();
+            if (community && connection != null) {
+                JSONArray orig = connection.optJSONArray("edges");
+                if (orig != null && orig.length() > 0 && ActivityRows.isSortEdge(orig.optJSONObject(0).optJSONObject("node"))) {
+                    preserved.put(orig.optJSONObject(0));
+                }
+            }
+            Scope useScope = scope != null ? scope : new Scope(null, archived, false);
+            JSONObject replacement = new JSONObject().put("edges", preserved);
+            Cursor start = new Cursor(op, name, useScope, null, 0, oldestFirst);
+            if (!archive.active() || !history(archive, start, replacement, filter)) return false;
+            if (archived) {
+                data.put(parent(op), ActivityRows.page(op, useScope.id, replacement).get(parent(op)));
+            } else if (connection != null) {
+                connection.put("edges", replacement.getJSONArray("edges"));
+                connection.put("pageInfo", replacement.optJSONObject("pageInfo"));
+                if (!COMMENTS.equals(op)) connection.put("dist", replacement.getJSONArray("edges").length());
+            }
+            return true;
+        }
+        if (parent == null || connection == null || (POSTS.equals(op)
+                && !"SDProfileFeed".equals(parent.optString("__typename")))) return false;
         final boolean known = scope != null || (!community && index(name).accountId != null);
         if (COMMENTS.equals(op)) {
-            if (parent == null || (!"Redditor".equals(parent.optString("__typename"))
-                    && !(archived && ActivityHeaders.missingAccount(parent)))) return false;
+            if (!"Redditor".equals(parent.optString("__typename"))) return false;
             String id = parent.optString("id");
-            if (!id.matches("t2_[a-z0-9]{1,13}") || (scope != null && !scope.id.equals(id))) return false;
+            if (!id.matches("t2_[a-z0-9]{1,13}") || (scope != null && scope.id != null && !scope.id.equals(id))) return false;
             if (scope == null) scope = new Scope(id, false, false);
         }
-        if (connection == null) connection = new JSONObject().put("edges", new JSONArray());
         JSONArray edges = connection.optJSONArray("edges");
         if (edges == null) return false;
         boolean filtered = scope != null && scope.filtered;
         boolean empty = true;
+        long oldestNative = Long.MAX_VALUE;
         for (int i = 0; i < edges.length(); i++) {
             JSONObject node = edges.getJSONObject(i).optJSONObject("node");
-            if (ActivityRows.banner(node)) filtered = true;
-            else {
+            if (ActivityRows.banner(node)) {
+                filtered = true;
+            } else if (!ActivityRows.isSortEdge(node)) {
                 empty = false;
+                long t = ActivityRows.edgeTime(node, COMMENTS.equals(op));
+                if (t > 0) oldestNative = Math.min(oldestNative, t);
                 if (!community) index(name).nativeRow(node, COMMENTS.equals(op));
             }
         }
-        if (!vars.isNull("after")) return false;
-        if (!community) {
+        boolean firstPage = vars.isNull("after");
+        if (!community && firstPage) {
             ActivityIndex index = index(name);
             filtered |= index.filtered;
             index.hidden(COMMENTS.equals(op), empty && filtered);
             index.notifyChanged();
         }
-        if (!empty && !filtered) return false;
+        String streamKey = op + "/" + key;
+        if (firstPage) streams.remove(streamKey);
+
+        if (!firstPage) {
+            // Native page 2+: continue interleaving hidden search pages and applying active filters.
+            boolean changed = false;
+            if (!community && (filtered || streams.containsKey(streamKey))) {
+                Scope useScope = scope != null ? scope : new Scope(null, false, true);
+                changed = mergeNextSearchPage(archive, streamKey, op, name, useScope, connection,
+                        oldestNative == Long.MAX_VALUE ? 0 : oldestNative, filter);
+            }
+            if (!changed && filter != null && filter.filtersItems()) {
+                changed = ActivityRows.append(connection, Collections.emptyList(), COMMENTS.equals(op),
+                        community, null, null, null, filter);
+            }
+            return changed;
+        }
+
+        if (!empty && !filtered) {
+            return filter != null && filter.filtersItems()
+                    && ActivityRows.append(connection, Collections.emptyList(), COMMENTS.equals(op),
+                    community, null, null, null, filter);
+        }
         JSONObject page = connection.optJSONObject("pageInfo");
-        if (empty && page != null && (page.optBoolean("hasNextPage") || !page.isNull("endCursor"))) return false;
+        if (empty && page != null && page.optBoolean("hasNextPage")) return false;
         if (scope == null) scope = new Scope(null, false, filtered);
-        Cursor start = new Cursor(op, name, scope, null, 0);
-        boolean changed = !community && !archived && (filtered || (empty && !known))
-                && search(archive, start, connection);
-        if (!changed && empty && archive.active()) changed = history(archive, start, connection);
-        if (!changed) return false;
-        if (archived) data.put(parent(op), ActivityRows.page(op, scope.id, connection).get(parent(op)));
-        return true;
+        Cursor start = new Cursor(op, name, scope, null, 0, false);
+        boolean changed = false;
+        if (!community && (filtered || (empty && !known))) {
+            changed = empty
+                    ? search(archive, start, connection, filter)
+                    : mergeFirstSearchPage(archive, streamKey, op, name, scope, connection,
+                            oldestNative == Long.MAX_VALUE ? 0 : oldestNative, filter);
+        }
+        if (!changed && (empty || filtered) && archive.active()) changed = history(archive, start, connection, filter);
+        if (!changed && filter != null && filter.filtersItems()) {
+            changed = ActivityRows.append(connection, Collections.emptyList(), COMMENTS.equals(op),
+                    community, null, null, null, filter);
+        }
+        return changed;
+    }
+
+    private boolean mergeFirstSearchPage(Archive archive, String streamKey, String op, String name, Scope scope,
+                                         JSONObject connection, long oldestNative, ActivityFilters.State filter)
+            throws Exception {
+        if (!ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES)) return false;
+        Stream stream = new Stream();
+        streams.put(streamKey, stream);
+        return drainStreamIntoConnection(archive, stream, op, name, scope, connection, oldestNative, filter);
+    }
+
+    private boolean mergeNextSearchPage(Archive archive, String streamKey, String op, String name, Scope scope,
+                                        JSONObject connection, long oldestNative, ActivityFilters.State filter)
+            throws Exception {
+        if (!ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES)) return false;
+        Stream stream = streams.get(streamKey);
+        if (stream == null || (stream.exhausted && stream.pending.isEmpty())) return false;
+        return drainStreamIntoConnection(archive, stream, op, name, scope, connection, oldestNative, filter);
+    }
+
+    private boolean drainStreamIntoConnection(Archive archive, Stream stream, String op, String name, Scope scope,
+                                              JSONObject connection, long oldestNative, ActivityFilters.State filter)
+            throws Exception {
+        boolean comments = COMMENTS.equals(op);
+        JSONObject pageInfo = connection.optJSONObject("pageInfo");
+        boolean nativeHasMore = pageInfo != null && pageInfo.optBoolean("hasNextPage");
+        int fetched = 0;
+        while (!stream.exhausted && fetched < MAX_PAGES_PER_STEP && !ProfileSearch.coolingDown()) {
+            long oldestPending = stream.pending.isEmpty() ? Long.MAX_VALUE
+                    : stream.pending.get(stream.pending.size() - 1).optLong("created_utc", 0);
+            boolean needMoreForWindow = stream.pending.isEmpty()
+                    || (oldestNative > 0 && oldestPending > oldestNative)
+                    || (filter != null && filter.filtersItems()
+                    && countMatching(stream.pending, comments, filter, ActivityBadges.Kind.HIDDEN) < TARGET_ROWS_PER_STEP);
+            if (!needMoreForWindow) break;
+            ActivityIndex.Page page = index(name).load(archive, name, comments, ActivityIndex.Source.PUBLIC, stream.nextCursor);
+            fetched++;
+            if (page == null) {
+                if (ProfileSearch.coolingDown()) break;
+                stream.exhausted = true;
+                break;
+            }
+            stream.pending.addAll(page.rows);
+            if (page.next == null || page.next.isEmpty() || page.next.equals(stream.nextCursor)) {
+                stream.nextCursor = null;
+                stream.exhausted = true;
+            } else {
+                stream.nextCursor = page.next;
+            }
+        }
+        List<JSONObject> ready = new ArrayList<>();
+        if (nativeHasMore && oldestNative > 0) {
+            List<JSONObject> remaining = new ArrayList<>();
+            for (JSONObject row : stream.pending) {
+                long t = row.optLong("created_utc", 0);
+                if (t >= oldestNative || ready.size() < 4) ready.add(row);
+                else remaining.add(row);
+            }
+            stream.pending.clear();
+            stream.pending.addAll(remaining);
+        } else {
+            ready.addAll(stream.pending);
+            stream.pending.clear();
+        }
+        String continuationCursor = (!nativeHasMore && !stream.exhausted && stream.nextCursor != null)
+                ? remember(new Cursor(op, name, scope, stream.nextCursor, 0, false))
+                : null;
+        return ActivityRows.append(connection, ready, comments, false, null, ActivityBadges.Kind.HIDDEN,
+                continuationCursor, filter);
+    }
+
+    private static int countMatching(List<JSONObject> rows, boolean comments, ActivityFilters.State filter,
+                                     ActivityBadges.Kind badge) {
+        int count = 0;
+        for (JSONObject row : rows) {
+            boolean removed = !row.isNull("removed_by_category") || row.optBoolean("is_removed");
+            if (ActivityFilters.matchesRecord(filter, row, comments, removed ? ActivityBadges.Kind.REMOVED : badge)) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private boolean header(Archive archive, JSONObject data, String name, String key, boolean community) throws Exception {
@@ -183,18 +349,37 @@ final class ActivityRecovery {
             return false;
         }
         Scope scope = new Scope(id, true, false);
-        scope.first = records(archive, new Cursor(community ? FEED : POSTS, name, scope, null, 0));
+        java.util.concurrent.Future<JSONObject> metaFuture = community
+                ? META_POOL.submit(() -> archive.community(name)) : null;
+        scope.first = records(archive, new Cursor(community ? FEED : POSTS, name, scope, null, 0, false));
         if (scope.first.isEmpty() && !community && archive.active()) {
             scope.comments = true;
-            scope.first = records(archive, new Cursor(COMMENTS, name, scope, null, 0));
+            scope.first = records(archive, new Cursor(COMMENTS, name, scope, null, 0, false));
         }
-        if (scope.first.isEmpty() || !archive.active()) return false;
+        if (scope.first.isEmpty() || !archive.active()) {
+            if (metaFuture != null) metaFuture.cancel(true);
+            return false;
+        }
         long earliest = Long.MAX_VALUE;
         for (JSONObject row : scope.first) earliest = Math.min(earliest, row.getLong("created_utc"));
+        JSONObject meta = null;
+        if (metaFuture != null) {
+            try {
+                meta = metaFuture.get(4000, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (Exception ignored) {
+                metaFuture.cancel(true);
+            }
+        }
+        if (meta != null) {
+            String icon = ActivityCards.sanitizeRedditUrl(meta.optString("community_icon", ""));
+            if (icon.isEmpty()) icon = ActivityCards.sanitizeRedditUrl(meta.optString("icon_img", ""));
+            if (!icon.isEmpty()) scope.communityIcon = icon;
+        }
         String status = community ? "unavailable_community" : "DeletedRedditor".equals(node.optString("__typename"))
                 ? "deleted_account" : "unavailable_account";
         String label = RecoveryInterceptor.label(status) + " · " + RecoveryInterceptor.label("archive_header");
-        data.put(field, community ? ActivityHeaders.community(name, id, label, earliest)
+        if (community && meta == null) meta = ActivityHeaders.fromPosts(scope.first);
+        data.put(field, community ? ActivityHeaders.community(name, id, null, earliest, meta)
                 : ActivityHeaders.account(name, id, label, earliest, scope.comments ? 0 : scope.first.size(),
                 scope.comments ? scope.first.size() : 0));
         scopes.put(key, scope);
@@ -204,43 +389,78 @@ final class ActivityRecovery {
     private static List<JSONObject> records(Archive archive, Cursor from) throws Exception {
         boolean community = FEED.equals(from.op);
         boolean comments = COMMENTS.equals(from.op);
-        if (!community) {
+        if (!community && !from.ascending) {
             ActivityIndex.Page page = archive.activity.index(from.name).load(archive, from.name, comments,
-                    ActivityIndex.Source.ARCHIVE, from.before > 0 ? Long.toString(from.before) : null);
+                    ActivityIndex.Source.ARCHIVE, from.boundary > 0 ? Long.toString(from.boundary) : null);
             return page == null ? Collections.emptyList() : page.rows;
         }
-        List<JSONObject> raw = archive.page(Archive.Kind.POST, null, from.name, from.before);
+        List<JSONObject> raw = archive.page(comments ? Archive.Kind.COMMENT : Archive.Kind.POST,
+                community ? null : from.name, community ? from.name : null, from.boundary, from.ascending);
         List<JSONObject> rows = new ArrayList<>();
         if (raw == null) return rows;
         for (JSONObject row : raw) {
             if (!ActivityRows.eligible(row, from.name, community, from.scope.id)) continue;
-            if (community && !row.isNull("subreddit_id")
+            if (community && from.scope.id != null && !row.isNull("subreddit_id")
                     && !from.scope.id.equalsIgnoreCase(row.optString("subreddit_id"))) continue;
-            if (from.before > 0 && row.optLong("created_utc") >= from.before) continue;
+            long created = row.optLong("created_utc");
+            if (from.boundary > 0 && (from.ascending ? created <= from.boundary : created >= from.boundary)) continue;
             if (comments ? ProfileRecovery.node(row, null) != null : ActivityRows.post(row, "") != null) rows.add(row);
         }
         return rows;
     }
 
-    private boolean history(Archive archive, Cursor from, JSONObject connection) throws Exception {
+    private boolean history(Archive archive, Cursor from, JSONObject connection, ActivityFilters.State filter)
+            throws Exception {
         final boolean comments = COMMENTS.equals(from.op);
-        List<JSONObject> rows = from.before == 0 ? from.scope.take(comments) : null;
-        if (rows == null) rows = records(archive, from);
-        if (rows.isEmpty() || !archive.active()) return false;
-        String next = rows.size() < Archive.PAGE ? null : remember(new Cursor(from.op, from.name,
-                from.scope, null, rows.get(rows.size() - 1).getLong("created_utc")));
-        return ActivityRows.append(connection, rows, comments, RecoveryInterceptor.label("recovered_marker"), next);
+        final boolean community = FEED.equals(from.op);
+        List<JSONObject> collected = new ArrayList<>();
+        long boundary = from.boundary;
+        boolean hasMore = false;
+        int maxPages = filter != null && filter.filtersItems() ? MAX_PAGES_PER_STEP : 1;
+        for (int p = 0; p < maxPages && archive.active() && !Archive.coolingDown(); p++) {
+            List<JSONObject> rows = (p == 0 && boundary == 0 && !from.ascending) ? from.scope.peek(comments) : null;
+            if (rows == null) rows = records(archive, new Cursor(from.op, from.name, from.scope, null, boundary, from.ascending));
+            if (rows.isEmpty()) {
+                hasMore = false;
+                break;
+            }
+            collected.addAll(rows);
+            long lastTime = rows.get(rows.size() - 1).getLong("created_utc");
+            hasMore = rows.size() >= Archive.PAGE && lastTime != boundary;
+            boundary = lastTime;
+            if (!hasMore || countMatching(collected, comments, filter, ActivityBadges.Kind.ARCHIVE) >= TARGET_ROWS_PER_STEP) {
+                break;
+            }
+        }
+        if (collected.isEmpty() || !archive.active()) return false;
+        String next = hasMore ? remember(new Cursor(from.op, from.name, from.scope, null, boundary, from.ascending)) : null;
+        return ActivityRows.append(connection, collected, comments, community, from.scope.communityIcon,
+                ActivityBadges.Kind.ARCHIVE, next, filter);
     }
 
-    private boolean search(Archive archive, Cursor from, JSONObject connection) throws Exception {
+    private boolean search(Archive archive, Cursor from, JSONObject connection, ActivityFilters.State filter)
+            throws Exception {
         if (!ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES)) return false;
         boolean comments = COMMENTS.equals(from.op);
-        ActivityIndex.Page found = index(from.name).load(archive, from.name, comments, ActivityIndex.Source.PUBLIC, from.search);
-        if (found == null) return false;
-        String next = found.next == null || found.next.isEmpty() || found.next.equals(from.search) ? null
-                : remember(new Cursor(from.op, from.name, from.scope, found.next, 0));
-        return ActivityRows.append(connection, found.rows, comments,
-                RecoveryInterceptor.label(index(from.name).hidden(comments) ? "hidden" : "public_marker"), next);
+        List<JSONObject> collected = new ArrayList<>();
+        String cursor = from.search;
+        String nextCursor = null;
+        int maxPages = filter != null && filter.filtersItems() ? MAX_PAGES_PER_STEP : 1;
+        for (int p = 0; p < maxPages && !ProfileSearch.coolingDown(); p++) {
+            ActivityIndex.Page found = index(from.name).load(archive, from.name, comments,
+                    ActivityIndex.Source.PUBLIC, cursor);
+            if (found == null) break;
+            collected.addAll(found.rows);
+            nextCursor = found.next != null && !found.next.isEmpty() && !found.next.equals(cursor) ? found.next : null;
+            cursor = nextCursor;
+            if (nextCursor == null
+                    || countMatching(collected, comments, filter, ActivityBadges.Kind.HIDDEN) >= TARGET_ROWS_PER_STEP) {
+                break;
+            }
+        }
+        if (collected.isEmpty()) return false;
+        String next = nextCursor == null ? null : remember(new Cursor(from.op, from.name, from.scope, nextCursor, 0, false));
+        return ActivityRows.append(connection, collected, comments, false, null, ActivityBadges.Kind.HIDDEN, next, filter);
     }
 
     private String remember(Cursor cursor) {
@@ -255,8 +475,10 @@ final class ActivityRecovery {
         JSONObject connection = new JSONObject().put("pageInfo", ActivityRows.pageInfo(null))
                 .put("edges", new JSONArray()).put("dist", 0);
         if (valid && enabled) {
-            if (cursor.search != null) search(archive, cursor, connection);
-            else if (archive.active()) history(archive, cursor, connection);
+            boolean community = FEED.equals(op);
+            ActivityFilters.State filter = ActivityFilters.peek(cursor.name, community);
+            if (cursor.search != null) search(archive, cursor, connection, filter);
+            else if (archive.active()) history(archive, cursor, connection, filter);
         }
         return ActivityRows.page(op, valid ? cursor.scope.id : "", connection);
     }

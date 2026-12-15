@@ -8,7 +8,6 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.ResponseBody;
-import okio.Buffer;
 import org.json.JSONObject;
 
 import java.io.IOException;
@@ -33,11 +32,11 @@ final class RecoveryInterceptor implements Interceptor {
             "UserProfileDetails", "SubredditInfoByName", "SubredditFeedSdui", "SubmittedPostsFeedSdui", "PostsByIds"));
     /** How long a thread waits for the archive before Reddit's own placeholders are shown. */
     private static final long THREAD_WAIT_MS = 2500;
-    private static final long PROFILE_WAIT_MS = 6000;
+    private static final long PROFILE_WAIT_MS = 12000;
     private static final long MAX_REPLY_BYTES = 8L * 1024 * 1024;
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
-    private static final ExecutorService WORK = new java.util.concurrent.ThreadPoolExecutor(0, 2, 30, TimeUnit.SECONDS,
+    private static final ExecutorService WORK = new java.util.concurrent.ThreadPoolExecutor(0, 6, 30, TimeUnit.SECONDS,
             new java.util.concurrent.SynchronousQueue<>(), runnable -> {
         Thread thread = new Thread(runnable, "tweakbox-recover");
         thread.setDaemon(true);
@@ -54,8 +53,18 @@ final class RecoveryInterceptor implements Interceptor {
     public Response intercept(Chain chain) throws IOException {
         Request request = chain.request();
         String op = SignedOutInterceptor.operation(request);
-        if (op == null || !request.url().isHttps() || !"gql-fed.reddit.com".equals(request.url().host())) {
+        String host = request.url().host();
+        if (op == null || !request.url().isHttps()
+                || (!"gql-fed.reddit.com".equals(host) && !"cf.gql-fed.reddit.com".equals(host))) {
             return chain.proceed(request);
+        }
+        return interceptRecovering(chain, request, op);
+    }
+
+    private Response interceptRecovering(Chain chain, Request request, String op) throws IOException {
+        if (ArchivePages.OPERATIONS.contains(op)) {
+            return ArchivePages.enabled() && !Archive.coolingDown() ? archivePage(chain, request, op)
+                    : chain.proceed(request);
         }
         boolean activity = ActivityRecovery.handles(op);
         boolean diagnose = SHAPES.contains(op) && on(ExtraFeatures.SHAPES);
@@ -64,18 +73,62 @@ final class RecoveryInterceptor implements Interceptor {
         if (!recover && !diagnose && !ActivityRecovery.feed(op)) return chain.proceed(request);
         Archive archive = Archive.session();
         if (activity) {
-            JSONObject payload = requestJson(request);
-            variables = payload == null ? null : payload.optJSONObject("variables");
+            RequestBody body = request.body();
+            if (body != null && !body.isOneShot() && !body.isDuplex() && body.contentLength() <= 256 * 1024) {
+                try {
+                    byte[] raw = TweakboxNetwork.requestBytes(body);
+                    request = request.newBuilder()
+                            .method(request.method(), RequestBody.create(raw, body.contentType()))
+                            .build();
+                    JSONObject payload = parseJsonBytes(raw);
+                    variables = payload == null ? null : payload.optJSONObject("variables");
+                } catch (Exception unreadable) {
+                    Log.w(LOG_TAG, "Request body unreadable for " + op + " (" + unreadable.getClass().getSimpleName() + ")");
+                }
+            }
             if (ActivityRecovery.feed(op) && variables != null && variables.optString("after", "").startsWith(ProfileRecovery.CURSOR)) {
                 // Never send a local cursor to Reddit, even after disabling the archive or changing accounts.
-                return continuation(request, archive, op, variables, recover);
+                return continuation(chain, request, archive, op, variables, recover);
             }
         }
-        Response original = chain.proceed(request);
+        boolean useAnonymous = false;
+        if (activity && recover && (ActivityRecovery.POSTS.equals(op) || ProfileRecovery.COMMENTS.equals(op))) {
+            String target = ActivityRecovery.name(op, variables);
+            useAnonymous = target != null && archive.activity.isViewerBlocked(target);
+        }
+        Response original;
+        if (useAnonymous) {
+            Response anon = SignedOutInterceptor.anonymous(chain, request);
+            original = anon != null ? anon : chain.proceed(request);
+        } else {
+            original = chain.proceed(request);
+        }
         if (!recover && !diagnose) return original;
         try {
             JSONObject reply = readJson(original);
             if (reply == null) return original;
+            if (recover && ActivityRecovery.USER.equals(op) && !reply.has("errors")
+                    && ActivityHeaders.viewerBlocked(reply.optJSONObject("data"))) {
+                String blockedName = ActivityRecovery.name(op, variables);
+                if (blockedName != null) {
+                    archive.activity.markViewerBlocked(blockedName);
+                    // Close the live stream before issuing a second call on the same OkHttp chain.
+                    original = withBody(original, reply.toString());
+                    Response anon = SignedOutInterceptor.anonymous(chain, request);
+                    if (anon != null && anon.code() == 200) {
+                        JSONObject anonReply = readJson(anon);
+                        if (anonReply != null && !anonReply.has("errors") && anonReply.has("data")) {
+                            original.close();
+                            original = anon;
+                            reply = anonReply;
+                        } else {
+                            anon.close();
+                        }
+                    } else if (anon != null) {
+                        anon.close();
+                    }
+                }
+            }
             if (diagnose) {
                 String shape = ReplyShape.of(reply.optJSONObject("data"));
                 synchronized (SHAPED) {
@@ -86,8 +139,9 @@ final class RecoveryInterceptor implements Interceptor {
             if (activity) {
                 final JSONObject vars = variables;
                 final JSONObject data = reply.optJSONObject("data");
-                Future<Boolean> work = WORK.submit(() -> archive == Archive.session() && ActivityRecovery.enabled(op)
-                        && archive.activity.apply(archive, op, vars, data));
+                AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+                Future<Boolean> work = WORK.submit(() -> icons.run(() -> archive == Archive.session()
+                        && ActivityRecovery.enabled(op) && archive.activity.apply(archive, op, vars, data)));
                 if (!work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS) || archive != Archive.session()
                         || !ActivityRecovery.enabled(op)) return original;
                 return withBody(original, reply.toString());
@@ -116,14 +170,58 @@ final class RecoveryInterceptor implements Interceptor {
         }
     }
 
-    private static Response continuation(Request request, Archive archive, String op, JSONObject variables,
-                                         boolean recover) throws IOException {
+    /** Posts Reddit no longer serves: its post lookups, page header and comments, filled from the archive. */
+    private static Response archivePage(Chain chain, Request request, String op) throws IOException {
+        Object[] read = readVariables(request, op);
+        request = (Request) read[0];
+        JSONObject variables = (JSONObject) read[1];
+        Response original = chain.proceed(request);
+        if (variables == null) return original;
+        try {
+            JSONObject reply = readJson(original);
+            JSONObject data = reply == null ? null : reply.optJSONObject("data");
+            if (data == null) return original;
+            Archive archive = Archive.session();
+            AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+            Future<Boolean> work = WORK.submit(() -> icons.run(() -> ArchivePages.apply(archive, op, variables,
+                    data, icons)));
+            if (!work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS) || !archive.active()) return original;
+            reply.remove("errors");
+            return withBody(original, reply.toString());
+        } catch (Exception failed) {
+            if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
+            Log.w(LOG_TAG, "Recovery skipped for " + op + " (" + failed.getClass().getSimpleName() + ")");
+            return original;
+        }
+    }
+
+    /** The request, rebuilt so its body can be sent after reading it, and its GraphQL variables (or null). */
+    private static Object[] readVariables(Request request, String op) {
+        RequestBody body = request.body();
+        if (body == null || body.isOneShot() || body.isDuplex()) return new Object[]{request, null};
+        try {
+            if (body.contentLength() > 256 * 1024) return new Object[]{request, null};
+            byte[] raw = TweakboxNetwork.requestBytes(body);
+            Request copy = request.newBuilder()
+                    .method(request.method(), RequestBody.create(raw, body.contentType()))
+                    .build();
+            JSONObject payload = parseJsonBytes(raw);
+            return new Object[]{copy, payload == null ? null : payload.optJSONObject("variables")};
+        } catch (Exception unreadable) {
+            Log.w(LOG_TAG, "Request body unreadable for " + op + " (" + unreadable.getClass().getSimpleName() + ")");
+            return new Object[]{request, null};
+        }
+    }
+
+    private static Response continuation(Chain chain, Request request, Archive archive, String op,
+                                         JSONObject variables, boolean recover) throws IOException {
         try {
             JSONObject data = null;
             if (recover) {
                 try {
-                    Future<JSONObject> work = WORK.submit(() -> archive.activity.continuation(archive, op, variables,
-                            archive == Archive.session() && ActivityRecovery.enabled(op)));
+                    AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+                    Future<JSONObject> work = WORK.submit(() -> icons.run(() -> archive.activity.continuation(
+                            archive, op, variables, archive == Archive.session() && ActivityRecovery.enabled(op))));
                     data = work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS);
                 } catch (Exception failed) {
                     if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -158,7 +256,7 @@ final class RecoveryInterceptor implements Interceptor {
         ResponseBody body = response.body();
         if (body == null || body.contentLength() > MAX_REPLY_BYTES) return null;
         MediaType type = body.contentType();
-        if (type != null && !"json".equals(type.subtype())) return null;
+        if (type != null && !"json".equals(type.subtype()) && !type.subtype().endsWith("+json")) return null;
         String head = response.peekBody(1).string();
         if (!head.startsWith("{")) return null;
         try {
@@ -180,14 +278,25 @@ final class RecoveryInterceptor implements Interceptor {
         return replacement;
     }
 
-    private static JSONObject requestJson(Request request) {
-        RequestBody body = request.body();
-        if (body == null) return null;
+    private static JSONObject parseJsonBytes(byte[] raw) {
+        if (raw == null || raw.length == 0) return null;
         try {
-            if (body.isOneShot() || body.isDuplex() || body.contentLength() > 256 * 1024) return null;
-            Buffer buffer = new Buffer();
-            body.writeTo(buffer);
-            return new JSONObject(buffer.readUtf8());
+            byte[] decoded = raw;
+            if (raw.length >= 2 && (raw[0] & 0xff) == 0x1f && (raw[1] & 0xff) == 0x8b) {
+                try (java.util.zip.GZIPInputStream gzip = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(raw));
+                     java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                    byte[] chunk = new byte[4096];
+                    int n;
+                    int total = 0;
+                    while ((n = gzip.read(chunk)) >= 0) {
+                        total += n;
+                        if (total > 512 * 1024) return null;
+                        out.write(chunk, 0, n);
+                    }
+                    decoded = out.toByteArray();
+                }
+            }
+            return new JSONObject(new String(decoded, java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception unreadable) {
             return null;
         }

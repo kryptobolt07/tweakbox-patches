@@ -37,7 +37,7 @@ Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/
 
 `TweakboxNetwork` and `AppContext` are shared by recovery and Signed-Out View. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomMotion` supplies the two chat motion curves. `ChatRoomCapture` captures the exiting chat during results restoration.
 
-`ProfileSearch.kt` hooks the profile search click. `ProfileActivity` uses Reddit theme resources for scoped search. `ProfileSearch.java` uses Reddit’s own persisted operation IDs. `ActivityRecovery`, `ActivityHeaders` and `ActivityRows` adapt profile and community replies. `ActivityIndex` shares reads and merges rows. `ActivityStream` tracks paging by source and tab.
+`ProfileSearch.kt` hooks the profile search click (planned to be retired in favor of projecting into Reddit's native Search screen). `ProfileSearch.java` uses Reddit’s own persisted operation IDs. `ActivityRecovery`, `ActivityHeaders`, `ActivityRows`, `ActivityCards`, `ActivityBadges` and `ActivityFilters` adapt profile/community replies, build native SDUI `CellGroup` cards, draw native Compose status icons, and augment the native `Feed Options` bottom sheet (`RecoveryBadges.kt`, `FeedOptionsPatch.kt`). `ActivityIndex` shares reads and merges rows.
 
 ## Targets & packaging
 
@@ -98,6 +98,9 @@ From Reddit Tweaks (web behaviour reference; confirm against app calls):
 
 - `@v2026.49.0` Predictive Back requires `OnBackInvokedCallback` at `PRIORITY_OVERLAY` on API 33+, **and** 3-button/virtual Back on Android 13–15 plus unfocused overlays still dispatch `KeyEvent.KEYCODE_BACK` through `Window.Callback` into Reddit's `OnBackPressedDispatcher`. Intercept both (`ChatBackGuard`) and unregister only after close animations complete.
 - `@v2026.49.0` Android's `org.json.JSONObject.optString(key, "")` returns `"null"` for JSON `null` values; guard with `isNull(key)` (notably `next_batch` on the final v3 rooms page).
+- `@v2026.49.0` GraphQL traffic routes to both `gql-fed.reddit.com` and `cf.gql-fed.reddit.com`. Okio classes (`Buffer`, `BufferedSink`, `BufferedSource`) are R8-obfuscated; never call `okio.*` or `ResponseBody.source()` from extension code — use `TweakboxNetwork.requestBytes(RequestBody)` and `ResponseBody.byteStream()`.
+- `@v2026.49.0` GraphQL `createdAt` strings use `+0000` (no colon), which fails `Instant.parse`; parse via `ThreadRecovery.epochSeconds`. `SubredditInfoByName` requires non-null `taxonomy: {taxonomyTopics: []}` and `communityLeaderboard: {isEnabled: false}`.
+- `@v2026.49.0` `SubredditFeedOptionsBottomSheetViewModel` is shared by both Profile Posts and Subreddit `Feed Options` sheets; Profile Comments (`SubmittedCommentsFeedScreen`) has no native `Feed Options` bar. Compose `IconSpec` packs `(widthDp << 32) | heightDp` as integer dp in its `long` size argument.
 
 - jadx fails on ~770 classes; use `apktool` smali (`npm run apk:slice -- --smali`) for those.
 - Retrofit route annotations are unreadable in jadx (search DEX strings); Matrix Room `CREATE TABLE` statements don't exist as strings (search `INSERT`/`DELETE` SQL).

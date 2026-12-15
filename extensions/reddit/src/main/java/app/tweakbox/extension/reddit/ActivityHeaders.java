@@ -23,6 +23,15 @@ final class ActivityHeaders {
         return "BANNED".equals(reason) || "PRIVATE".equals(reason);
     }
 
+    static boolean viewerBlocked(JSONObject data) {
+        if (data == null) return false;
+        JSONObject node = data.optJSONObject("redditorInfoByName");
+        if (node == null || !"Redditor".equals(node.optString("__typename")) || node.optBoolean("isBlocked")) return false;
+        JSONObject info = node.optJSONObject("profileInfo");
+        return info != null && "UnavailableProfile".equals(info.optString("__typename"))
+                && "VIEWER_BLOCKED".equals(info.optString("unavailableReason"));
+    }
+
     static JSONObject account(String name, String id, String label, long earliest, int posts, int comments)
             throws JSONException {
         // Profile is required by Reddit's profile mapper. Keep the original account id, never borrow a subreddit id.
@@ -40,15 +49,124 @@ final class ActivityHeaders {
     }
 
     static JSONObject community(String name, String id, String label, long earliest) throws JSONException {
-        JSONObject node = new JSONObject().put("__typename", "Subreddit").put("id", id)
-                .put("name", name).put("prefixedName", "r/" + name).put("path", "/r/" + name + "/")
-                .put("title", label).put("publicDescriptionText", label).put("type", "ARCHIVED")
-                .put("createdAt", Instant.ofEpochSecond(earliest).toString()).put("subscribersCount", 0)
-                .put("isPostingRestricted", true).put("allowedPostTypes", new JSONArray())
-                .put("originalContentCategories", new JSONArray()).put("allowedMediaInComments", new JSONArray());
-        for (String field : new String[]{"isNsfw", "isQuarantined", "isSpoilerAvailable", "isUserBanned",
-                "isContributor", "isSubscribed", "isFavorite", "isMediaInCommentsSettingShown", "isMuted",
-                "isChannelsEnabled", "isCrosspostingAllowed"}) node.put(field, false);
-        return node;
+        return community(name, id, label, earliest, null);
+    }
+
+    /**
+     * A closed community's header as Reddit sends a live one ({@code SubredditInfoByName}), from the archive's record
+     * of it: its own title, description, icon, banner, colour, age and member count.
+     */
+    static JSONObject community(String name, String id, String label, long earliest, JSONObject meta)
+            throws JSONException {
+        String displayName = name;
+        String title = name;
+        String description = "";
+        String markdown = "";
+        double subscribers = 0;
+        long created = earliest;
+        boolean nsfw = false;
+        String icon = null, banner = null, mobileBanner = null, primaryColor = null;
+        if (meta != null) {
+            String metaName = meta.optString("display_name", "").trim();
+            if (metaName.matches("[A-Za-z0-9_]{2,21}")) displayName = metaName;
+            String metaTitle = meta.isNull("title") ? "" : meta.optString("title", "").trim();
+            if (!metaTitle.isEmpty()) title = metaTitle;
+            description = meta.isNull("public_description") ? "" : meta.optString("public_description", "").trim();
+            markdown = meta.isNull("description") ? "" : meta.optString("description", "").trim();
+            subscribers = Math.max(0, meta.optDouble("subscribers", 0));
+            long metaCreated = meta.optLong("created_utc", 0);
+            if (metaCreated > 0) created = metaCreated;
+            nsfw = meta.optBoolean("over18") || meta.optBoolean("over_18");
+            icon = nonEmpty(ActivityCards.sanitizeRedditUrl(meta.optString("community_icon", "")));
+            if (icon == null) icon = nonEmpty(ActivityCards.sanitizeRedditUrl(meta.optString("icon_img", "")));
+            banner = nonEmpty(ActivityCards.sanitizeRedditUrl(meta.optString("banner_background_image", "")));
+            if (banner == null) banner = nonEmpty(ActivityCards.sanitizeRedditUrl(meta.optString("banner_img", "")));
+            mobileBanner = nonEmpty(ActivityCards.sanitizeRedditUrl(meta.optString("mobile_banner_image", "")));
+            primaryColor = ActivityCards.validHex(meta.optString("primary_color", ""));
+            if (primaryColor == null) primaryColor = ActivityCards.validHex(meta.optString("key_color", ""));
+        }
+        if (description.isEmpty() && label != null) description = label;
+        JSONObject styles = new JSONObject()
+                .put("bannerBackgroundImage", orNull(banner))
+                .put("icon", orNull(icon))
+                .put("legacyBannerBackgroundImage", JSONObject.NULL)
+                .put("legacyIcon", icon == null ? JSONObject.NULL : new JSONObject().put("url", icon))
+                .put("legacyPrimaryColor", orNull(primaryColor))
+                .put("mobileBannerImage", orNull(mobileBanner))
+                .put("primaryColor", orNull(primaryColor));
+        return new JSONObject()
+                .put("__typename", "Subreddit")
+                .put("allowedMediaInComments", new JSONArray())
+                .put("allowedPostTypes", new JSONArray())
+                .put("authorFlair", JSONObject.NULL)
+                .put("authorFlairSettings", new JSONObject().put("isEnabled", false).put("isOwnFlairEnabled", false)
+                        .put("isSelfAssignable", false))
+                .put("communityGuidance", new JSONObject().put("currentChecklist", JSONObject.NULL))
+                .put("communityLeaderboard", new JSONObject().put("isEnabled", false))
+                .put("communityStats", JSONObject.NULL)
+                .put("communityStatus", JSONObject.NULL)
+                .put("createdAt", ArchiveModel.iso(created))
+                .put("description", new JSONObject().put("markdown", markdown.isEmpty() ? description : markdown))
+                .put("devvit", JSONObject.NULL)
+                .put("featureVariants", new JSONArray())
+                .put("id", id)
+                .put("interstitialWarningMessage", JSONObject.NULL)
+                .put("isChannelsEnabled", false)
+                .put("isContributor", false)
+                .put("isCrosspostingAllowed", false)
+                .put("isFavorite", false)
+                .put("isMediaInCommentsSettingShown", false)
+                .put("isMuted", false)
+                .put("isNsfw", nsfw)
+                .put("isPostingRestricted", true)
+                .put("isQuarantined", false)
+                .put("isSpoilerAvailable", false)
+                .put("isSubscribed", false)
+                .put("isUserBanned", false)
+                .put("manualExposureFeatureVariants", new JSONArray())
+                .put("modPermissions", JSONObject.NULL)
+                .put("name", displayName)
+                .put("notificationLevel", JSONObject.NULL)
+                .put("originalContentCategories", new JSONArray())
+                .put("path", "/r/" + displayName + "/")
+                .put("postFlairSettings", new JSONObject().put("isEnabled", false))
+                .put("prefixedName", "r/" + displayName)
+                .put("publicDescriptionText", description)
+                .put("quarantineMessage", JSONObject.NULL)
+                .put("styles", styles)
+                .put("subscribersCount", subscribers)
+                .put("taxonomy", new JSONObject().put("taxonomyTopics", new JSONArray()))
+                .put("title", title)
+                .put("type", "ARCHIVED")
+                .put("welcomePage", JSONObject.NULL)
+                .put("whitelistStatus", JSONObject.NULL)
+                .put("wiki", JSONObject.NULL);
+    }
+
+    /**
+     * What a community's own posts say about it, for communities the archive has no record of: its name as written
+     * and the largest member count seen on them.
+     */
+    static JSONObject fromPosts(java.util.List<JSONObject> posts) throws JSONException {
+        if (posts == null || posts.isEmpty()) return null;
+        String name = null;
+        long subscribers = 0;
+        for (JSONObject post : posts) {
+            if (name == null && post.optString("subreddit", "").matches("[A-Za-z0-9_]{2,21}")) {
+                name = post.optString("subreddit");
+            }
+            subscribers = Math.max(subscribers, post.optLong("subreddit_subscribers", 0));
+        }
+        JSONObject meta = new JSONObject().put("subscribers", subscribers);
+        if (name != null) meta.put("display_name", name);
+        return meta;
+    }
+
+    private static String nonEmpty(String value) {
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    private static Object orNull(Object value) {
+        return value == null ? JSONObject.NULL : value;
     }
 }

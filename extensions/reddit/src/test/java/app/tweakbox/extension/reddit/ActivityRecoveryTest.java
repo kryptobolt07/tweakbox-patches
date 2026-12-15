@@ -26,7 +26,8 @@ public class ActivityRecoveryTest {
         JSONObject item = feed.getJSONArray("edges").getJSONObject(1).getJSONObject("node");
         assertEquals("CellGroup", item.getString("__typename"));
         assertEquals("t3_2", item.getString("groupId"));
-        assertTrue(item.getJSONArray("cells").getJSONObject(1).getString("text").startsWith("Archive"));
+        assertEquals("MetadataCell", item.getJSONArray("cells").getJSONObject(0).getString("__typename"));
+        assertEquals("Example", item.getJSONArray("cells").getJSONObject(1).getString("title"));
     }
 
     @Test public void untouchedLiveRowsAndRecoveryPaging() throws Exception {
@@ -69,6 +70,8 @@ public class ActivityRecoveryTest {
         assertEquals("Title", ProfileSearch.decode(reply, "alex", false).records.get(0).getString("title"));
         assertTrue(ProfileSearch.decode(reply, "other", false).records.isEmpty());
         item.put("isNsfw", true);
+        assertTrue(ProfileSearch.decode(reply, "alex", false).records.get(0).getBoolean("over_18"));
+        item.getJSONObject("subreddit").put("isQuarantined", true);
         assertTrue(ProfileSearch.decode(reply, "alex", false).records.isEmpty());
     }
 }

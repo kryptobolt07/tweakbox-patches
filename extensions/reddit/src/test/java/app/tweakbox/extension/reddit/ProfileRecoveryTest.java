@@ -25,9 +25,11 @@ public class ProfileRecoveryTest {
 
     @Test public void unrelatedOrRestrictedRecordsAndStaleSessions() throws Exception {
         for (JSONObject record : Arrays.asList(row(1).put("author", "other"), row(2).put("removed_by_category", "reddit"),
-                row(3).put("over_18", true), row(4).put("author_fullname", "t2_other"))) {
+                row(3).put("quarantine", true), row(4).put("author_fullname", "t2_other"))) {
             assertFalse(ActivityRows.eligible(record, "author", false, "t2_user"));
         }
+        // NSFW posts stay, behind Reddit's own NSFW blur.
+        assertTrue(ActivityRows.eligible(row(5).put("over_18", true), "author", false, "t2_user"));
         ActivityIndex first = Archive.session().activity.index("Author");
         assertSame(first, Archive.session().activity.index("author"));
         Archive.clear();

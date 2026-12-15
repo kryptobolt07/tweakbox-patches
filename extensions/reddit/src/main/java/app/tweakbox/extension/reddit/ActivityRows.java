@@ -15,8 +15,7 @@ final class ActivityRows {
 
     static boolean eligible(JSONObject record, String name, boolean community, String accountId) {
         if (record == null || !name.equalsIgnoreCase(record.optString(community ? "subreddit" : "author"))
-                || record.optBoolean("over_18") || record.optBoolean("over18") || record.optBoolean("quarantine")
-                || record.optBoolean("spoiler") || !ThreadRecovery.allowed(record)) return false;
+                || (!community && record.optBoolean("quarantine")) || !ThreadRecovery.allowed(record)) return false;
         String type = record.optString("subreddit_type", "public");
         if (!"public".equalsIgnoreCase(type) && !"restricted".equalsIgnoreCase(type)
                 && !"user".equalsIgnoreCase(type)) return false;
@@ -34,21 +33,16 @@ final class ActivityRows {
     }
 
     static JSONObject post(JSONObject row, String label) throws JSONException {
-        String id = Archive.bare(row.optString("id", null), "t3_");
-        String title = row.optString("title", "").trim();
-        if (id == null || row.isNull("title") || !ThreadRecovery.usable(title)) return null;
-        String key = "t3_" + id;
-        String context = label + " · r/" + row.optString("subreddit") + " · u/" + row.optString("author")
-                + " · " + Instant.ofEpochSecond(row.getLong("created_utc")).toString().substring(0, 10);
-        String body = row.optString("selftext", "").trim();
-        if (!row.isNull("selftext") && ThreadRecovery.usable(body)) context += "\n" + body;
-        JSONArray cells = new JSONArray()
-                .put(new JSONObject().put("__typename", "TitleCell").put("id", key + "-title")
-                        .put("title", title).put("isVisited", false))
-                .put(new JSONObject().put("__typename", "PreviewTextCell").put("id", key + "-preview")
-                        .put("text", context).put("isRead", false));
-        return new JSONObject().put("__typename", "CellGroup").put("id", key).put("groupId", key)
-                .put("cells", cells).put("crosspostCells", new JSONArray()).put("behaviors", new JSONArray());
+        return ActivityCards.post(row, false, null, null);
+    }
+
+    static JSONObject post(JSONObject row, boolean communityFeed, String fallbackSubIcon, ActivityBadges.Kind badge)
+            throws JSONException {
+        ArchiveModel.Where where = ArchivePages.where(Archive.session(), row);
+        if (where.icon == null && fallbackSubIcon != null) {
+            where = new ArchiveModel.Where(where.id, where.name, fallbackSubIcon, where.color, where.nsfw);
+        }
+        return ArchiveModel.card(row, where, communityFeed, AuthorIcons.current());
     }
 
     static JSONObject connection(String op, JSONObject data) {
@@ -63,36 +57,120 @@ final class ActivityRows {
         return new JSONObject().put(ActivityRecovery.parent(op), parent);
     }
 
-    /** Preserve Reddit's rows and cursor on a partially filtered first page. */
+    /** Preserve Reddit's rows and cursor on a partially filtered first page, interleaving newer hidden rows by time. */
     static boolean append(JSONObject connection, List<JSONObject> rows, boolean comments, String label,
                           String cursor) throws JSONException {
-        JSONArray edges = new JSONArray();
+        return append(connection, rows, comments, false, null, null, cursor);
+    }
+
+    static boolean append(JSONObject connection, List<JSONObject> rows, boolean comments, boolean communityFeed,
+                          String fallbackSubIcon, ActivityBadges.Kind badge, String cursor) throws JSONException {
+        return append(connection, rows, comments, communityFeed, fallbackSubIcon, badge, cursor, null);
+    }
+
+    static boolean append(JSONObject connection, List<JSONObject> rows, boolean comments, boolean communityFeed,
+                          String fallbackSubIcon, ActivityBadges.Kind badge, String cursor,
+                          ActivityFilters.State filter) throws JSONException {
+        java.util.List<JSONObject> nativeEdges = new java.util.ArrayList<>();
+        java.util.List<Long> nativeTimes = new java.util.ArrayList<>();
         Set<String> seen = new HashSet<>();
+        boolean filteredOutNative = false;
         JSONArray original = connection.optJSONArray("edges");
         for (int i = 0; original != null && i < original.length(); i++) {
             JSONObject edge = original.getJSONObject(i);
             JSONObject node = edge.optJSONObject("node");
             if (banner(node)) continue;
-            edges.put(edge);
-            if (node == null) continue;
-            seen.add(node.optString("id"));
-            seen.add(node.optString("groupId"));
-            JSONObject post = node.optJSONObject("post");
-            if (post != null) seen.add(post.optString("id"));
+            if (node != null) {
+                seen.add(node.optString("id"));
+                seen.add(node.optString("groupId"));
+                JSONObject post = node.optJSONObject("post");
+                if (post != null) seen.add(post.optString("id"));
+            }
+            if (!isSortEdge(node) && filter != null && filter.filtersItems()
+                    && !ActivityFilters.matchesNode(filter, node, comments, true, null)) {
+                filteredOutNative = true;
+                continue;
+            }
+            nativeEdges.add(edge);
+            nativeTimes.add(edgeTime(node, comments));
         }
-        final int kept = edges.length();
+        if (!comments && communityFeed) {
+            java.util.Set<String> authors = new java.util.LinkedHashSet<>();
+            for (JSONObject row : rows) authors.add(row.optString("author"));
+            AuthorIcons.prefetchCurrent(authors);
+        }
+        java.util.List<JSONObject> addedEdges = new java.util.ArrayList<>();
+        java.util.List<Long> addedTimes = new java.util.ArrayList<>();
         for (JSONObject row : rows) {
-            JSONObject node = comments ? ProfileRecovery.node(row, label) : post(row, label);
-            if (node == null || !seen.add(node.getString("id"))) continue;
+            boolean removed = !row.isNull("removed_by_category") || row.optBoolean("is_removed");
+            ActivityBadges.Kind effectiveBadge = badge == null ? null
+                    : (removed ? ActivityBadges.Kind.REMOVED : badge);
+            if (filter != null && filter.filtersItems()
+                    && !ActivityFilters.matchesRecord(filter, row, comments, effectiveBadge)) {
+                continue;
+            }
+            JSONObject node = comments ? ProfileRecovery.node(row, null)
+                    : post(row, communityFeed, fallbackSubIcon, effectiveBadge);
+            if (node == null) continue;
+            String id = node.getString("id");
+            // Reddit's cards carry an encoded id; the post's own id is the group id.
+            String group = node.optString("groupId", id);
+            if (seen.contains(group) || !seen.add(id)) continue;
+            seen.add(group);
+            if (effectiveBadge != null) ActivityBadges.mark(id, effectiveBadge);
             JSONObject edge = new JSONObject().put("node", node);
             if (!comments) edge.put("__typename", "FeedElementEdge");
-            edges.put(edge);
+            addedEdges.add(edge);
+            addedTimes.add(row.optLong("created_utc", 0));
         }
-        if (edges.length() == kept) return false;
+        if (addedEdges.isEmpty() && !filteredOutNative) return false;
+        JSONArray edges = new JSONArray();
+        int ni = 0, ai = 0;
+        while (ni < nativeEdges.size() && ai < addedEdges.size()) {
+            long nt = nativeTimes.get(ni);
+            long at = addedTimes.get(ai);
+            if (nt > 0 && at > nt) {
+                edges.put(addedEdges.get(ai++));
+            } else {
+                edges.put(nativeEdges.get(ni++));
+            }
+        }
+        while (ni < nativeEdges.size()) edges.put(nativeEdges.get(ni++));
+        while (ai < addedEdges.size()) edges.put(addedEdges.get(ai++));
         connection.put("edges", edges);
-        if (kept == 0) connection.put("pageInfo", pageInfo(cursor));
+        if (nativeEdges.isEmpty() || communityFeed
+                || (nativeEdges.size() == 1 && isSortEdge(nativeEdges.get(0).optJSONObject("node")))) {
+            connection.put("pageInfo", pageInfo(cursor));
+        } else if (cursor != null) {
+            JSONObject existingInfo = connection.optJSONObject("pageInfo");
+            if (existingInfo != null && !existingInfo.optBoolean("hasNextPage")) {
+                connection.put("pageInfo", pageInfo(cursor));
+            }
+        }
         if (!comments) connection.put("dist", edges.length());
         return true;
+    }
+
+    static boolean isSortEdge(JSONObject node) {
+        if (node == null) return false;
+        JSONArray cells = node.optJSONArray("cells");
+        return cells != null && cells.length() > 0
+                && "SortCell".equals(cells.optJSONObject(0).optString("__typename"));
+    }
+
+    static long edgeTime(JSONObject node, boolean comments) {
+        if (node == null) return 0;
+        if (comments) return ThreadRecovery.epochSeconds(node.optString("createdAt"));
+        long direct = ThreadRecovery.epochSeconds(node.optString("createdAt"));
+        if (direct > 0) return direct;
+        JSONArray cells = node.optJSONArray("cells");
+        for (int i = 0; cells != null && i < cells.length(); i++) {
+            JSONObject cell = cells.optJSONObject(i);
+            if (cell == null) continue;
+            long cellTime = ThreadRecovery.epochSeconds(cell.optString("createdAt"));
+            if (cellTime > 0) return cellTime;
+        }
+        return 0;
     }
 
     static JSONObject pageInfo(String cursor) throws JSONException {

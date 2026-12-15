@@ -40,6 +40,34 @@ internal val redditNetworkPatch = bytecodePatch(
             0,
             "invoke-static {p0}, $NETWORK->install(Lokhttp3/OkHttpClient\$Builder;)V",
         )
+        installRequestBytesBridge()
+    }
+}
+
+/** Reads an OkHttp RequestBody via Reddit's obfuscated okio.Buffer without referencing okio names at runtime. */
+private fun installRequestBytesBridge() {
+    val sinkType = RequestBodyWriteToFingerprint.match().method.parameterTypes.single().toString()
+    val createMatch = ResponseBodyCreateStringFingerprint.match()
+    val bufferType = (
+        (createMatch.instructionMatches[0].instruction as ReferenceInstruction).reference as TypeReference
+        ).type
+    val sourceCreate = (
+        (createMatch.instructionMatches[1].instruction as ReferenceInstruction).reference as com.android.tools.smali.dexlib2.iface.reference.MethodReference
+        )
+    val sourceType = sourceCreate.parameterTypes[0].toString()
+    replaceSignedOutBridge(NETWORK, "requestBytes", locals = 4) {
+        """
+            new-instance v0, $bufferType
+            invoke-direct {v0}, $bufferType-><init>()V
+            invoke-virtual {p0, v0}, Lokhttp3/RequestBody;->writeTo($sinkType)V
+            const/4 v1, 0x0
+            const-wide/16 v2, -0x1
+            invoke-static {v1, v2, v3, v0}, Lokhttp3/ResponseBody;->create(Lokhttp3/MediaType;J$sourceType)Lokhttp3/ResponseBody;
+            move-result-object v0
+            invoke-virtual {v0}, Lokhttp3/ResponseBody;->bytes()[B
+            move-result-object v0
+            return-object v0
+        """
     }
 }
 

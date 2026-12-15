@@ -28,15 +28,17 @@ final class Archive {
     private static final String BASE = "https://arctic-shift.photon-reddit.com/api/";
     /** Arctic Shift accepts more, but replies stay bounded. */
     static final int MAX_IDS = 100;
-    static final int PAGE = 100;
+    static final int PAGE = 25;
     private static final long TIMEOUT_S = 12;
     /** Largest reply read, so a broken or hostile reply cannot fill memory. */
     private static final long MAX_BYTES = 4L * 1024 * 1024;
     private static final int CACHE_SIZE = 1000;
 
     private static final Object LOCK = new Object();
+    private static final long MIN_SPACING_MS = 350L;
     private static volatile OkHttpClient http;
     private static long coolUntil;
+    private static long nextRequestAt;
     private static volatile Archive current = new Archive();
     /** Records by fullname ({@code t1_…}, {@code t3_…}). A {@code null} value means the archive does not have it. */
     private final Map<String, JSONObject> cache = new LinkedHashMap<String, JSONObject>(256, 0.75f, true) {
@@ -63,6 +65,8 @@ final class Archive {
         Archive previous = current;
         current = new Archive();
         previous.activity.invalidate();
+        ActivityBadges.clear();
+        ActivityFilters.clear();
     }
 
     /**
@@ -111,14 +115,12 @@ final class Archive {
      * cannot answer now.
      */
     List<JSONObject> page(Kind kind, String author, String subreddit, long before) {
-        HttpUrl.Builder url = HttpUrl.parse(BASE + kind.path + "/search").newBuilder()
-                .addQueryParameter("sort", "desc")
-                .addQueryParameter("limit", String.valueOf(PAGE))
-                .addQueryParameter("md2html", "false");
-        if (author != null) url.addQueryParameter("author", author);
-        if (subreddit != null) url.addQueryParameter("subreddit", subreddit);
-        if (before > 0) url.addQueryParameter("before", String.valueOf(before));
-        JSONArray data = get(url.build());
+        return page(kind, author, subreddit, before, false);
+    }
+
+    /** One page of archived activity in newest-first ({@code ascending=false}) or oldest-first order. */
+    List<JSONObject> page(Kind kind, String author, String subreddit, long boundary, boolean ascending) {
+        JSONArray data = pageRaw(kind, author, subreddit, boundary, ascending, PAGE);
         if (data == null) return null;
         List<JSONObject> records = new ArrayList<>();
         synchronized (LOCK) {
@@ -134,6 +136,24 @@ final class Archive {
             }
         }
         return records;
+    }
+
+    private JSONArray pageRaw(Kind kind, String author, String subreddit, long boundary, boolean ascending, int limit) {
+        HttpUrl.Builder url = HttpUrl.parse(BASE + kind.path + "/search").newBuilder()
+                .addQueryParameter("sort", ascending ? "asc" : "desc")
+                .addQueryParameter("limit", String.valueOf(limit));
+        if (author != null) url.addQueryParameter("author", author);
+        if (subreddit != null) url.addQueryParameter("subreddit", subreddit);
+        if (boundary > 0) url.addQueryParameter(ascending ? "after" : "before", String.valueOf(boundary));
+        JSONArray data = get(url.build());
+        if (data == null && limit > 10 && active() && !coolingDown()) {
+            try { Thread.sleep(600); } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+            return pageRaw(kind, author, subreddit, boundary, ascending, 10);
+        }
+        return data;
     }
 
     /**
@@ -169,13 +189,83 @@ final class Archive {
         return records;
     }
 
-    /** The archive's record of a community, or null. */
+    /**
+     * A whole thread's comments, oldest first, up to {@code pages} pages of 100. The archive answers large threads
+     * only in this order, and when a page of 100 runs too long it is asked for pages of 25 instead. Null when it
+     * cannot answer now.
+     */
+    List<JSONObject> thread(String postId, int pages) {
+        List<JSONObject> records = thread(postId, pages, 100);
+        return records != null ? records : thread(postId, pages * 2, PAGE);
+    }
+
+    private List<JSONObject> thread(String postId, int pages, int size) {
+        String id = bare(postId, Kind.POST.prefix);
+        if (id == null) return null;
+        List<JSONObject> records = new ArrayList<>();
+        long from = 0;
+        for (int page = 0; page < pages; page++) {
+            HttpUrl.Builder url = HttpUrl.parse(BASE + "comments/search").newBuilder()
+                    .addQueryParameter("link_id", id)
+                    .addQueryParameter("sort", "asc")
+                    .addQueryParameter("limit", String.valueOf(size))
+                    .addQueryParameter("md2html", "false");
+            if (from > 0) url.addQueryParameter("after", String.valueOf(from - 1));
+            JSONArray data = get(url.build());
+            if (data == null) return page == 0 ? null : records;
+            long last = from;
+            for (int i = 0; i < data.length(); i++) {
+                JSONObject record = data.optJSONObject(i);
+                if (record == null) continue;
+                records.add(record);
+                last = Math.max(last, record.optLong("created_utc", last));
+            }
+            if (data.length() < size || last <= from) break;
+            from = last;
+        }
+        return records;
+    }
+
+    private final Map<String, JSONObject> communities = new HashMap<>();
+
+    /** The archive's record of a community (matched case-insensitively on {@code display_name}), or null. */
     JSONObject community(String name) {
-        JSONArray data = get(HttpUrl.parse(BASE + "subreddits/search").newBuilder()
-                .addQueryParameter("subreddit", name)
-                .addQueryParameter("limit", "1")
-                .build());
-        return data == null || data.length() == 0 ? null : data.optJSONObject(0);
+        if (name == null || name.isEmpty()) return null;
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        synchronized (communities) {
+            if (communities.containsKey(lower)) return communities.get(lower);
+        }
+        JSONObject found = lookupCommunity(lower);
+        if (found != null) {
+            synchronized (communities) { communities.put(lower, found); }
+        }
+        return found;
+    }
+
+    /** The community's record if it was looked up already this session; never blocks. */
+    JSONObject knownCommunity(String name) {
+        if (name == null) return null;
+        synchronized (communities) { return communities.get(name.toLowerCase(java.util.Locale.ROOT)); }
+    }
+
+    private JSONObject lookupCommunity(String lower) {
+        HttpUrl url = HttpUrl.parse(BASE + "subreddits/search").newBuilder()
+                .addQueryParameter("subreddit", lower)
+                .build();
+        JSONArray data = get(url);
+        if (data == null && active() && !coolingDown()) {
+            try { Thread.sleep(600); } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+            data = get(url);
+        }
+        if (data == null) return null;
+        for (int i = 0; i < data.length(); i++) {
+            JSONObject item = data.optJSONObject(i);
+            if (item != null && lower.equalsIgnoreCase(item.optString("display_name", ""))) return item;
+        }
+        return data.length() > 0 ? data.optJSONObject(0) : null;
     }
 
     /** True while the archive asked us to wait. */
@@ -186,7 +276,29 @@ final class Archive {
     // A second view of a thread can arrive before its first lookup has finished.
     private final Map<HttpUrl, java.util.concurrent.FutureTask<JSONArray>> inFlight = new HashMap<>();
 
+    private static final long KEEP_MS = 10 * 60_000L;
+    private static final int KEEP = 200;
+
+    /** Recent answers by URL, so revisiting a page or thread doesn't ask the archive again. */
+    private final Map<HttpUrl, Object[]> answers = new java.util.LinkedHashMap<HttpUrl, Object[]>(64, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<HttpUrl, Object[]> eldest) {
+            return size() > KEEP;
+        }
+    };
+
     private JSONArray get(HttpUrl url) {
+        synchronized (answers) {
+            Object[] kept = answers.get(url);
+            if (kept != null && System.currentTimeMillis() - (Long) kept[0] < KEEP_MS) return (JSONArray) kept[1];
+        }
+        JSONArray data = share(url);
+        if (data != null) {
+            synchronized (answers) { answers.put(url, new Object[]{System.currentTimeMillis(), data}); }
+        }
+        return data;
+    }
+
+    private JSONArray share(HttpUrl url) {
         java.util.concurrent.FutureTask<JSONArray> job;
         synchronized (inFlight) {
             job = inFlight.get(url);
@@ -212,18 +324,47 @@ final class Archive {
     }
 
     private JSONArray fetch(HttpUrl url) {
-        if (!active()) return null;
-        long now = System.currentTimeMillis();
-        synchronized (LOCK) {
-            if (now < coolUntil) return null;
+        int[] status = new int[1];
+        JSONArray data = fetchOnce(url, status);
+        // The archive answers 422 when a query runs too long under load; one later try usually succeeds.
+        if (data == null && status[0] == 422) {
+            try { Thread.sleep(RETRY_MS); } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+            data = fetchOnce(url, status);
         }
+        return data;
+    }
+
+    private static final long RETRY_MS = 800L;
+
+    private JSONArray fetchOnce(HttpUrl url, int[] status) {
+        if (!active()) return null;
+        long waitMs;
+        synchronized (LOCK) {
+            long now = System.currentTimeMillis();
+            if (now < coolUntil) return null;
+            waitMs = nextRequestAt - now;
+            nextRequestAt = Math.max(now, nextRequestAt) + MIN_SPACING_MS;
+        }
+        if (waitMs > 0) {
+            try { Thread.sleep(Math.min(waitMs, 1500L)); } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        if (!active()) return null;
         Request request = new Request.Builder().url(url)
                 .header("User-Agent", "Tweakbox (Android)")
                 .header("Accept", "application/json")
                 .build();
         try (Response response = client().newCall(request).execute()) {
+            status[0] = response.code();
+            String reset = response.header("Retry-After");
+            if (reset == null || reset.trim().isEmpty()) reset = response.header("X-RateLimit-Reset");
             long until = cooldown(System.currentTimeMillis(), response.code(),
-                    response.header("X-RateLimit-Remaining"), response.header("X-RateLimit-Reset"));
+                    response.header("X-RateLimit-Remaining"), reset);
             if (until > 0) {
                 synchronized (LOCK) { coolUntil = Math.max(coolUntil, until); }
             }
@@ -232,8 +373,7 @@ final class Archive {
                 Log.w(LOG_TAG, "Archive HTTP " + response.code());
                 return null;
             }
-            if (body.contentLength() > MAX_BYTES) return null;
-            String text = body.source().request(MAX_BYTES + 1) ? null : body.string();
+            String text = TweakboxNetwork.readBoundedUtf8(body, MAX_BYTES);
             if (text == null) {
                 Log.w(LOG_TAG, "Archive reply too large");
                 return null;

@@ -1,0 +1,401 @@
+package app.tweakbox.patches.reddit.recovery
+
+import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.tweakbox.patches.reddit.signedout.replaceSignedOutBridge
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
+import com.android.tools.smali.dexlib2.iface.reference.MethodReference
+import com.android.tools.smali.dexlib2.iface.reference.TypeReference
+
+private const val FILTERS = "Lapp/tweakbox/extension/reddit/ActivityFilters;"
+
+/**
+ * Integrates Activity, Date, Post type, and Oldest (Archive) filter options directly into Reddit's native
+ * {@code Feed Options} bottom sheet ({@code SubredditFeedOptionsBottomSheetViewModel}) for both Profile Posts and
+ * Subreddit feeds.
+ */
+internal fun installFeedOptionsFilters() {
+    val vmInitMatch = FeedOptionsViewModelInitFingerprint.match()
+    val vmInit = vmInitMatch.method
+    val vmInsns = vmInit.instructions.toList()
+
+    val subredditField = vmInsns.first { insn ->
+        insn.opcode == Opcode.IPUT_OBJECT &&
+            ((insn as ReferenceInstruction).reference as FieldReference).type == SUBREDDIT_MODEL
+    }.let { (it as ReferenceInstruction).reference as FieldReference }
+
+    val menusField = vmInsns.first { insn ->
+        insn.opcode == Opcode.IPUT_OBJECT &&
+            ((insn as ReferenceInstruction).reference as FieldReference).type == "Ljava/util/List;"
+    }.let { (it as ReferenceInstruction).reference as FieldReference }
+
+    // hideBottomSheet MutableState<Boolean> is written immediately after sget-object Boolean.FALSE.
+    val falseIdx = vmInsns.indexOfFirst { insn ->
+        insn.opcode == Opcode.SGET_OBJECT &&
+            ((insn as ReferenceInstruction).reference as FieldReference).let {
+                it.definingClass == "Ljava/lang/Boolean;" && it.name == "FALSE"
+            }
+    }
+    require(falseIdx >= 0) { "Boolean.FALSE not found in SubredditFeedOptionsBottomSheetViewModel.<init>" }
+    val hideSheetField = (falseIdx + 1 until vmInsns.size).first { i ->
+        vmInsns[i].opcode == Opcode.IPUT_OBJECT
+    }.let { (vmInsns[it] as ReferenceInstruction).reference as FieldReference }
+
+    // Resolve menu / group / item types and sort callback from the native tap handler.
+    val tapMatch = FeedOptionsTapHandlerFingerprint.match()
+    val tapMethod = tapMatch.method
+    val tapInsns = tapMethod.instructions.toList()
+    val bestIdx = tapMatch.instructionMatches.first().index
+
+    // Walk back from SortType.BEST to the `const v4, <bestId>; if-ne v2, v4, ...` check (immediately after submenu check).
+    val ifNeIdx = (bestIdx downTo maxOf(0, bestIdx - 8)).first { i -> tapInsns[i].opcode == Opcode.IF_NE }
+    val bestConstIdx = ifNeIdx - 1
+    val itemIdReg = (tapInsns[ifNeIdx] as TwoRegisterInstruction).registerA
+
+    // Right after SortType.BEST: a sort-change event is built from (SortType, SortTimeFrame) and sent to the view model.
+    val sortCtorIdx = (bestIdx + 1 until minOf(bestIdx + 8, tapInsns.size)).first { i ->
+        val ref = (tapInsns[i] as? ReferenceInstruction)?.reference as? MethodReference
+        tapInsns[i].opcode == Opcode.INVOKE_DIRECT && ref != null && ref.name == "<init>" &&
+            ref.parameterTypes == listOf(SORT_TYPE, SORT_TIMEFRAME)
+    }
+    val sortCtor = (tapInsns[sortCtorIdx] as ReferenceInstruction).reference as MethodReference
+    val sortWrapperType = sortCtor.definingClass
+    val onSortIdx = sortCtorIdx + 1
+    val onSortMethod = (tapInsns[onSortIdx] as ReferenceInstruction).reference as MethodReference
+    val callbackReg = (tapInsns[onSortIdx] as FiveRegisterInstruction).registerC
+
+    // Find vmReg from `iget-object v3, v0, SubredditFeedOptionsBottomSheetViewModel;->v:Li0k0;` before bestConstIdx.
+    val callbackFieldLoadIdx = (bestConstIdx downTo maxOf(0, bestConstIdx - 60)).first { i ->
+        val insn = tapInsns[i]
+        insn.opcode == Opcode.IGET_OBJECT &&
+            ((insn as ReferenceInstruction).reference as FieldReference).let {
+                it.definingClass == FEED_OPTIONS_VM && it.type == onSortMethod.definingClass
+            }
+    }
+    val vmReg = (tapInsns[callbackFieldLoadIdx] as TwoRegisterInstruction).registerB
+
+    // Resolve menu (Lt0k0), group (Ls0k0), item (Lr0k0) types from the flattened item-lookup loop right before bestConstIdx.
+    val menuGroupsField = (callbackFieldLoadIdx until bestConstIdx).first { i ->
+        val insn = tapInsns[i]
+        insn.opcode == Opcode.IGET_OBJECT &&
+            ((insn as ReferenceInstruction).reference as FieldReference).type == "Ljava/util/List;"
+    }.let { (tapInsns[it] as ReferenceInstruction).reference as FieldReference }
+    val menuType = menuGroupsField.definingClass
+
+    val groupItemsField = (callbackFieldLoadIdx until bestConstIdx).first { i ->
+        val insn = tapInsns[i]
+        insn.opcode == Opcode.IGET_OBJECT &&
+            ((insn as ReferenceInstruction).reference as FieldReference).type == "Ljava/util/ArrayList;"
+    }.let { (tapInsns[it] as ReferenceInstruction).reference as FieldReference }
+    val groupType = groupItemsField.definingClass
+
+    val itemIdField = (callbackFieldLoadIdx until bestConstIdx).first { i ->
+        val insn = tapInsns[i]
+        insn.opcode == Opcode.IGET &&
+            ((insn as ReferenceInstruction).reference as FieldReference).type == "I"
+    }.let { (tapInsns[it] as ReferenceInstruction).reference as FieldReference }
+    val itemType = itemIdField.definingClass
+
+    // Resolve hideBottomSheet MutableState setValue call after bestIdx (at :goto_a).
+    val hideLoadIdx = (bestIdx until tapInsns.size).first { i ->
+        val insn = tapInsns[i]
+        insn.opcode == Opcode.IGET_OBJECT && (insn as ReferenceInstruction).reference == hideSheetField
+    }
+    val stateCastType = (hideLoadIdx + 1 until minOf(hideLoadIdx + 6, tapInsns.size)).first { i ->
+        tapInsns[i].opcode == Opcode.CHECK_CAST
+    }.let { ((tapInsns[it] as ReferenceInstruction).reference as TypeReference).type }
+    val setValueMethod = (hideLoadIdx + 1 until minOf(hideLoadIdx + 8, tapInsns.size)).first { i ->
+        val ref = (tapInsns[i] as? ReferenceInstruction)?.reference as? MethodReference
+        tapInsns[i].opcode == Opcode.INVOKE_VIRTUAL && ref != null && ref.name == "setValue"
+    }.let { (tapInsns[it] as ReferenceInstruction).reference as MethodReference }
+
+    // Resolve exact fields & constructors of menuType (Lt0k0), groupType (Ls0k0), itemType (Lr0k0).
+    val menuCtorMatch = Fingerprint(
+        definingClass = menuType,
+        name = "<init>",
+        parameters = listOf("I", "I", "Ljava/lang/Integer;", "Ljava/util/List;"),
+    ).match()
+    val menuCtor = menuCtorMatch.originalMethod
+    val menuIdField = menuCtor.implementation!!.instructions
+        .first { it.opcode == Opcode.IPUT && (it as TwoRegisterInstruction).registerA == 1 }
+        .let { (it as ReferenceInstruction).reference as FieldReference }
+    val menuTitleResField = menuCtor.implementation!!.instructions
+        .first { it.opcode == Opcode.IPUT && (it as TwoRegisterInstruction).registerA == 2 }
+        .let { (it as ReferenceInstruction).reference as FieldReference }
+
+    val groupCtorMatch = Fingerprint(
+        definingClass = groupType,
+        name = "<init>",
+        parameters = listOf("I", "Ljava/lang/String;", "L", "Ljava/util/ArrayList;"),
+    ).match()
+    val groupCtor = groupCtorMatch.originalMethod
+    val groupClass = groupCtorMatch.classDef
+    val groupStyleType = groupCtor.parameterTypes[2].toString()
+    val groupIdField = groupClass.instanceFields.first { it.type == "I" }
+    val groupTitleField = groupClass.instanceFields.first { it.type == "Ljava/lang/String;" }
+    val groupStyleField = groupClass.instanceFields.first { it.type == groupStyleType }
+
+    val itemCtorMatch = Fingerprint(
+        definingClass = itemType,
+        name = "<init>",
+        parameters = listOf(
+            "I", "Ljava/lang/String;", "Ljava/lang/Integer;", "Ljava/lang/String;",
+            "L", "L", "Lkotlin/jvm/functions/Function2;", "Ljava/lang/Integer;",
+            "Z", "Z", "Z", "Ljava/lang/String;",
+        ),
+    ).match()
+    val itemCtor = itemCtorMatch.originalMethod
+    val itemFields = itemCtor.implementation!!.instructions
+        .filter { it.opcode == Opcode.IPUT || it.opcode == Opcode.IPUT_BOOLEAN || it.opcode == Opcode.IPUT_OBJECT }
+        .associateBy(
+            { (it as TwoRegisterInstruction).registerA },
+            { (it as ReferenceInstruction).reference as FieldReference },
+        )
+    // Parameter indices 1..12 correspond to the 12 ctor args (registerA in <init> with locals = 0).
+    val fId = itemFields.getValue(1)
+    val fSubId = itemFields.getValue(2)
+    val fParentId = itemFields.getValue(3)
+    val fTitle = itemFields.getValue(4)
+    val fRichText = itemFields.getValue(5)
+    val fRichUtil = itemFields.getValue(6)
+    val fIcon = itemFields.getValue(7)
+    val fSubmenuId = itemFields.getValue(8)
+    val fSelected = itemFields.getValue(9)
+    val fDisabled = itemFields.getValue(10)
+    val fCheckMarked = itemFields.getValue(11)
+    val fSubtitle = itemFields.getValue(12)
+
+    wireFilterBridges(
+        menuType = menuType,
+        menuCtor = menuCtor,
+        menuIdField = menuIdField,
+        menuTitleResField = menuTitleResField,
+        menuGroupsField = menuGroupsField,
+        groupType = groupType,
+        groupCtor = groupCtor,
+        groupIdField = groupIdField,
+        groupTitleField = groupTitleField,
+        groupStyleField = groupStyleField,
+        groupStyleType = groupStyleType,
+        groupItemsField = groupItemsField,
+        itemType = itemType,
+        itemCtor = itemCtor,
+        fId = fId,
+        fSubId = fSubId,
+        fParentId = fParentId,
+        fTitle = fTitle,
+        fRichText = fRichText,
+        fRichUtil = fRichUtil,
+        fIcon = fIcon,
+        fSubmenuId = fSubmenuId,
+        fSelected = fSelected,
+        fDisabled = fDisabled,
+        fCheckMarked = fCheckMarked,
+        fSubtitle = fSubtitle,
+    )
+
+    // 1. Augment `menus` (p6) in SubredditFeedOptionsBottomSheetViewModel.<init> right before it is stored in `this.r`.
+    val storeMenusIdx = vmInsns.indexOfFirst { insn ->
+        insn.opcode == Opcode.IPUT_OBJECT && (insn as ReferenceInstruction).reference == menusField
+    }
+    vmInit.addInstructions(
+        storeMenusIdx,
+        """
+            invoke-static {p5, p6}, $FILTERS->augmentMenus(Ljava/lang/Object;Ljava/util/List;)Ljava/util/List;
+            move-result-object p6
+        """.trimIndent(),
+    )
+
+    // 2. Intercept custom filter item taps right before SortType.BEST check (`bestConstIdx`).
+    tapMethod.addInstructions(
+        bestConstIdx,
+        """
+            iget-object v4, v$vmReg, $subredditField
+            invoke-static {v$itemIdReg, v4}, $FILTERS->handleTap(ILjava/lang/Object;)Z
+            move-result v4
+            if-eqz v4, :tweakbox_native_item
+            if-eqz v$callbackReg, :tweakbox_dismiss
+            new-instance v4, $sortWrapperType
+            sget-object v5, $SORT_TYPE->NEW:$SORT_TYPE
+            const/4 v6, 0x0
+            invoke-direct {v4, v5, v6}, $sortCtor
+            invoke-interface {v$callbackReg, v4}, $onSortMethod
+            :tweakbox_dismiss
+            iget-object v4, v$vmReg, $hideSheetField
+            sget-object v5, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+            check-cast v4, $stateCastType
+            invoke-virtual {v4, v5}, $setValueMethod
+            sget-object v4, Lkotlin/Unit;->a:Lkotlin/Unit;
+            return-object v4
+            :tweakbox_native_item
+            iget-object v4, v$vmReg, $subredditField
+            invoke-static {v4}, $FILTERS->onNativeSortTap(Ljava/lang/Object;)V
+        """.trimIndent(),
+    )
+}
+
+@Suppress("LongParameterList")
+private fun wireFilterBridges(
+    menuType: String,
+    menuCtor: MethodReference,
+    menuIdField: FieldReference,
+    menuTitleResField: FieldReference,
+    menuGroupsField: FieldReference,
+    groupType: String,
+    groupCtor: MethodReference,
+    groupIdField: FieldReference,
+    groupTitleField: FieldReference,
+    groupStyleField: FieldReference,
+    groupStyleType: String,
+    groupItemsField: FieldReference,
+    itemType: String,
+    itemCtor: MethodReference,
+    fId: FieldReference,
+    fSubId: FieldReference,
+    fParentId: FieldReference,
+    fTitle: FieldReference,
+    fRichText: FieldReference,
+    fRichUtil: FieldReference,
+    fIcon: FieldReference,
+    fSubmenuId: FieldReference,
+    fSelected: FieldReference,
+    fDisabled: FieldReference,
+    fCheckMarked: FieldReference,
+    fSubtitle: FieldReference,
+) {
+    replaceSignedOutBridge(FILTERS, "subredditName", locals = 1) {
+        """
+            check-cast p0, $SUBREDDIT_MODEL
+            invoke-virtual {p0}, $SUBREDDIT_MODEL->getDisplayName()Ljava/lang/String;
+            move-result-object v0
+            return-object v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "menuId", locals = 1) {
+        """
+            check-cast p0, $menuType
+            iget v0, p0, $menuIdField
+            return v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "menuTitleRes", locals = 1) {
+        """
+            check-cast p0, $menuType
+            iget v0, p0, $menuTitleResField
+            return v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "menuGroups", locals = 1) {
+        """
+            check-cast p0, $menuType
+            iget-object v0, p0, $menuGroupsField
+            return-object v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "newMenu", locals = 1) {
+        """
+            new-instance v0, $menuType
+            invoke-direct {v0, p0, p1, p2, p3}, $menuCtor
+            return-object v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "groupId", locals = 1) {
+        """
+            check-cast p0, $groupType
+            iget v0, p0, $groupIdField
+            return v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "groupTitle", locals = 1) {
+        """
+            check-cast p0, $groupType
+            iget-object v0, p0, $groupTitleField
+            return-object v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "groupStyle", locals = 1) {
+        """
+            check-cast p0, $groupType
+            iget-object v0, p0, $groupStyleField
+            return-object v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "groupItems", locals = 1) {
+        """
+            check-cast p0, $groupType
+            iget-object v0, p0, $groupItemsField
+            return-object v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "newGroup", locals = 2) {
+        """
+            new-instance v0, $groupType
+            move-object v1, p2
+            check-cast v1, $groupStyleType
+            invoke-direct {v0, p0, p1, v1, p3}, $groupCtor
+            return-object v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "itemId", locals = 1) {
+        """
+            check-cast p0, $itemType
+            iget v0, p0, $fId
+            return v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "itemSelected", locals = 1) {
+        """
+            check-cast p0, $itemType
+            iget-boolean v0, p0, $fSelected
+            return v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "withSelected", locals = 14) {
+        """
+            move-object/from16 v13, p0
+            check-cast v13, $itemType
+            new-instance v0, $itemType
+            iget v1, v13, $fId
+            iget-object v2, v13, $fSubId
+            iget-object v3, v13, $fParentId
+            iget-object v4, v13, $fTitle
+            iget-object v5, v13, $fRichText
+            iget-object v6, v13, $fRichUtil
+            iget-object v7, v13, $fIcon
+            iget-object v8, v13, $fSubmenuId
+            move/from16 v9, p1
+            iget-boolean v10, v13, $fDisabled
+            move/from16 v11, p1
+            iget-object v12, v13, $fSubtitle
+            invoke-direct/range {v0 .. v12}, $itemCtor
+            return-object v0
+        """
+    }
+    // newItem(int id [p0], Integer parentId [p1], String title [p2], Object iconFn2 [p3], Integer submenuId [p4],
+    //         boolean selected [p5], boolean checkMarked [p6], String subtitle [p7])
+    replaceSignedOutBridge(FILTERS, "newItem", locals = 13) {
+        """
+            new-instance v0, $itemType
+            move/from16 v1, p0
+            const/4 v2, 0x0
+            move-object/from16 v3, p1
+            move-object/from16 v4, p2
+            const/4 v5, 0x0
+            const/4 v6, 0x0
+            move-object/from16 v7, p3
+            check-cast v7, Lkotlin/jvm/functions/Function2;
+            move-object/from16 v8, p4
+            move/from16 v9, p5
+            const/4 v10, 0x0
+            move/from16 v11, p6
+            move-object/from16 v12, p7
+            invoke-direct/range {v0 .. v12}, $itemCtor
+            return-object v0
+        """
+    }
+}

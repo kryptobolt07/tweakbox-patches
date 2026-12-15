@@ -321,12 +321,8 @@ final class ThreadRecovery {
                         .put("f", new JSONArray().put(new JSONArray().put(2).put(0).put(marker.length())));
                 document.put(new JSONObject().put("e", "par").put("c", new JSONArray().put(text)));
             }
-            for (String block : body.trim().split("\\n\\s*\\n")) {
-                String line = block.trim();
-                if (line.isEmpty()) continue;
-                document.put(new JSONObject().put("e", "par")
-                        .put("c", new JSONArray().put(new JSONObject().put("e", "text").put("t", line))));
-            }
+            JSONArray blocks = new JSONObject(RichText.document(body)).getJSONArray("document");
+            for (int i = 0; i < blocks.length(); i++) document.put(blocks.get(i));
             return new JSONObject().put("document", document).toString();
         } catch (JSONException impossible) {
             return "{\"document\":[]}";

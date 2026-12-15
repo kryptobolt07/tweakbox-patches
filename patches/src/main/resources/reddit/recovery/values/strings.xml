@@ -32,4 +32,26 @@
     <string name="tweakbox_reddit_hidden">Hidden on profile · Reddit search</string>
     <string name="tweakbox_reddit_removed">Deleted or removed · Archive</string>
     <string name="tweakbox_reddit_archive_header">Archive preview. Dates and counts refer to loaded copies only.</string>
+
+    <string name="tweakbox_reddit_filter_group_title">Filter</string>
+    <string name="tweakbox_reddit_filter_activity">Activity</string>
+    <string name="tweakbox_reddit_filter_activity_all">All</string>
+    <string name="tweakbox_reddit_filter_activity_hidden">Hidden only</string>
+    <string name="tweakbox_reddit_filter_activity_archive">Archive only</string>
+    <string name="tweakbox_reddit_filter_date">Date</string>
+    <string name="tweakbox_reddit_filter_date_any">Any time</string>
+    <string name="tweakbox_reddit_filter_date_day">Past 24 hours</string>
+    <string name="tweakbox_reddit_filter_date_week">Past week</string>
+    <string name="tweakbox_reddit_filter_date_month">Past month</string>
+    <string name="tweakbox_reddit_filter_date_year">Past year</string>
+    <string name="tweakbox_reddit_filter_post_type">Post type</string>
+    <string name="tweakbox_reddit_filter_type_all">All types</string>
+    <string name="tweakbox_reddit_filter_type_text">Text</string>
+    <string name="tweakbox_reddit_filter_type_image">Image</string>
+    <string name="tweakbox_reddit_filter_type_video">Video</string>
+    <string name="tweakbox_reddit_filter_type_gallery">Gallery</string>
+    <string name="tweakbox_reddit_filter_type_link">Link</string>
+    <string name="tweakbox_reddit_filter_oldest">Oldest</string>
+    <string name="tweakbox_reddit_filter_archive_tag">Archive</string>
+    <string name="tweakbox_reddit_filter_reset">Reset filters</string>
 </resources>

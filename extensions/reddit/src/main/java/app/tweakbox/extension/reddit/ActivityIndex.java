@@ -3,7 +3,6 @@ package app.tweakbox.extension.reddit;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -166,9 +165,7 @@ final class ActivityIndex {
             if ("PreviewTextCell".equals(cell.optString("__typename"))) text += "\n" + cell.optString("text");
         }
         if (!ThreadRecovery.usable(text) || node.optBoolean("isRemoved") || !node.isNull("removedByCategory")) return;
-        long time = 0;
-        try { time = Instant.parse((comments ? node : post).optString("createdAt")).getEpochSecond(); }
-        catch (java.time.DateTimeException missing) { /* Compact SDUI cells omit the timestamp. */ }
+        long time = ThreadRecovery.epochSeconds((comments ? node : post).optString("createdAt"));
         JSONObject sub = post.optJSONObject("subreddit");
         put(new Item(key, id.substring(3), text, sub == null ? "" : sub.optString("prefixedName").replaceFirst("^r/", ""),
                 time, Source.NATIVE, false));

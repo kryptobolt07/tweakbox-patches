@@ -50,3 +50,23 @@ internal object ApolloCreateCallFingerprint : Fingerprint(
     returnType = "Lcom/apollographql/apollo/a;",
     strings = listOf("android_trace_seq_network_sample_rate", "memory-cache-only", "__REQUEST_TAG_"),
 )
+
+/** Abstract `RequestBody.writeTo(BufferedSink)` whose single parameter is Reddit's obfuscated `okio.BufferedSink`. */
+internal object RequestBodyWriteToFingerprint : Fingerprint(
+    definingClass = "Lokhttp3/RequestBody;",
+    name = "writeTo",
+    parameters = listOf("L"),
+    returnType = "V",
+)
+
+/** `ResponseBody$Companion.create(String, MediaType)` constructs Reddit's obfuscated `okio.Buffer` and passes it as `BufferedSource`. */
+internal object ResponseBodyCreateStringFingerprint : Fingerprint(
+    definingClass = "Lokhttp3/ResponseBody\$Companion;",
+    name = "create",
+    parameters = listOf("Ljava/lang/String;", "Lokhttp3/MediaType;"),
+    returnType = "Lokhttp3/ResponseBody;",
+    filters = listOf(
+        opcode(Opcode.NEW_INSTANCE),
+        methodCall(definingClass = "Lokhttp3/ResponseBody\$Companion;", name = "create"),
+    ),
+)

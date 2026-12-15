@@ -2,7 +2,13 @@ package app.tweakbox.extension.reddit;
 
 import okhttp3.Interceptor;
 import okhttp3.OkHttpClient;
+import okhttp3.RequestBody;
+import okhttp3.ResponseBody;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -50,7 +56,30 @@ public final class TweakboxNetwork {
         if (recoveryInstalled()) list.add(insertAt, RECOVERY);
     }
 
+    /** Reads a response body up to {@code maxBytes} via {@code byteStream()}, avoiding obfuscated okio types. */
+    static String readBoundedUtf8(ResponseBody body, long maxBytes) throws IOException {
+        if (body == null || body.contentLength() > maxBytes) return null;
+        try (InputStream in = body.byteStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] chunk = new byte[8192];
+            long total = 0;
+            int n;
+            while ((n = in.read(chunk)) >= 0) {
+                total += n;
+                if (total > maxBytes) return null;
+                out.write(chunk, 0, n);
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
     // ---- Patch-replaced bridges ---------------------------------------------------------------
+
+    /** Replaced by {@code redditNetworkPatch} to read via Reddit's obfuscated {@code okio.Buffer}. */
+    static byte[] requestBytes(RequestBody body) throws IOException {
+        okio.Buffer buffer = new okio.Buffer();
+        body.writeTo(buffer);
+        return buffer.readByteArray();
+    }
 
     private static boolean isCronetInterceptor(Object interceptor) { throw new IllegalStateException(); }
     /** Replaced with {@code true} by "View posts signed out". */
