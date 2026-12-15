@@ -67,9 +67,9 @@ Only the chosen read operations may change. Filter activity on the device. The s
 | `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:48` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
 | `RequestBodyWriteToFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:55` | `class(Lokhttp3/RequestBody;)`, `name(writeTo)`; returns `V` |
 | `ResponseBodyCreateStringFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:63` | `class(Lokhttp3/ResponseBody$Companion;)`, `name(create)`, `call(okhttp3.ResponseBody$Companion.create)`; returns `Lokhttp3/ResponseBody;` |
-| `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:128` | `name(<init>)` |
-| `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:141` | `name(<init>)` |
-| `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:153` | `name(<init>)` |
+| `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:118` | `name(<init>)` |
+| `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:131` | `name(<init>)` |
+| `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:143` | `name(<init>)` |
 | `SearchPostsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:8` | `name(name)`, `string("SearchPosts")`; returns `Ljava/lang/String;` |
 | `SearchCommentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:15` | `name(name)`, `string("SearchComments")`; returns `Ljava/lang/String;` |
 | `ProfileSearchClickFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:25` | `class(Lcom/reddit/profile/model/detailspage/handler/OnSearchClickEventHandler$handleEvent$2$1;)`, `name(invokeSuspend)` |
@@ -126,12 +126,9 @@ Only the chosen read operations may change. Filter activity on the device. The s
 - @v2026.49.0 Calling `okio.Buffer` or `ResponseBody.source()` directly from extension code throws `NoClassDefFoundError` / `NoSuchMethodError` because R8 obfuscates Okio in the target APK. Always use `TweakboxNetwork.requestBytes(RequestBody)` and `ResponseBody.byteStream()`.
 - @v2026.49.0 `Instant.parse` rejects Reddit's `+0000` (no colon) ISO offsets, silently dropping all `SearchPosts`/`SearchComments` rows. Always parse via `ThreadRecovery.epochSeconds`.
 - @v2026.49.0 Overriding the profile search click with a standalone `ProfileActivity` dialog feels non-native; project recovered/archived content directly into Reddit's native Search responses instead.
-- @v2026.49.0 Locating the Feed Options Best branch from the fingerprint's first `SortType.BEST` match and walking back at most 8 instructions for `if-ne` broke on a user's device (Manager 2.11.0, patcher 2.9.0, `1.1.0-dev.18`) with `NoSuchElementException` at `FeedOptionsPatch.kt:56`. Anchor on the `BEST` read that directly builds the `(SortType, SortTimeFrame)` sort change, and on the `const` + `if-ne`/`if-eq` item-id comparison that leads into it.
 - @v2026.49.0 Hijacking `CreditBarModerationStatus.Blocked` without suppressing the text label renders the word `"Blocked"` beside the icon; use icon-only rendering (forcing the `showLabel` flag off or drawing the icon directly).
 
 ## Verification record
-
-2026-12-15 · Fix for the Feed Options `NoSuchElementException` reported on `1.1.0-dev.18` (realme RMX2061, Android 11, Manager 2.11.0, patcher 2.9.0). The released bundle's SMAP maps the crash to `FeedOptionsPatch.kt:56`. The new Best-branch lookup was exercised against dexlib2 builder shapes (fall-through `if-ne`, jump-in `if-eq`, stray earlier `BEST` read). **Not verified:** L1 build and L2 fingerprint validation (this container cannot reach GitHub Packages or download the APK) and L3 on device.
 
 2026-12-16 · Emulator, build `20261216-020032-MXcrnN`: r/The_Donald image post `favo60` opens on Reddit's post page with its image, author flair, archived and lock icons, OP badges, real avatars and nested replies several levels deep; comments the archive only has as placeholders show Reddit's own "Comment removed by moderator" (greyed votes) and "Comment deleted by user". Arctic Shift answered many requests with 422 during testing, which left some opens without comments until a retry. `./gradlew -q check` passed with 108 Reddit JVM tests, including 16 `ArchiveMediaTest` and 2 `ArchiveStoreTest`.
 
