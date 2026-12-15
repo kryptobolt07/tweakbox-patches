@@ -89,7 +89,7 @@ final class SignedOutInterceptor implements Interceptor {
     }
 
     /** Returns null without a token. The signed-in credentials are never sent in its place. */
-    private static Response anonymous(Chain chain, Request request) throws IOException {
+    static Response anonymous(Chain chain, Request request) throws IOException {
         String token = SignedOutToken.get(SignedOutSession.appContext(), false);
         if (token == null) return null;
         Response response = chain.proceed(withToken(request, token));
@@ -103,7 +103,7 @@ final class SignedOutInterceptor implements Interceptor {
         return response;
     }
 
-    private static String operation(Request request) {
+    static String operation(Request request) {
         return request.header(OPERATION_HEADER);
     }
 

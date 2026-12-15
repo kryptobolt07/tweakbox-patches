@@ -31,11 +31,17 @@ public final class SignedOutEntry {
         return ChatSearchUi.resource(context, "string", STRING_PREFIX + suffix);
     }
 
+    private static Object sessionId(Object session) { throw new IllegalStateException(); }
+
     /** Observes the active Session from Reddit's OAuth header helper so logged-out state is always current. */
     public static void observeSession(Object session) {
         if (session == null) return;
-        FEED_SESSION.set(session);
+        Object previous = FEED_SESSION.getAndSet(session);
         try {
+            if (TweakboxNetwork.recoveryInstalled() && previous != session
+                    && (previous == null || !java.util.Objects.equals(sessionId(previous), sessionId(session)))) {
+                Archive.clear();
+            }
             lastKnownLoggedOut = isSessionLoggedOut(session);
         } catch (Throwable ignored) {
             // Keep prior logged-out state if probe fails.

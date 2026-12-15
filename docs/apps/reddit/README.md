@@ -27,13 +27,15 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 2 | K1 | New-comment tracking | 4 / M | brief | [reddit-new-comment-tracking](../../specs/reddit-new-comment-tracking.md) | — |
 | 3 | F1 | Muting rules | 4 / M | brief | [reddit-muting-rules](../../specs/reddit-muting-rules.md) | — |
 | 4 | P5 | Search saved & lists | 4 / M | brief | [reddit-saved-search](../../specs/reddit-saved-search.md) | — |
-| 5 | P1 | Restore deleted content | 4 / M–L | brief (needs ADR) | [reddit-restore-deleted](../../specs/reddit-restore-deleted.md) | — |
+| 5 | P1 | Restore deleted content | 4 / M–L | in-progress (POC) | [reddit-restore-deleted](../../specs/reddit-restore-deleted.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/*.kt`, `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/*.kt`, `patches/src/main/resources/reddit/recovery/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/*.java` |
 | 6 | P2 | Removal detection | 4 / L | brief (needs ADR) | [reddit-removal-detection](../../specs/reddit-removal-detection.md) | — |
 | 7 | P4 | Reverse image search (quick win) | 3 / S | brief | [reddit-reverse-image-search](../../specs/reddit-reverse-image-search.md) | — |
 | 8 | C3 | Expanded chat details | 3 / M | retired | [reddit-chat-details](../../specs/reddit-chat-details.md) | — |
 | 9 | P7 | Signed-out view (automatic) | 4 / M | in-progress (POC) | [reddit-signed-out-view](../../specs/reddit-signed-out-view.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/*.kt`, `patches/src/main/resources/reddit/signedout/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/SignedOut*.java` |
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
+
+`TweakboxNetwork` and `AppContext` are shared by recovery and Signed-Out View. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomSlide` supplies the Reddit-style motion curve for Chat Search.
 
 ## Targets & packaging
 

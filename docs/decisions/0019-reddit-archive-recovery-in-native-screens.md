@@ -1,0 +1,50 @@
+# 0019. Recover hidden and deleted Reddit content by filling Reddit's own replies
+
+- **Status:** `accepted`
+- **Date:** `2026-12-15`
+- **Scope:** `reddit`
+- **Summary:** Use Reddit’s own screens for recovered content. Try signed-out Reddit reads first. Allow Arctic Shift lookups only with explicit consent.
+- **Related:** [ADR 0003](0003-reddit-tweaks-is-a-behaviour-reference.md), [ADR 0013](0013-reddit-signed-out-api-path.md), [ADR 0018](0018-reddit-settings-home.md), [Restore Deleted Content](../specs/reddit-restore-deleted.md), [Signed-Out View](../specs/reddit-signed-out-view.md)
+
+## Context
+
+Reddit Tweaks shows deleted comments in threads, profile activity that Reddit hides, deleted and suspended accounts, and banned or private communities. It uses Reddit's signed-out view for content hidden from the reader's account (for example by an author who blocked them) and the public Arctic Shift archive for everything Reddit no longer serves. The user asked for all of these in the Android app, "routed like native app components, just like mature posts signed out", treating the extension as a rough reference only.
+
+The Signed-Out View already proved the approach on Android: an OkHttp interceptor between Reddit's auth and its transport swaps a withheld reply for the public one, and Reddit's own Post Detail draws it. A drawn-from-scratch overlay was tried there first and abandoned as non-native.
+
+## Options
+
+### A. Our own screens or overlays for recovered content
+
+Full control over layout, but every post card, comment row, markdown body, media view and action would have to be rebuilt, and none of it would look or behave like Reddit. Already rejected once (Signed-Out View, dead end "Hand-rolled Java ListView overlay").
+
+### B. Fill Reddit's own replies
+
+Read Reddit's reply for a thread, profile or community. Where it holds a placeholder (deleted text, a missing author, a hidden tab, an unavailable account or community), look the items up and write the recovered fields into the same reply before Reddit parses it. Reddit's own screens, rows, markdown, media, navigation and Back then apply unchanged.
+
+### C. Open a web view of an archive site
+
+Cheapest, but it leaves the app, has no Reddit theme and no Reddit actions.
+
+## Decision
+
+Option B, in this order of sources:
+
+1. **Reddit signed out** ([ADR 0013](0013-reddit-signed-out-api-path.md)). Content hidden only from this account (blocked authors, age-gated items, hidden profile activity that search still serves) comes from Reddit itself with an anonymous token. Nothing leaves Reddit.
+2. **Arctic Shift** (`https://arctic-shift.photon-reddit.com/api/`), only when *Use the archive* is on, for content Reddit no longer serves: deleted or removed text, deleted authors, deleted and suspended accounts, banned and private communities.
+
+### Rules for the archive
+
+- **Off by default.** No archive request is made until the user turns on *Use the archive* in Extra features. Each recovery surface (threads, profiles, communities) has its own switch under it.
+- **What is sent:** item ids, a username or a community name, and paging cursors. Never Reddit credentials, the reader's account name, device ids or cookies. Requests carry a generic client name.
+- **Limits:** at most 100 ids per lookup, one request in flight per screen, a 12 s timeout, and Arctic Shift's rate-limit headers and HTTP 429 honoured with a cooldown (60 s when it names none). A failed or slow lookup leaves Reddit's own placeholder.
+- **Marked as recovered:** every recovered body or author is labelled as coming from the archive, so it is never mistaken for live content.
+- **Not recovered:** content Reddit removed for legal reasons or on the author's request to erase it, where Reddit's reply says so (to confirm per reply type). Votes, replies, awards and joins stay with Reddit: a recovered item that Reddit no longer has is read-only.
+- **Storage:** recovered records live in memory for the session only, per account, and are dropped on account switch.
+
+## Consequences
+
+- Each surface needs the reply's operation name and field paths, found in the app and pinned per Reddit version. A Reddit schema change disables only that surface: the interceptor leaves a reply it cannot read untouched.
+- Synthesizing whole feed items (profiles and communities Reddit no longer serves) needs every non-null field Reddit's parser requires. Those surfaces ship after the thread surface, which only changes fields of items Reddit already sent.
+- The signed-out token client from the Signed-Out View is shared by every surface.
+- Arctic Shift is a third-party service run by volunteers. If it goes away, the archive switch says so and the signed-out source keeps working.

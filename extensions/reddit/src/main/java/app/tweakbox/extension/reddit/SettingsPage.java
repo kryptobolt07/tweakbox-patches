@@ -31,6 +31,7 @@ final class SettingsPage {
     private static final int ENTER_MS = 200, EXIT_MS = 150;
     private static final String PREFIX = "tweakbox_reddit_settings_";
     private static final String CHAT = ChatSearchUi.PREFIX + "settings_section";
+    private static final String RECOVERY = "tweakbox_reddit_recovery_settings_section";
     private static final String SIGNED_OUT = "tweakbox_reddit_signed_out_settings_section";
 
     private static WeakReference<SettingsPage> open = new WeakReference<>(null);
@@ -145,12 +146,21 @@ final class SettingsPage {
         if (installed(activity, CHAT)) {
             section(list, ChatSearchUi.resource(activity, "string", CHAT));
             list.addView(toggle("chat_search", ExtraFeatures.SEARCH));
+            list.addView(toggle("reddit_slide", ExtraFeatures.REDDIT_SLIDE));
             section(list, string(activity, "history_section"));
             history = new ChatSettings(activity);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
             params.setMarginStart(dp(activity, 16));
             params.setMarginEnd(dp(activity, 16));
             list.addView(history.view, params);
+        }
+        if (installed(activity, RECOVERY)) {
+            section(list, ChatSearchUi.resource(activity, "string", RECOVERY));
+            list.addView(toggle("signed_out_search", ExtraFeatures.SIGNED_OUT_SEARCH));
+            list.addView(toggle("archive", ExtraFeatures.ARCHIVE));
+            list.addView(toggle("recover_threads", ExtraFeatures.RECOVER_THREADS));
+            list.addView(toggle("recover_profiles", ExtraFeatures.RECOVER_PROFILES));
+            list.addView(toggle("recovery_shapes", ExtraFeatures.SHAPES));
         }
         if (installed(activity, SIGNED_OUT)) {
             section(list, ChatSearchUi.resource(activity, "string", SIGNED_OUT));

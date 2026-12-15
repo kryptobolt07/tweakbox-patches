@@ -39,12 +39,19 @@ final class SignedOutToken {
     }
 
     private static OkHttpClient buildClient() {
+        return plainClient(15);
+    }
+
+    /** A cookie-free client outside Reddit's interceptors, for the token and the archive. */
+    static OkHttpClient plainClient(long timeoutSeconds) {
         BUILDING_CLIENT.set(Boolean.TRUE);
         try {
             return new OkHttpClient.Builder()
+                .followRedirects(false)
                 .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
                 .writeTimeout(10, TimeUnit.SECONDS)
+                .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
                 .build();
         } finally {
             BUILDING_CLIENT.remove();

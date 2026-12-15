@@ -10,9 +10,16 @@ import android.content.SharedPreferences;
 final class ExtraFeatures {
     private static final String FILE = "tweakbox_features";
     static final String SEARCH = "chat_search";
+    static final String REDDIT_SLIDE = "reddit_slide";
+    /** Content recovery (ADR 0019). The archive is a third-party service, so it starts off. */
+    static final String ARCHIVE = "archive";
+    static final String RECOVER_THREADS = "recover_threads";
+    static final String RECOVER_PROFILES = "recover_profiles";
+    static final String SHAPES = "recovery_shapes";
+    static final String SIGNED_OUT_SEARCH = "signed_out_search";
 
     private static volatile Context app;
-    private static volatile Boolean search;
+    private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
 
     private ExtraFeatures() {}
 
@@ -22,6 +29,9 @@ final class ExtraFeatures {
 
     static boolean search() { return read(SEARCH); }
 
+    /** The archive may be asked: its own switch is on. */
+    static boolean archive() { return read(ARCHIVE); }
+
     static boolean enabled(Context context, String key) {
         bind(context);
         return read(key);
@@ -29,25 +39,31 @@ final class ExtraFeatures {
 
     static void set(Context context, String key, boolean value) {
         bind(context);
-        if (SEARCH.equals(key)) search = value;
+        KNOWN.put(key, value);
+        if (!value && ARCHIVE.equals(key)) Archive.clear();
         SharedPreferences preferences = preferences();
         if (preferences != null) preferences.edit().putBoolean(key, value).apply();
     }
 
-    private static boolean read(String key) {
-        Boolean known = SEARCH.equals(key) ? search : null;
+    static boolean read(String key) {
+        Boolean known = KNOWN.get(key);
         if (known != null) return known;
         SharedPreferences preferences = preferences();
-        // Applying a patch is the user's choice to have it, so every feature starts on.
-        boolean value = preferences == null || preferences.getBoolean(key, true);
-        if (preferences != null) {
-            if (SEARCH.equals(key)) search = value;
-        }
-        return value;
+        boolean fallback = startsOn(key);
+        if (preferences == null) return fallback;
+        boolean value = preferences.getBoolean(key, fallback);
+        Boolean concurrent = KNOWN.putIfAbsent(key, value);
+        return concurrent == null ? value : concurrent;
+    }
+
+    /** Applying a patch is the user's choice to have it, so features start on. The archive waits for consent. */
+    static boolean startsOn(String key) {
+        return !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key);
     }
 
     private static SharedPreferences preferences() {
         Context context = app;
+        if (context == null) context = app = AppContext.get();
         return context == null ? null : context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
     }
 }

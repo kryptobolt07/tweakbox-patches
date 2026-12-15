@@ -1,0 +1,410 @@
+package app.tweakbox.extension.reddit;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Finds deleted and removed comments in Reddit's own comment replies and writes the archive's text and author into
+ * them, so Reddit's comment rows draw them (ADR 0019). Only the reply is changed: Reddit parses and renders it as usual.
+ *
+ * <p>Reddit swaps a comment's text for a placeholder when its {@code removedByCategory} is set or its author has no
+ * name. A comment deleted outright arrives as a {@code DeletedComment} with no id, only its time and its place in the
+ * tree. It becomes a full {@code Comment} copied from a live comment of the same reply, so every field Reddit's parser
+ * expects is present.
+ */
+final class ThreadRecovery {
+    /** Reddit's operations that carry comment trees, as sent in {@code X-APOLLO-OPERATION-NAME}. */
+    static final Set<String> OPERATIONS = new HashSet<>(Arrays.asList(
+            "PostComments", "GetCommentByIdWithChildren", "AdaptivePDP", "AdaptivePDPFull", "AdaptivePDPTruncated"));
+
+    private static final String COMMENT = "Comment";
+    private static final String DELETED_COMMENT = "DeletedComment";
+    private static final String REDDITOR = "Redditor";
+    private static final String DELETED_REDDITOR = "DeletedRedditor";
+
+    /** One comment Reddit shows as deleted or removed. */
+    static final class Gap {
+        final JSONObject tree;
+        final JSONObject node;
+        final String id;
+        final String parentId;
+        final long created;
+
+        Gap(JSONObject tree, JSONObject node, String id, String parentId, long created) {
+            this.tree = tree;
+            this.node = node;
+            this.id = id;
+            this.parentId = parentId;
+            this.created = created;
+        }
+
+        boolean deletedNode() { return DELETED_COMMENT.equals(node.optString("__typename")); }
+    }
+
+    /** What one reply needs from the archive. */
+    static final class Plan {
+        String postId;
+        final List<Gap> gaps = new ArrayList<>();
+        /** A live comment with a named author, the shape for comments rebuilt from {@code DeletedComment}. */
+        JSONObject template;
+        final Set<String> present = new HashSet<>();
+        final Set<String> ambiguous = new HashSet<>();
+        final Set<String> slots = new HashSet<>();
+
+        List<String> ids() {
+            List<String> ids = new ArrayList<>();
+            for (Gap gap : gaps) if (gap.id != null) ids.add(gap.id);
+            return ids;
+        }
+
+        /** The time range of gaps without an id, as {@code {after, before}} in epoch seconds, or null. */
+        long[] window() {
+            long min = Long.MAX_VALUE, max = Long.MIN_VALUE;
+            for (Gap gap : gaps) {
+                if (gap.id != null || gap.created <= 0) continue;
+                min = Math.min(min, gap.created);
+                max = Math.max(max, gap.created);
+            }
+            return min > max ? null : new long[]{min - 1, max + 1};
+        }
+    }
+
+    private ThreadRecovery() {}
+
+    static Plan plan(JSONObject reply) {
+        Plan plan = new Plan();
+        walk(reply, null, plan);
+        return plan;
+    }
+
+    private static void walk(Object value, String key, Plan plan) {
+        if (value instanceof JSONObject) {
+            JSONObject object = (JSONObject) value;
+            if (plan.postId == null && ("postInfoById".equals(key) || "postInfo".equals(key))) {
+                String id = object.optString("id", "");
+                if (id.startsWith("t3_")) plan.postId = id;
+            }
+            Iterator<String> keys = object.keys();
+            List<String> names = new ArrayList<>();
+            while (keys.hasNext()) names.add(keys.next());
+            for (String name : names) {
+                Object child = object.opt(name);
+                if ("trees".equals(name) && child instanceof JSONArray) trees((JSONArray) child, plan);
+                else walk(child, name, plan);
+            }
+        } else if (value instanceof JSONArray) {
+            JSONArray array = (JSONArray) value;
+            for (int i = 0; i < array.length(); i++) walk(array.opt(i), key, plan);
+        }
+    }
+
+    private static void trees(JSONArray trees, Plan plan) {
+        for (int i = 0; i < trees.length(); i++) {
+            JSONObject tree = trees.optJSONObject(i);
+            JSONObject node = tree == null ? null : tree.optJSONObject("node");
+            if (node == null) continue;
+            String type = node.optString("__typename");
+            boolean missing = isGap(node);
+            if (plan.template == null && COMMENT.equals(type) && !missing && hasRedditor(node)
+                    && node.optJSONObject("content") != null && !takenDown(node)) plan.template = node;
+            String known = Archive.bare(text(node, "id"), "t1_");
+            if (known != null) plan.present.add(known);
+            if (DELETED_COMMENT.equals(type)) {
+                String slot = text(tree, "parentId") + "@" + epochSeconds(text(node, "createdAt"));
+                if (!plan.slots.add(slot)) plan.ambiguous.add(slot);
+            }
+            if (!missing || takenDown(node)) continue;
+            if (known == null && COMMENT.equals(type)) continue;
+            String id = known == null ? null : "t1_" + known;
+            plan.gaps.add(new Gap(tree, node, id, text(tree, "parentId"), epochSeconds(text(node, "createdAt"))));
+        }
+    }
+
+    static boolean isGap(JSONObject node) {
+        String type = node.optString("__typename");
+        if (DELETED_COMMENT.equals(type)) return true;
+        if (!COMMENT.equals(type)) return false;
+        if (text(node, "removedByCategory") != null || node.optBoolean("isRemoved")) return true;
+        JSONObject author = node.optJSONObject("authorInfo");
+        String name = author == null ? null : text(author, "name");
+        if (author == null || name == null || name.isEmpty() || isPlaceholder(name)) return true;
+        if (!REDDITOR.equals(author.optString("__typename"))) return true;
+        JSONObject content = node.optJSONObject("content");
+        return content != null && isPlaceholder(text(content, "markdown"));
+    }
+
+    private static boolean takenDown(JSONObject node) {
+        return !allowed(node);
+    }
+
+    static boolean allowed(JSONObject node) {
+        String category = text(node, "removedByCategory");
+        if (category == null) category = text(node, "removed_by_category");
+        return !node.optBoolean("isAdminTakedown") && !node.optBoolean("is_admin_takedown")
+                && (category == null || "deleted".equalsIgnoreCase(category)
+                || "moderator".equalsIgnoreCase(category) || "automod_filtered".equalsIgnoreCase(category));
+    }
+
+    private static boolean hasRedditor(JSONObject node) {
+        JSONObject author = node.optJSONObject("authorInfo");
+        return author != null && REDDITOR.equals(author.optString("__typename"));
+    }
+
+    /**
+     * Writes archive records into the gaps. {@code byId} is keyed by {@code t1_…}; {@code window} holds the post's
+     * archived comments around gaps without an id. Returns how many comments changed.
+     */
+    static int apply(Plan plan, Map<String, JSONObject> byId, List<JSONObject> window, String marker) {
+        Map<String, List<JSONObject>> byTime = index(window);
+        Set<String> used = new HashSet<>(plan.present);
+        int changed = 0;
+        for (Gap gap : plan.gaps) {
+            JSONObject record = gap.id != null ? byId.get(gap.id.toLowerCase(Locale.US)) : null;
+            if (gap.id == null && !plan.ambiguous.contains(gap.parentId + "@" + gap.created)) {
+                record = match(byTime, gap, used, plan.postId);
+            }
+            if (record == null || !allowed(record) || record.isNull("body")) continue;
+            String id = Archive.bare(text(record, "id"), "t1_");
+            if (id == null || (gap.id != null && !gap.id.equals("t1_" + id))) continue;
+            if (record.has("link_id") && plan.postId != null
+                    && !plan.postId.equalsIgnoreCase(record.optString("link_id"))) continue;
+            String body = usable(record.optString("body", null)) ? record.optString("body") : null;
+            if (body == null) continue;
+            String author = usableName(record.optString("author", null)) ? record.optString("author") : null;
+            try {
+                if (gap.deletedNode()) {
+                    if (plan.template == null) continue;
+                    gap.tree.put("node", rebuild(plan.template, gap, record, body, author, marker));
+                } else if (!restore(gap.node, plan.template, record, body, author, marker)) {
+                    continue;
+                }
+                used.add(record.optString("id"));
+                changed++;
+            } catch (JSONException broken) {
+                // Leave this comment as Reddit sent it.
+            }
+        }
+        return changed;
+    }
+
+    private static boolean restore(JSONObject node, JSONObject template, JSONObject record, String body,
+                                   String author, String marker) throws JSONException {
+        JSONObject info = node.optJSONObject("authorInfo");
+        String name = info == null ? null : text(info, "name");
+        boolean authorMissing = info == null || name == null || name.isEmpty() || isPlaceholder(name)
+                || !REDDITOR.equals(info.optString("__typename"));
+        JSONObject content = node.optJSONObject("content");
+        if (content == null || (authorMissing && author == null)) return false;
+        // An author can disappear while Reddit still has the current (possibly edited) text.
+        String live = text(content, "markdown");
+        boolean preserve = usable(live) && !node.optBoolean("isRemoved") && node.isNull("removedByCategory");
+        writeBody(content, preserve ? live : body, marker);
+        clearRemoval(node);
+        putIfPresent(node, "isLocked", true);
+        putIfPresent(node, "isArchived", true);
+        if (author != null && authorMissing) {
+            node.put("authorInfo", redditor(template, info, author, record.optString("author_fullname", null)));
+        }
+        return true;
+    }
+
+    private static JSONObject rebuild(JSONObject template, Gap gap, JSONObject record, String body, String author,
+                                      String marker) throws JSONException {
+        JSONObject node = new JSONObject(template.toString());
+        node.put("__typename", COMMENT);
+        node.put("id", "t1_" + Archive.bare(record.optString("id"), "t1_"));
+        Object created = gap.node.opt("createdAt");
+        if (created != null) node.put("createdAt", created);
+        putIfPresent(node, "editedAt", JSONObject.NULL);
+        JSONObject content = node.optJSONObject("content");
+        if (content == null) throw new JSONException("no content");
+        writeBody(content, body, marker);
+        if (content.has("richtextMedia")) content.put("richtextMedia", new JSONArray());
+        putIfPresent(node, "annotations", JSONObject.NULL);
+        putIfPresent(node, "commentStats", JSONObject.NULL);
+        putIfPresent(node, "isLocked", true);
+        putIfPresent(node, "isArchived", true);
+        JSONObject translation = content.optJSONObject("translationInfo");
+        if (translation != null) translation.put("isTranslated", false).put("translatedLanguage", JSONObject.NULL);
+        putIfPresent(node, "languageCode", JSONObject.NULL);
+        node.put("authorInfo", author != null
+                ? redditor(template, null, author, record.optString("author_fullname", null))
+                : deletedAuthor(template));
+        clearRemoval(node);
+        putIfPresent(node, "score", record.optInt("score", 1));
+        putIfPresent(node, "voteState", "NONE");
+        putIfPresent(node, "authorFlair", JSONObject.NULL);
+        putIfPresent(node, "authorCommunityBadge", JSONObject.NULL);
+        putIfPresent(node, "distinguishedAs", JSONObject.NULL);
+        putIfPresent(node, "aiDisclosure", JSONObject.NULL);
+        putIfPresent(node, "tombstone", JSONObject.NULL);
+        putIfPresent(node, "moderationInfo", JSONObject.NULL);
+        for (String flag : new String[]{"isSaved", "isStickied", "isScoreHidden", "isOP", "isGildable",
+                "isTranslatable", "isCommercialCommunication"}) {
+            putIfPresent(node, flag, false);
+        }
+        if (node.optJSONArray("awardings") != null) node.put("awardings", new JSONArray());
+        String permalink = text(template, "permalink");
+        if (permalink != null) node.put("permalink", permalink(permalink, record.optString("id")));
+        return node;
+    }
+
+    private static void writeBody(JSONObject content, String body, String marker) throws JSONException {
+        String labelled = marker == null || marker.isEmpty() ? body : marker + "\n\n" + body;
+        content.put("markdown", labelled);
+        content.put("richtext", richtext(marker, body));
+        if (content.has("preview")) content.put("preview", labelled);
+        if (content.has("html") && !content.isNull("html")) content.put("html", JSONObject.NULL);
+    }
+
+    private static void clearRemoval(JSONObject node) throws JSONException {
+        putIfPresent(node, "removedByCategory", JSONObject.NULL);
+        putIfPresent(node, "isRemoved", false);
+        putIfPresent(node, "isAdminTakedown", false);
+        putIfPresent(node, "isInitiallyCollapsed", false);
+        putIfPresent(node, "initiallyCollapsedReason", JSONObject.NULL);
+        putIfPresent(node, "tombstone", JSONObject.NULL);
+    }
+
+    /** A named author shaped like the template's, with nothing of the template's person left in it. */
+    private static JSONObject redditor(JSONObject template, JSONObject current, String name, String fullname)
+            throws JSONException {
+        JSONObject shape = template != null ? template.optJSONObject("authorInfo") : null;
+        JSONObject author = shape != null ? new JSONObject(shape.toString()) : new JSONObject();
+        author.put("__typename", REDDITOR);
+        String id = fullname != null && fullname.startsWith("t2_") && Archive.bare(fullname, "t2_") != null ? fullname
+                : current != null && text(current, "id") != null ? text(current, "id") : "t2_0";
+        author.put("id", id);
+        author.put("name", name);
+        putIfPresent(author, "prefixedName", "u/" + name);
+        putIfPresent(author, "profile", JSONObject.NULL);
+        if (author.has("attributes")) {
+            JSONObject attributes = new JSONObject();
+            attributes.put("redditHandleInfo", JSONObject.NULL);
+            attributes.put("verificationStatus", JSONObject.NULL);
+            author.put("attributes", attributes);
+        }
+        putIfPresent(author, "isPremiumAvatarTreatment", false);
+        putIfPresent(author, "isBlocked", false);
+        putIfPresent(author, "isCakeDayNow", false);
+        putIfPresent(author, "iconSmall", JSONObject.NULL);
+        putIfPresent(author, "snoovatarIcon", JSONObject.NULL);
+        return author;
+    }
+
+    private static JSONObject deletedAuthor(JSONObject template) throws JSONException {
+        JSONObject author = new JSONObject();
+        author.put("__typename", DELETED_REDDITOR);
+        author.put("id", "t2_0");
+        author.put("name", "[deleted]");
+        return author;
+    }
+
+    /** Reddit's rich text, as the JSON string it sends: the marker in italics, then one paragraph per block. */
+    static String richtext(String marker, String body) {
+        try {
+            JSONArray document = new JSONArray();
+            if (marker != null && !marker.isEmpty()) {
+                JSONObject text = new JSONObject().put("e", "text").put("t", marker)
+                        .put("f", new JSONArray().put(new JSONArray().put(2).put(0).put(marker.length())));
+                document.put(new JSONObject().put("e", "par").put("c", new JSONArray().put(text)));
+            }
+            for (String block : body.trim().split("\\n\\s*\\n")) {
+                String line = block.trim();
+                if (line.isEmpty()) continue;
+                document.put(new JSONObject().put("e", "par")
+                        .put("c", new JSONArray().put(new JSONObject().put("e", "text").put("t", line))));
+            }
+            return new JSONObject().put("document", document).toString();
+        } catch (JSONException impossible) {
+            return "{\"document\":[]}";
+        }
+    }
+
+    private static Map<String, List<JSONObject>> index(List<JSONObject> window) {
+        if (window == null || window.isEmpty()) return Collections.emptyMap();
+        Map<String, List<JSONObject>> byTime = new HashMap<>();
+        for (JSONObject record : window) {
+            String key = record.optString("parent_id", "").toLowerCase(Locale.US) + '@' + record.optLong("created_utc");
+            List<JSONObject> list = byTime.get(key);
+            if (list == null) byTime.put(key, list = new ArrayList<>());
+            list.add(record);
+        }
+        return byTime;
+    }
+
+    private static JSONObject match(Map<String, List<JSONObject>> byTime, Gap gap, Set<String> used, String postId) {
+        if (gap.created <= 0 || postId == null) return null;
+        String parent = gap.parentId == null ? postId : gap.parentId;
+        List<JSONObject> records = byTime.get(parent.toLowerCase(Locale.US) + '@' + gap.created);
+        if (records == null) return null;
+        JSONObject only = null;
+        for (JSONObject record : records) {
+            String id = Archive.bare(text(record, "id"), "t1_");
+            if (id == null || used.contains(id)) continue;
+            if (only != null && !record.optString("id").equals(only.optString("id"))) return null;
+            only = record;
+        }
+        return only;
+    }
+
+    /** Reddit's ISO time, such as {@code 2024-05-01T12:34:56.789000+0000}, in epoch seconds, or 0. */
+    static long epochSeconds(String iso) {
+        if (iso == null || iso.length() < 19) return 0;
+        try {
+            long local = java.time.LocalDateTime.parse(iso.substring(0, 19)).toEpochSecond(java.time.ZoneOffset.UTC);
+            int sign = 0, at = -1;
+            for (int i = 19; i < iso.length(); i++) {
+                char c = iso.charAt(i);
+                if (c == '+' || c == '-') { sign = c == '+' ? 1 : -1; at = i; break; }
+            }
+            if (at < 0) return local;
+            String digits = iso.substring(at + 1).replace(":", "");
+            if (digits.length() < 4) return local;
+            int offset = Integer.parseInt(digits.substring(0, 2)) * 3600 + Integer.parseInt(digits.substring(2, 4)) * 60;
+            return local - sign * offset;
+        } catch (RuntimeException unreadable) {
+            return 0;
+        }
+    }
+
+    static String permalink(String template, String id) {
+        String path = template.endsWith("/") ? template.substring(0, template.length() - 1) : template;
+        int slash = path.lastIndexOf('/');
+        return slash < 0 ? template : path.substring(0, slash + 1) + id + "/";
+    }
+
+    static boolean usable(String body) {
+        return body != null && !body.trim().isEmpty() && !isPlaceholder(body.trim());
+    }
+
+    private static boolean usableName(String name) {
+        return name != null && !isPlaceholder(name) && name.matches("[A-Za-z0-9_-]{2,30}");
+    }
+
+    private static boolean isPlaceholder(String text) {
+        return text != null && ("[deleted]".equals(text) || "[removed]".equals(text) || "[unavailable]".equals(text));
+    }
+
+    private static void putIfPresent(JSONObject object, String key, Object value) throws JSONException {
+        if (object.has(key)) object.put(key, value);
+    }
+
+    private static String text(JSONObject object, String key) {
+        if (object == null || !object.has(key) || object.isNull(key)) return null;
+        Object value = object.opt(key);
+        return value instanceof String ? (String) value : null;
+    }
+}

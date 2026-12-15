@@ -19,12 +19,15 @@ General rules that hold for almost any app. Sweep each category while writing a 
 ## 3. Motion and speed
 
 - **Respond within one frame.** Every tap or gesture changes something visible right away, even when data is still loading. Start the transition immediately and fill in content afterwards.
-- **Duration budgets:** small state changes take 100 to 150 ms, enters 180 to 250 ms, exits 150 to 200 ms. Nothing that blocks the user may take more than 300 ms. Exits are faster than enters.
+- **Duration budgets:** small state changes take 100 to 150 ms, enters 180 to 250 ms, exits 150 to 200 ms. Nothing that blocks the user may take more than 300 ms. Exits are faster than enters. An enter may settle for longer on a decelerating curve when the new screen is usable from its first frame and covers most of the space within the budget: a long, soft tail reads as smoother than a short, abrupt one.
+- **Measure a reference app before tuning motion.** Record the platform's best example of the same transition and read offset, opacity and timing per frame. Copy its shape (where it starts, what fades, what stays still), not only its length.
+- **Let the screen behind stay still** unless the reference moves it. Moving two layers at once doubles the motion the eye has to follow.
 - **Run motion in parallel.** Chained steps (fade out, then move, then fade in) add up and feel slow.
 - **Animate only cheap properties:** translation, scale and alpha. Do not change layout, inflate views or bind large lists during the motion. Prepare the next state before the animation or after it.
 - **Indicators that follow a gesture track it continuously** (for example a tab underline that follows the pager's scroll offset), and settle with the same curve the content uses. They must not jump between positions or wait for the gesture to end.
 - **Use one set of motion constants** per surface so that speed is tuned in one place.
-- **Going back moves the screen being left.** It slides away and reveals the previous one, which may shift slightly beneath it. If the leaving screen cannot be shown during the motion, do not slide the returning one over it; cut or fade instead. Waiting a little before the motion, with the old screen still in place, is better than the wrong motion.
+- **Going back moves the screen being left.** It slides away and reveals the previous one, which may shift slightly beneath it. If the leaving screen cannot be shown during the motion, do not slide the returning one over it; cut instead. A partial fade reads as a veil left over the screen. Waiting a little before the motion, with the old screen still in place, is better than the wrong motion.
+- **Never wait inside a frame for a result that is queued behind that frame.** A callback posted to the main thread cannot run while the main thread holds a frame for it, so the wait always times out when the app is busy. Deliver it on another thread, or start the timeout at the first held frame.
 - **A faster budget never shortens a safety wait.** Speeding up a transition must not cut a timeout that guards correctness (a capture, a load, a settle). Check what each wait protects before changing it.
 
 ## 4. Loading, progress and feedback

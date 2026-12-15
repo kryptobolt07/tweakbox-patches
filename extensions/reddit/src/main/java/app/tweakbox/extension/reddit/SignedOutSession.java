@@ -7,12 +7,9 @@ import android.os.SystemClock;
 import android.util.Log;
 import android.view.View;
 import android.widget.Toast;
-import okhttp3.Interceptor;
-import okhttp3.OkHttpClient;
 
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -28,7 +25,6 @@ public final class SignedOutSession {
     private static final long POST_REPLY_WAIT_MS = 3_000L;
 
     private static final SignedOutScope SCOPE = new SignedOutScope();
-    private static final Interceptor INTERCEPTOR = new SignedOutInterceptor();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static volatile Context appContext;
@@ -42,7 +38,8 @@ public final class SignedOutSession {
     }
 
     static Context appContext() {
-        return appContext;
+        Context known = appContext;
+        return known != null ? known : (appContext = AppContext.get());
     }
 
     private static long now() {
@@ -147,24 +144,6 @@ public final class SignedOutSession {
         return SCOPE.awaitSignedOut(postId, now(), POST_REPLY_WAIT_MS);
     }
 
-    /**
-     * Called by patch hook on {@code OkHttpClient.Builder.build()}, positioning our interceptor
-     * after Reddit's auth/header interceptors and immediately before any Cronet transport interceptor.
-     */
-    public static void installInterceptor(OkHttpClient.Builder builder) {
-        if (builder == null || SignedOutToken.isBuildingClient()) return;
-        List<Interceptor> list = builder.interceptors();
-        list.remove(INTERCEPTOR);
-        int insertAt = list.size();
-        for (int i = 0; i < list.size(); i++) {
-            if (isCronetInterceptor(list.get(i))) {
-                insertAt = i;
-                break;
-            }
-        }
-        list.add(insertAt, INTERCEPTOR);
-    }
-
     // --- Mature banner ---
 
     /** Post Detail classified a readable post as mature. True hides the banner covering it. */
@@ -212,7 +191,6 @@ public final class SignedOutSession {
     }
 
     // Patch-replaced bridge stubs wired by SignedOutPatch.kt.
-    private static boolean isCronetInterceptor(Object interceptor) { throw new IllegalStateException(); }
     private static Object replyBarParams(Object viewModel) { throw new IllegalStateException(); }
     private static Object classifierLink(Object classifier) { throw new IllegalStateException(); }
 }

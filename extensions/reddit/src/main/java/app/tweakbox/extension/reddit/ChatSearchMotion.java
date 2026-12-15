@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.PixelCopy;
@@ -28,39 +29,75 @@ import java.util.List;
 
 /**
  * Refresh-rate-adaptive transitions for chat search: global open/close, in-room reveal and match bar,
- * parallax push into the loaded chat, and PixelCopy slide-back to global results.
+ * WhatsApp-style settle into the loaded chat, and a PixelCopy slide-off back to global results.
  * Uses Choreographer-paced RenderNode transforms without nested offscreen layers, staying smooth across
  * 60/90/120/144 Hz and LTPO panels.
  */
 final class ChatSearchMotion {
     // The speed of every search transition is set here (interaction contract I04, I05, I08, I09). Exits are faster
-    // than enters, and nothing that blocks the user may take longer than 300 ms.
+    // than enters, and nothing that blocks the user may take longer than 300 ms. The push into a chat may settle for
+    // longer because the chat can be used from its first frame.
     private static final int GLOBAL_OPEN_MS = 160;
     private static final int GLOBAL_CLOSE_MS = 120;
     private static final int ROOM_OPEN_MS = 180;
     private static final int ROOM_CLOSE_MS = 140;
     private static final int BAR_IN_MS = 160;
     private static final int BAR_OUT_MS = 110;
-    private static final int PUSH_POP_MS = 170;
-    private static final int FALLBACK_FADE_MS = 100;
+    /*
+     * Moving into and out of a chat copies WhatsApp, measured frame by frame at 60 Hz (contract I04, I05). Into a chat:
+     * it fades in quickly while it settles from a quarter of the width on a long, decelerating curve. Out of a chat: it
+     * slides about a third of the width, fading out in the second half. The results stay still both ways.
+     */
+    private static final int PUSH_MS = 360;
+    private static final int PUSH_FADE_MS = 80;
+    private static final float PUSH_FROM = 0.24f;
+    private static final int POP_MS = 210;
+    private static final float POP_TO = 0.38f;
+    /** Share of the way back before the chat starts to fade. */
+    private static final float POP_FADE_FROM = 0.45f;
     /**
-     * Longest wait for the picture of the chat on the way back. The chat stays on screen while it waits, so a longer
-     * wait only delays the slide. Giving up shows no chat at all, which reads as the results sliding over it.
+     * Longest wait for the picture of the chat on the way back, counted from the first held frame. The chat stays on
+     * screen while it waits, so a longer wait only delays the slide. Giving up shows the results at once.
      */
     private static final long CAPTURE_HOLD_MS = 120L;
-    private static final float PARALLAX = 0.28f;
-    private static final float SCRIM_ALPHA = 0.20f;
 
     /** Smooth ease-out curve that starts cleanly and settles without sub-pixel chatter on 90/120 Hz panels. */
     private static final Interpolator SLIDE_OUT = new PathInterpolator(0.22f, 1f, 0.36f, 1f);
     private static final Interpolator EMPHASIZED = new PathInterpolator(0.2f, 0f, 0f, 1f);
     private static final Interpolator ACCELERATE = new PathInterpolator(0.3f, 0f, 0.8f, 0.15f);
+    /** Most of the distance early, then a long soft landing. */
+    private static final Interpolator SETTLE = new PathInterpolator(0.05f, 0.7f, 0.1f, 1f);
+    /** Starts gently, like a finger, then keeps a steady speed. */
+    private static final Interpolator LEAVE = new PathInterpolator(0.4f, 0f, 1f, 1f);
+
+    /**
+     * Pictures of the chat arrive on their own thread. A callback on the main thread would queue behind the very frame
+     * that waits for it, so on a busy main thread the wait would always run out.
+     */
+    private static Handler captureThread;
+
+    private static synchronized Handler captureThread() {
+        if (captureThread == null) {
+            HandlerThread thread = new HandlerThread("tweakbox-chat-capture");
+            thread.start();
+            captureThread = new Handler(thread.getLooper());
+        }
+        return captureThread;
+    }
+
+    /** One picture request. The callback thread fills it; the main thread takes it once. */
+    private static final class Capture {
+        Bitmap bitmap;
+        int result = -1;
+        boolean done, taken;
+    }
 
     private final Activity activity;
     private final Handler ui;
     private Animator reveal;
-    private View scrim;
     private ViewGroup pushLayer;
+    private ValueAnimator pageAnimator;
+    private final boolean redditSlide;
     /** Reddit's own views while they slide in. They always go back to their place. */
     private final List<View> incoming = new ArrayList<>();
     private FrameLayout popLayer;
@@ -74,6 +111,7 @@ final class ChatSearchMotion {
     ChatSearchMotion(Activity activity, Handler ui) {
         this.activity = activity;
         this.ui = ui;
+        redditSlide = ExtraFeatures.enabled(activity, ExtraFeatures.REDDIT_SLIDE);
     }
 
     static boolean enabled() {
@@ -228,8 +266,9 @@ final class ChatSearchMotion {
     }
 
     /**
-     * Slide Reddit's own chat in over the results, which shift left and dim. The chat is already loaded and drawn
-     * below them. It is raised above the results only now, so nothing in it changes while it moves.
+     * Bring Reddit's own chat in over the results, which stay still. The chat is already loaded and drawn below them.
+     * It is raised above the results only now, so nothing in it changes while it moves. It fades in quickly and settles
+     * from a quarter of the width, and it can be used from its first frame.
      */
     void slideInChat(ViewGroup content, ViewGroup root, View header, View panel, int background, Runnable onEnd) {
         cancel(root, header, panel, null);
@@ -238,13 +277,8 @@ final class ChatSearchMotion {
             if (onEnd != null) onEnd.run();
             return;
         }
-        int width = widthOf(root);
         int dir = direction(root);
-        int travel = width + dp(activity, 12);
-        scrim = new View(activity);
-        scrim.setBackgroundColor(Color.BLACK);
-        scrim.setAlpha(0f);
-        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        float from = dir * widthOf(root) * (redditSlide ? 1f : PUSH_FROM);
 
         // Reddit's page may be transparent in places. This keeps the results from showing through it.
         FrameLayout backing = new FrameLayout(activity);
@@ -252,40 +286,82 @@ final class ChatSearchMotion {
         View page = new View(activity);
         page.setBackgroundColor(background);
         backing.addView(page, new FrameLayout.LayoutParams(-1, -1));
-        addLeadingEdgeShadow(backing, dir);
-        backing.setTranslationX(dir * travel);
+        if (!redditSlide) addLeadingEdgeShadow(backing, dir);
+        backing.setTranslationX(from);
+        backing.setAlpha(redditSlide ? 1f : 0f);
         pushLayer = backing;
         root.setClipChildren(false);
         root.addView(backing, new FrameLayout.LayoutParams(-1, -1));
 
         for (int i = 0; i < content.getChildCount(); i++) {
             View view = content.getChildAt(i);
-            if (view == root || view.getVisibility() != View.VISIBLE || view.getTranslationX() != 0f) continue;
-            view.setTranslationX(dir * travel);
+            if (view == root || view.getVisibility() != View.VISIBLE || view.getTranslationX() != 0f
+                    || view.getAlpha() != 1f) {
+                continue;
+            }
+            view.setTranslationX(from);
+            view.setAlpha(redditSlide ? 1f : 0f);
             incoming.add(view);
         }
         root.setTranslationZ(-1f);
 
-        // Frame 0 lays the new layers out. The slide starts on the next one.
+        // Frame 0 lays the new layers out. The motion starts on the next one.
         root.postOnAnimation(() -> {
-            if (disposed || pushLayer == null || scrim == null) return;
-            slide(header, -dir * width * PARALLAX);
-            slide(panel, -dir * width * PARALLAX);
-            for (View view : incoming) slide(view, 0f);
-            scrim.animate().alpha(SCRIM_ALPHA).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
-            pushLayer.animate().translationX(0f).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT)
-                    .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
+            if (disposed || pushLayer == null) return;
+            if (redditSlide) {
+                slidePages(root, pushLayer, dir, true, onEnd);
+                return;
+            }
+            for (View view : incoming) settle(view);
+            settle(pushLayer);
+            pushLayer.animate().withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
         });
     }
 
-    private static void slide(View view, float x) {
-        view.animate().translationX(x).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
+    // Both pages share one clock and one rounded edge. Only the overlay contents move beneath the chat.
+    private void slidePages(ViewGroup root, View layer, int dir, boolean opening, Runnable onEnd) {
+        final int width = widthOf(root);
+        final int duration = ChatRoomSlide.duration(width);
+        ValueAnimator animator = ValueAnimator.ofFloat(0, duration);
+        pageAnimator = animator;
+        animator.setDuration(duration);
+        animator.setInterpolator(null);
+        animator.addUpdateListener(frame -> {
+            int distance = Math.round(width * ChatRoomSlide.remaining((float) frame.getAnimatedValue()));
+            int offset = dir * (opening ? distance : width - distance);
+            layer.setTranslationX(offset);
+            for (View view : incoming) view.setTranslationX(offset);
+            moveResults(root, layer, offset - dir * width);
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                pageAnimator = null;
+                moveResults(root, layer, 0);
+                removeTransientLayers(root);
+                recycleCaptured();
+                if (!disposed && onEnd != null) onEnd.run();
+            }
+        });
+        animator.start();
+    }
+
+    private static void moveResults(ViewGroup root, View layer, int x) {
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View child = root.getChildAt(i);
+            if (child != layer) child.setTranslationX(x);
+        }
+    }
+
+    /** Fade in and move home as two motions with their own lengths. Each start only claims its own property. */
+    private static void settle(View view) {
+        view.animate().alpha(1f).setDuration(PUSH_FADE_MS).setInterpolator(null).start();
+        view.animate().translationX(0f).setDuration(PUSH_MS).setInterpolator(SETTLE).start();
     }
 
     /**
-     * Pre-mount scrim and snapshot layer before layout, hold the first draw for up to two frames while PixelCopy
-     * snapshots the exiting chat, paint frame 0 identically to the chat (paying one-time layout/upload cost),
-     * then slide the bitmap off on the next vsync at locked high refresh rate.
+     * Mount the picture layer before layout, then hold drawing (the chat stays on screen) until the picture of the
+     * chat arrives, for at most {@link #CAPTURE_HOLD_MS} after the first held frame. Frame 0 shows the picture exactly
+     * where the chat was, over the restored results. From the next frame it slides off and fades.
      */
     void popBackToResults(ViewGroup content, ViewGroup root, View header, View panel,
                           Runnable onPreDrawReady, Runnable onEnd) {
@@ -313,28 +389,21 @@ final class ChatSearchMotion {
         final int height = content.getHeight();
         final int dir = direction(content);
 
-        // Pre-attach transient views before layout so onPreDraw never triggers a second full layout pass.
+        // Pre-attach the layer before layout so onPreDraw never triggers a second full layout pass.
         removeTransientLayers(root);
-        scrim = new View(activity);
-        scrim.setBackgroundColor(Color.BLACK);
-        scrim.setAlpha(SCRIM_ALPHA);
-        scrim.setVisibility(View.GONE);
-        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
-
         popLayer = new FrameLayout(activity);
         popLayer.setClipChildren(false);
         popLayer.setVisibility(View.GONE);
         popImage = new ImageView(activity);
         popImage.setScaleType(ImageView.ScaleType.FIT_XY);
         popLayer.addView(popImage, new FrameLayout.LayoutParams(-1, -1));
-        addLeadingEdgeShadow(popLayer, dir);
+        if (!redditSlide) addLeadingEdgeShadow(popLayer, dir);
         root.setClipChildren(false);
         root.addView(popLayer, new FrameLayout.LayoutParams(-1, -1));
 
-        final boolean[] copyDone = {false};
-        final boolean[] started = {false};
-        final boolean[] timedOut = {false};
-        final long startMs = SystemClock.uptimeMillis();
+        final Capture capture = new Capture();
+        final long requested = SystemClock.uptimeMillis();
+        final long[] firstHeld = {0L};
 
         if (width > 0 && height > 0) {
             int[] win = new int[2];
@@ -345,93 +414,108 @@ final class ChatSearchMotion {
                 copy = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
                 final Bitmap target = copy;
                 PixelCopy.request(activity.getWindow(), bounds, target, result -> {
-                    if (disposed || started[0]) {
-                        target.recycle();
-                        return;
+                    synchronized (capture) {
+                        capture.result = result;
+                        capture.done = true;
+                        if (capture.taken || result != PixelCopy.SUCCESS) {
+                            target.recycle();
+                        } else {
+                            capture.bitmap = target;
+                        }
                     }
-                    copyDone[0] = true;
-                    if (result == PixelCopy.SUCCESS) {
-                        captured = target;
-                    } else {
-                        target.recycle();
-                    }
-                    root.invalidate();
-                }, ui);
+                    root.postInvalidateOnAnimation();
+                }, captureThread());
             } catch (RuntimeException | OutOfMemoryError failed) {
                 if (copy != null) copy.recycle();
-                copyDone[0] = true;
+                synchronized (capture) { capture.done = true; }
             }
         } else {
-            copyDone[0] = true;
+            synchronized (capture) { capture.done = true; }
         }
-
-        holdTimeout = () -> {
-            timedOut[0] = true;
-            if (!disposed && !started[0]) root.invalidate();
-        };
-        ui.postDelayed(holdTimeout, CAPTURE_HOLD_MS);
 
         holdTarget = root;
         holdListener = new ViewTreeObserver.OnPreDrawListener() {
             @Override public boolean onPreDraw() {
                 if (disposed) {
                     clearHold();
+                    take(capture);
                     return true;
                 }
-                if (!copyDone[0] && !timedOut[0] && SystemClock.uptimeMillis() - startMs < CAPTURE_HOLD_MS) {
-                    return false;
+                long now = SystemClock.uptimeMillis();
+                if (firstHeld[0] == 0L) {
+                    firstHeld[0] = now;
+                    holdTimeout = () -> { if (!disposed) root.invalidate(); };
+                    ui.postDelayed(holdTimeout, CAPTURE_HOLD_MS);
                 }
-                started[0] = true;
+                boolean done;
+                synchronized (capture) { done = capture.done; }
+                if (!done && now - firstHeld[0] < CAPTURE_HOLD_MS) return false;
                 clearHold();
+                captured = take(capture);
+                ChatSearch.logCounts("way back: " + (captured != null ? "picture" : "no picture (" + capture.result + ")")
+                        + " after " + (now - requested) + " ms, held " + (now - firstHeld[0]) + " ms");
                 if (onPreDrawReady != null) onPreDrawReady.run();
-                prepareAndStartPop(root, header, panel, dir, onEnd);
+                prepareAndStartPop(root, dir, onEnd);
                 return true;
             }
         };
         root.getViewTreeObserver().addOnPreDrawListener(holdListener);
     }
 
-    private void prepareAndStartPop(ViewGroup root, View header, View panel, int dir, Runnable onEnd) {
-        int width = widthOf(root);
-        if (captured != null && !captured.isRecycled() && popLayer != null && popImage != null && scrim != null) {
-            popImage.setImageBitmap(captured);
-            scrim.setVisibility(View.VISIBLE);
-            popLayer.setVisibility(View.VISIBLE);
-            float offset = -dir * width * PARALLAX;
-            header.setTranslationX(offset);
-            panel.setTranslationX(offset);
-            int travel = width + dp(activity, 12);
+    /** Claims the picture, if any. A picture that arrives later is thrown away by the callback. */
+    private static Bitmap take(Capture capture) {
+        synchronized (capture) {
+            capture.taken = true;
+            Bitmap bitmap = capture.bitmap;
+            capture.bitmap = null;
+            return bitmap;
+        }
+    }
 
-            // Let frame 0 upload the bitmap while sitting seamlessly at x=0, then start smooth RenderThread slide.
-            root.postOnAnimation(() -> {
-                if (disposed || popLayer == null || scrim == null || !root.isAttachedToWindow()) {
-                    removeTransientLayers(root);
-                    recycleCaptured();
-                    return;
-                }
-                header.animate().translationX(0f).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
-                panel.animate().translationX(0f).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
-                scrim.animate().alpha(0f).setDuration(PUSH_POP_MS).setInterpolator(SLIDE_OUT).start();
-                popLayer.animate().translationX(dir * travel).setDuration(PUSH_POP_MS)
-                        .setInterpolator(SLIDE_OUT).withEndAction(() -> {
-                            removeTransientLayers(root);
-                            recycleCaptured();
-                            if (!disposed && onEnd != null) onEnd.run();
-                        }).start();
-            });
+    private void prepareAndStartPop(ViewGroup root, int dir, Runnable onEnd) {
+        if (captured == null || captured.isRecycled() || popLayer == null || popImage == null) {
+            // No picture of the chat. A slide without the chat looks like the results moving over it, and a fade
+            // leaves a veil, so the results are simply there.
+            removeTransientLayers(root);
+            recycleCaptured();
+            if (!disposed && onEnd != null) ui.post(onEnd);
             return;
         }
+        popImage.setImageBitmap(captured);
+        popLayer.setVisibility(View.VISIBLE);
+        final float travel = dir * widthOf(root) * POP_TO;
+        final View layer = popLayer;
+        if (redditSlide) moveResults(root, layer, -dir * widthOf(root));
 
-        // No picture of the chat. Nothing slides: a slide without the chat looks like the results moving over it.
-        // The results are in place and fade up briefly instead.
-        removeTransientLayers(root);
-        header.setAlpha(0.6f);
-        panel.setAlpha(0.6f);
+        // Frame 0 uploads the picture while it sits exactly where the chat was. The motion starts on the next frame.
         root.postOnAnimation(() -> {
-            if (disposed || !root.isAttachedToWindow()) return;
-            header.animate().alpha(1f).setDuration(FALLBACK_FADE_MS).setInterpolator(SLIDE_OUT).start();
-            panel.animate().alpha(1f).setDuration(FALLBACK_FADE_MS).setInterpolator(SLIDE_OUT)
-                    .withEndAction(() -> { if (!disposed && onEnd != null) onEnd.run(); }).start();
+            if (disposed || popLayer != layer || !root.isAttachedToWindow()) {
+                removeTransientLayers(root);
+                recycleCaptured();
+                return;
+            }
+            if (redditSlide) {
+                slidePages(root, layer, dir, false, onEnd);
+                return;
+            }
+            layer.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            pageAnimator = ValueAnimator.ofFloat(0f, 1f);
+            pageAnimator.setDuration(POP_MS);
+            pageAnimator.setInterpolator(null);
+            pageAnimator.addUpdateListener(animation -> {
+                float t = animation.getAnimatedFraction();
+                layer.setTranslationX(travel * LEAVE.getInterpolation(t));
+                layer.setAlpha(t <= POP_FADE_FROM ? 1f : 1f - (t - POP_FADE_FROM) / (1f - POP_FADE_FROM));
+            });
+            pageAnimator.addListener(new AnimatorListenerAdapter() {
+                @Override public void onAnimationEnd(Animator animation) {
+                    pageAnimator = null;
+                    removeTransientLayers(root);
+                    recycleCaptured();
+                    if (!disposed && onEnd != null) onEnd.run();
+                }
+            });
+            pageAnimator.start();
         });
     }
 
@@ -457,7 +541,11 @@ final class ChatSearchMotion {
         if (header != null) header.animate().cancel();
         if (panel != null) panel.animate().cancel();
         if (bar != null) bar.animate().cancel();
-        if (scrim != null) scrim.animate().cancel();
+        if (pageAnimator != null) {
+            pageAnimator.removeAllListeners();
+            pageAnimator.cancel();
+            pageAnimator = null;
+        }
         if (pushLayer != null) pushLayer.animate().cancel();
         if (popLayer != null) popLayer.animate().cancel();
     }
@@ -486,6 +574,7 @@ final class ChatSearchMotion {
         for (View view : incoming) {
             view.animate().cancel();
             view.setTranslationX(0f);
+            view.setAlpha(1f);
         }
         incoming.clear();
         if (pushLayer != null) {
@@ -501,11 +590,6 @@ final class ChatSearchMotion {
             popLayer.animate().cancel();
             root.removeView(popLayer);
             popLayer = null;
-        }
-        if (scrim != null) {
-            scrim.animate().cancel();
-            root.removeView(scrim);
-            scrim = null;
         }
     }
 

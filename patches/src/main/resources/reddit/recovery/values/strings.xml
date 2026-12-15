@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tweakbox_reddit_recovery_settings_section">Search and recovery</string>
+    <string name="tweakbox_reddit_recovered_marker">Recovered from the archive</string>
+    <string name="tweakbox_reddit_settings_signed_out_search">Search signed out</string>
+    <string name="tweakbox_reddit_settings_signed_out_search_summary">Search public Reddit results without changing your login. If unavailable, retry with your account.</string>
+    <string name="tweakbox_reddit_settings_archive">Use the archive</string>
+    <string name="tweakbox_reddit_settings_archive_summary">Send post or comment IDs, time ranges and profile names you look up to Arctic Shift, a third-party archive. Archived text may be outdated.</string>
+    <string name="tweakbox_reddit_settings_recover_threads">Deleted comments in threads</string>
+    <string name="tweakbox_reddit_settings_recover_threads_summary">With the archive on, show labelled copies of deleted or removed comments.</string>
+    <string name="tweakbox_reddit_settings_recover_profiles">Hidden profile comments</string>
+    <string name="tweakbox_reddit_settings_recover_profiles_summary">With the archive on, show archived comments when a profile’s Comments tab is empty.</string>
+    <string name="tweakbox_reddit_settings_recovery_shapes">Recovery diagnostics</string>
+    <string name="tweakbox_reddit_settings_recovery_shapes_summary">Log response structure for profile and community screens on this device. Excludes text, names and IDs.</string>
+</resources>

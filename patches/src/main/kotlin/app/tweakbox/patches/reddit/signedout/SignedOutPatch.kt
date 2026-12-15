@@ -12,6 +12,8 @@ import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.findFreeRegister
+import app.tweakbox.patches.reddit.network.enableInterceptor
+import app.tweakbox.patches.reddit.network.redditNetworkPatch
 import app.tweakbox.patches.reddit.settings.tweakboxSettingsPatch
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
 import com.android.tools.smali.dexlib2.AccessFlags
@@ -39,7 +41,7 @@ val signedOutViewPatch = patch(
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
     extendWith("extensions/reddit.mpe")
-    dependsOn(tweakboxSettingsPatch)
+    dependsOn(tweakboxSettingsPatch, redditNetworkPatch)
 
     execute {
         checkNotNull(SignedOutResources::class.java.getResourceAsStream("/reddit/signedout/values/strings.xml")).use { source ->
@@ -59,58 +61,8 @@ val signedOutViewPatch = patch(
 }
 
 private fun wireNetworkAndCache() {
-    // 1. Install SignedOutInterceptor on every OkHttpClient (Apollo GraphQL + Retrofit REST),
-    //    positioned right before Reddit's Cronet transport interceptors (main API + Matrix).
-    val mainCronetType = CronetProviderInterceptorFingerprint.match().classDef.type
-    val matrixCronetType = (
-        (OkHttpClientFinalizeFingerprint.match().instructionMatches[1].instruction as ReferenceInstruction)
-            .reference as TypeReference
-        ).type
-    replaceSignedOutBridge(SESSION_EXT, "isCronetInterceptor", locals = 1) {
-        """
-            instance-of v0, p0, $mainCronetType
-            if-nez v0, :is_cronet
-            instance-of v0, p0, $matrixCronetType
-            :is_cronet
-            return v0
-        """
-    }
-    OkHttpClientBuildFingerprint.match().method.addInstruction(
-        0,
-        "invoke-static {p0}, $SESSION_EXT->installInterceptor(Lokhttp3/OkHttpClient\$Builder;)V",
-    )
-
-    // 2. Route only the operations that name the post on screen. The interceptor replaces a withheld
-    //    reply. Once a post is shown signed out, its calls also get NetworkOnly + doNotStore=true, so
-    //    the signed-in normalized cache is neither read nor overwritten.
-    ApolloCreateCallFingerprint.match().method.addInstructions(
-        0,
-        """
-            move-object/from16 v0, p1
-            invoke-static {v0}, $SESSION_EXT->routeFor(Ljava/lang/Object;)Ljava/lang/String;
-            move-result-object v1
-            if-eqz v1, :host_apollo_call
-            move-object/from16 v0, p2
-            invoke-static {v0, v1}, $SESSION_EXT->withRoute(Ljava/util/Map;Ljava/lang/String;)Ljava/util/Map;
-            move-result-object v0
-            move-object/16 p2, v0
-            invoke-static {v1}, $SESSION_EXT->isSignedOutRoute(Ljava/lang/String;)Z
-            move-result v0
-            if-eqz v0, :host_apollo_call
-            sget-object v0, Lcom/reddit/graphql/FetchPolicy;->NetworkOnly:Lcom/reddit/graphql/FetchPolicy;
-            move-object/16 p5, v0
-            const/4 v0, 0x1
-            move/16 p7, v0
-            const/4 v0, 0x0
-            move/16 p8, v0
-            move/from16 v0, p9
-            const/16 v1, -0xc1
-            and-int/2addr v0, v1
-            or-int/lit8 v0, v0, 0x20
-            move/16 p9, v0
-            :host_apollo_call
-        """.trimIndent(),
-    )
+    // 1. The shared network patch installs the interceptor on every client. This switches it on.
+    enableInterceptor("signedOutInstalled")
 
     // 3. Skip the Room cache write for a post shown signed out, so the signed-in feed stays untouched.
     val updateCacheMatch = UpdateCachedLinkFingerprint.match()
@@ -153,19 +105,6 @@ private fun wirePostDetailLifecycle() {
 }
 
 private fun wireSessionAndLinks() {
-    // Track Session.isLoggedOut() from the first authenticated request.
-    OAuthHeaderHelperFingerprint.match().method.addInstruction(
-        0,
-        "invoke-static {p1}, $ENTRY->observeSession(Ljava/lang/Object;)V",
-    )
-    replaceSignedOutBridge(ENTRY, "isSessionLoggedOut", locals = 1) {
-        """
-            check-cast p0, $SESSION
-            invoke-interface {p0}, $SESSION->isLoggedOut()Z
-            move-result v0
-            return v0
-        """
-    }
     replaceSignedOutBridge(ENTRY, "isLinkPromoted", locals = 1) {
         """
             check-cast p0, $LINK
