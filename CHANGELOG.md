@@ -1,3 +1,10 @@
+## [1.1.0-dev.18](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.17...v1.1.0-dev.18) (2026-12-15)
+
+### ✨ New Features
+
+* Show archived Reddit media and deleted comments natively, and keep archive answers on the device ([7f37796](https://github.com/kryptobolt07/tweakbox-patches/commit/7f37796700087184f6dbde595219317641732a8f))
+* Show recovered Reddit communities and posts with Reddit's own cards, post page and icons ([330352a](https://github.com/kryptobolt07/tweakbox-patches/commit/330352acd9d4aa24fd123cd057b7ba3a747bf6fa))
+
 ## [1.1.0-dev.17](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.16...v1.1.0-dev.17) (2026-12-15)
 
 ### ✨ New Features
