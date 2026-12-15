@@ -1,3 +1,9 @@
+## [1.1.0-dev.14](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.13...v1.1.0-dev.14) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **reddit:** remove chat details; native settings colour, full-width tabs, steadier way back, quieter startup ([0f013fc](https://github.com/kryptobolt07/tweakbox-patches/commit/0f013fc2b591abe4772aa7278d112e6ff86e3e96))
+
 ## [1.1.0-dev.13](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.12...v1.1.0-dev.13) (2026-12-15)
 
 ### ✨ New Features
