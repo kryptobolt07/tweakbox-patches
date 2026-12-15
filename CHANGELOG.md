@@ -1,3 +1,9 @@
+## [1.1.0-dev.19](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.18...v1.1.0-dev.19) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* Find the Feed Options Best branch without relying on the first SortType.BEST match ([d711ad5](https://github.com/kryptobolt07/tweakbox-patches/commit/d711ad55bbe3c764cd228aa25174a2418a4a7d5c))
+
 ## [1.1.0-dev.18](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.17...v1.1.0-dev.18) (2026-12-15)
 
 ### ✨ New Features
