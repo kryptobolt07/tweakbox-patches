@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-15T17:57:13",
-  "description": "## [1.1.0-dev.17](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.16...v1.1.0-dev.17) (2026-12-15)\n\n### ✨ New Features\n\n* Recover Reddit profile activity and community posts, and correct chat transitions ([3059f6f](https://github.com/kryptobolt07/tweakbox-patches/commit/3059f6fdc14b72082115a770acc24659f908d427))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.17/patches-1.1.0-dev.17.mpp",
+  "created_at": "2026-12-15T20:53:17",
+  "description": "## [1.1.0-dev.18](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.17...v1.1.0-dev.18) (2026-12-15)\n\n### ✨ New Features\n\n* Show archived Reddit media and deleted comments natively, and keep archive answers on the device ([7f37796](https://github.com/kryptobolt07/tweakbox-patches/commit/7f37796700087184f6dbde595219317641732a8f))\n* Show recovered Reddit communities and posts with Reddit's own cards, post page and icons ([330352a](https://github.com/kryptobolt07/tweakbox-patches/commit/330352acd9d4aa24fd123cd057b7ba3a747bf6fa))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.18/patches-1.1.0-dev.18.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.17"
+  "version": "1.1.0-dev.18"
 }
