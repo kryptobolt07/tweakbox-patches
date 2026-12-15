@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-15T14:54:00",
-  "description": "## [1.1.0-dev.13](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.12...v1.1.0-dev.13) (2026-12-15)\n\n### ✨ New Features\n\n* **reddit:** native Extra features settings, full-page chat details and smoother chat search ([721ada7](https://github.com/kryptobolt07/tweakbox-patches/commit/721ada761c067e97bcc7de4465b3d4bc9901bcf8))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.13/patches-1.1.0-dev.13.mpp",
+  "created_at": "2026-12-15T15:29:24",
+  "description": "## [1.1.0-dev.14](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.13...v1.1.0-dev.14) (2026-12-15)\n\n### 🐛 Bug Fixes\n\n* **reddit:** remove chat details; native settings colour, full-width tabs, steadier way back, quieter startup ([0f013fc](https://github.com/kryptobolt07/tweakbox-patches/commit/0f013fc2b591abe4772aa7278d112e6ff86e3e96))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.14/patches-1.1.0-dev.14.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.13"
+  "version": "1.1.0-dev.14"
 }
