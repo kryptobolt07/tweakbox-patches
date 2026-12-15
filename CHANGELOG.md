@@ -1,3 +1,9 @@
+## [1.1.0-dev.15](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.14...v1.1.0-dev.15) (2026-12-15)
+
+### 🐛 Bug Fixes
+
+* **reddit:** show chat search Snoovatars whole, without cutting their sides ([5b980b0](https://github.com/kryptobolt07/tweakbox-patches/commit/5b980b0180ec82ddd89b5d37d265a8d7a67ba420))
+
 ## [1.1.0-dev.14](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.13...v1.1.0-dev.14) (2026-12-15)
 
 ### 🐛 Bug Fixes
