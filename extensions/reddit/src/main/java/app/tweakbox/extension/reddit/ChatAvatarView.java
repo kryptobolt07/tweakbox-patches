@@ -18,7 +18,8 @@ import android.widget.ImageView;
  * Single-slot chat avatar view matching Reddit's native chat avatar presentation:
  * - Peeking Snoovatar ({@code /snoovatar/} without {@code -headshot}): a close-up that is wider than its
  *   circle. The circle cuts it off at the waist, and hats and ears peek out above. Sizes are Reddit's own
- *   for a 40dp avatar: artwork 48dp wide, cut to 40dp, over a 36dp circle.
+ *   for a 40dp avatar: artwork 48dp wide over a 36dp circle. Reddit lets the artwork spill past its 40dp
+ *   slot, so the sides are never cut: antennas and hair at the edges stay whole.
  * - Circular avatar (profile icon or {@code avatar_default_N.png}): crisp bottom-aligned circle
  *   matching the peeking circle diameter so every row's circles align vertically.
  * - Missing/group fallback: clean circular backing with a centered muted vector icon.
@@ -27,7 +28,7 @@ final class ChatAvatarView extends ImageView {
     static final int ROW_WIDTH_DP = 48;
     static final int ROW_HEIGHT_DP = 58;
     /** Native sizes in dp. The artwork starts {@code PEEK_HEIGHT} above the bottom of the circle. */
-    private static final float PEEK_ART = 48f, PEEK_WIDTH = 40f, PEEK_HEIGHT = 47f, PEEK_CIRCLE = 36f;
+    private static final float PEEK_ART = 48f, PEEK_HEIGHT = 47f, PEEK_CIRCLE = 36f;
     /** The circle only cuts the lowest part, so arms and hair beside it stay visible. */
     private static final float PEEK_CUT = 0.3f;
 
@@ -103,15 +104,15 @@ final class ChatAvatarView extends ImageView {
         float cx = w * 0.5f;
         if (mode == Mode.PEEKING_SNOOVATAR) {
             // Small slots, such as a filter pill, show the same picture scaled down.
-            float unit = Math.min(circleSizePx / 40f, Math.min(w / PEEK_WIDTH, h / PEEK_HEIGHT));
+            float unit = Math.min(circleSizePx / 40f, Math.min(w / PEEK_ART, h / PEEK_HEIGHT));
             float radius = PEEK_CIRCLE * unit / 2f;
             // Share the centre with round avatars in a row, where there is room for it.
             float bottom = Math.min(h, Math.max(PEEK_HEIGHT * unit, centerY(h) + radius));
             circleRect.set(cx - radius, bottom - 2 * radius, cx + radius, bottom);
             imageFrame.set(cx - PEEK_ART * unit / 2f, bottom - PEEK_HEIGHT * unit,
                     cx + PEEK_ART * unit / 2f, bottom);
-            float side = PEEK_WIDTH * unit / 2f;
-            clipPath.addRect(cx - side, imageFrame.top, cx + side, bottom - PEEK_CUT * 2 * radius,
+            // Cut only at the waist. The full artwork width stays visible, as in Reddit's own rows.
+            clipPath.addRect(imageFrame.left, imageFrame.top, imageFrame.right, bottom - PEEK_CUT * 2 * radius,
                     Path.Direction.CW);
             circlePath.reset();
             circlePath.addOval(circleRect, Path.Direction.CW);

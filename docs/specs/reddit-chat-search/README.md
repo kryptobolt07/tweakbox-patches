@@ -12,7 +12,7 @@
 - **Decisions:** [ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md) (offline prototype), [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) (index and coverage), [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) (saved by default), [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md) (on-demand fetching and storage limits)
 - **Backlog:** [T-007 and T-012](../../TODO.md)
 
-**Build `20261215-205725-Zgk8HP`, 15 Dec 2026.** Planned against its [interaction contract](contract.md): a new question or filter starts at the top, transitions take about half as long, the section underline follows a gentler curve, a thin loading bar runs along the top edge of the search header, media rows keep each item's aspect ratio, sections that fit share the whole width, the chat slides off on the way back with the sticky date already in place, background work waits until Reddit's chat list has loaded, and search can be switched off in Reddit's Settings › Extra features ([ADR 0018](../../decisions/0018-reddit-settings-home.md)). Ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
+**Build `20261215-210757-suLM5m`, 15 Dec 2026.** Planned against its [interaction contract](contract.md): a new question or filter starts at the top, transitions take about half as long, the section underline follows a gentler curve, a thin loading bar runs along the top edge of the search header, media rows keep each item's aspect ratio, sections that fit share the whole width, the chat slides off on the way back with the sticky date already in place, background work waits until Reddit's chat list has loaded, Snoovatars show whole as in Reddit's chat list, and search can be switched off in Reddit's Settings › Extra features ([ADR 0018](../../decisions/0018-reddit-settings-home.md)). Ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
 
 ## Parts
 
@@ -92,7 +92,7 @@ Mentions is omitted where structured mention targets are absent (`2026.49.0`). E
 
 ## Native integration
 
-Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_ds_color_tone5` avatar backdrop), `RedditBase` text appearances, and native peeking-Snoovatar geometry (`ChatAvatarView`: for `/snoovatar/` the artwork is 48 dp wide, cut to 40 dp, its top 47 dp above the bottom of a 36 dp circle that cuts only the lowest part; a 40 dp circle for profile/default icons). Reset recycled rows and cancel previous Glide loads. Keep the patch off by default with no overlap with Morphe.
+Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_ds_color_tone5` avatar backdrop), `RedditBase` text appearances, and native peeking-Snoovatar geometry (`ChatAvatarView`: for `/snoovatar/` the artwork is 48 dp wide and never cut at the sides, its top 47 dp above the bottom of a 36 dp circle that cuts only the lowest part; a 40 dp circle for profile/default icons). Reset recycled rows and cancel previous Glide loads. Keep the patch off by default with no overlap with Morphe.
 
 ## Data, protocol & privacy
 

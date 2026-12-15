@@ -5,7 +5,7 @@
 - **Verified:** `2026.49.0`
 - **Summary:** What each action on the search screens must do to the screen, its state and its timing. Written before code, walked on the phone in table order.
 
-This contract follows the [interaction-contract skill](../../../.agents/skills/interaction-contract/SKILL.md) ([ADR 0017](../../decisions/0017-interaction-contracts-before-ui-work.md)). Budgets are measured from the input to the first changed frame, and motion lengths come from the named constants in `ChatSearchMotion` and `ChatSectionPager`. Rows I01 to I08 and I13 to I15 record behaviour that phone testing had to correct before. They stay here so it cannot come back.
+This contract follows the [interaction-contract skill](../../../.agents/skills/interaction-contract/SKILL.md) ([ADR 0017](../../decisions/0017-interaction-contracts-before-ui-work.md)). Budgets are measured from the input to the first changed frame, and motion lengths come from the named constants in `ChatSearchMotion` and `ChatSectionPager`. Rows I01 to I08 and I13 to I16 record behaviour that phone testing had to correct before. They stay here so it cannot come back.
 
 ## Interaction contract
 
@@ -26,3 +26,4 @@ This contract follows the [interaction-contract skill](../../../.agents/skills/i
 | I13 | Sections that fit across the screen | They share the whole width, each title centred in its share. Sections that do not fit scroll at their own widths. | — | — | — | Phone: a direct chat, a group and global search |
 | I14 | Background of search and settings pages | Pages use Reddit's own page colour (white or black), never the grey canvas under feed cards. | — | — | — | Phone: light and dark |
 | I15 | Start the app or open Chats home | Reddit loads its own chat list first. Search lists chats and saves cached messages only once the list has been still for 1.5 s (8 s at most), and at once when search is opened. | — | Saved history | no search requests before the list settles | Phone: cold start, chats appear as fast as with **Search chat messages** off |
+| I16 | Show a result with a Snoovatar | The whole artwork shows, as in Reddit's chat list: nothing at the left or right edge (antennas, hair, hats) is cut. Only the waist is cut, by the circle. | — | — | — | Phone: compare a search row with the same chat on Chats home |
