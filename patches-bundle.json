@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-14T23:09:34",
-  "description": "## [1.1.0-dev.12](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.11...v1.1.0-dev.12) (2026-12-14)\n\n### ✨ New Features\n\n* **reddit:** expanded chat details, swipeable search sections, last messages in chat rows and searches that read only matching chats ([b71e195](https://github.com/kryptobolt07/tweakbox-patches/commit/b71e195db3edf6ace48d50b49a172cc378d3bc1e))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.12/patches-1.1.0-dev.12.mpp",
+  "created_at": "2026-12-15T14:54:00",
+  "description": "## [1.1.0-dev.13](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.12...v1.1.0-dev.13) (2026-12-15)\n\n### ✨ New Features\n\n* **reddit:** native Extra features settings, full-page chat details and smoother chat search ([721ada7](https://github.com/kryptobolt07/tweakbox-patches/commit/721ada761c067e97bcc7de4465b3d4bc9901bcf8))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.13/patches-1.1.0-dev.13.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.12"
+  "version": "1.1.0-dev.13"
 }
