@@ -1,3 +1,9 @@
+## [1.1.0-dev.17](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.16...v1.1.0-dev.17) (2026-12-15)
+
+### ✨ New Features
+
+* Recover Reddit profile activity and community posts, and correct chat transitions ([3059f6f](https://github.com/kryptobolt07/tweakbox-patches/commit/3059f6fdc14b72082115a770acc24659f908d427))
+
 ## [1.1.0-dev.16](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.15...v1.1.0-dev.16) (2026-12-15)
 
 ### ✨ New Features
