@@ -5,7 +5,10 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.tweakbox.patches.reddit.signedout.replaceSignedOutBridge
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.BuilderOffsetInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.Instruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
@@ -50,19 +53,26 @@ internal fun installFeedOptionsFilters() {
     val tapMatch = FeedOptionsTapHandlerFingerprint.match()
     val tapMethod = tapMatch.method
     val tapInsns = tapMethod.instructions.toList()
-    val bestIdx = tapMatch.instructionMatches.first().index
 
-    // Walk back from SortType.BEST to the `const v4, <bestId>; if-ne v2, v4, ...` check (immediately after submenu check).
-    val ifNeIdx = (bestIdx downTo maxOf(0, bestIdx - 8)).first { i -> tapInsns[i].opcode == Opcode.IF_NE }
-    val bestConstIdx = ifNeIdx - 1
-    val itemIdReg = (tapInsns[ifNeIdx] as TwoRegisterInstruction).registerA
+    // The Best item's branch: the SortType.BEST read that builds the (SortType, SortTimeFrame) sort change. The
+    // fingerprint's first BEST read is not used, because the handler can read BEST earlier for something else.
+    val bestIdx = tapInsns.indices.firstOrNull { i ->
+        tapInsns[i].isBestRead() && (i + 1 until minOf(i + 8, tapInsns.size))
+            .takeWhile { !tapInsns[it].isBestRead() }
+            .any { tapInsns[it].isSortChangeCtor() }
+    } ?: error("Feed Options tap handler: no SortType.BEST read followed by the sort change constructor")
+
+    // The item-id check that leads into the Best branch: `const vY, <bestId>` then either `if-ne vX, vY` falling
+    // through into it or `if-eq vX, vY` jumping to it. The custom-item hook goes in front of that const.
+    val bestGuard = tapInsns.indices.mapNotNull { i -> tapInsns.itemIdGuard(i) }
+        .filter { it.branchStart in maxOf(0, bestIdx - 8)..bestIdx }
+        .maxByOrNull { it.branchStart }
+        ?: error("Feed Options tap handler: no item-id comparison found before SortType.BEST at $bestIdx")
+    val bestConstIdx = bestGuard.constIdx
+    val itemIdReg = bestGuard.itemIdReg
 
     // Right after SortType.BEST: a sort-change event is built from (SortType, SortTimeFrame) and sent to the view model.
-    val sortCtorIdx = (bestIdx + 1 until minOf(bestIdx + 8, tapInsns.size)).first { i ->
-        val ref = (tapInsns[i] as? ReferenceInstruction)?.reference as? MethodReference
-        tapInsns[i].opcode == Opcode.INVOKE_DIRECT && ref != null && ref.name == "<init>" &&
-            ref.parameterTypes == listOf(SORT_TYPE, SORT_TIMEFRAME)
-    }
+    val sortCtorIdx = (bestIdx + 1 until minOf(bestIdx + 8, tapInsns.size)).first { tapInsns[it].isSortChangeCtor() }
     val sortCtor = (tapInsns[sortCtorIdx] as ReferenceInstruction).reference as MethodReference
     val sortWrapperType = sortCtor.definingClass
     val onSortIdx = sortCtorIdx + 1
@@ -212,6 +222,11 @@ internal fun installFeedOptionsFilters() {
     )
 
     // 2. Intercept custom filter item taps right before SortType.BEST check (`bestConstIdx`).
+    // The hook writes v4-v6, so the registers it reads must lie outside them.
+    require(listOf(vmReg, itemIdReg, callbackReg).none { it in 4..6 }) {
+        "Feed Options tap handler: hook scratch registers v4-v6 overlap " +
+            "vm v$vmReg, item id v$itemIdReg or callback v$callbackReg"
+    }
     tapMethod.addInstructions(
         bestConstIdx,
         """
@@ -237,6 +252,39 @@ internal fun installFeedOptionsFilters() {
             invoke-static {v4}, $FILTERS->onNativeSortTap(Ljava/lang/Object;)V
         """.trimIndent(),
     )
+}
+
+private val CONST_OPCODES = setOf(Opcode.CONST, Opcode.CONST_4, Opcode.CONST_16, Opcode.CONST_HIGH16)
+
+private fun Instruction.isBestRead(): Boolean =
+    opcode == Opcode.SGET_OBJECT &&
+        ((this as ReferenceInstruction).reference as FieldReference).let {
+            it.definingClass == SORT_TYPE && it.name == "BEST"
+        }
+
+private fun Instruction.isSortChangeCtor(): Boolean {
+    val ref = (this as? ReferenceInstruction)?.reference as? MethodReference ?: return false
+    return opcode == Opcode.INVOKE_DIRECT && ref.name == "<init>" &&
+        ref.parameterTypes.map { it.toString() } == listOf(SORT_TYPE, SORT_TIMEFRAME)
+}
+
+/** An item-id comparison against a constant, and the index of the branch it leads into when the ids are equal. */
+private class ItemIdGuard(val constIdx: Int, val itemIdReg: Int, val branchStart: Int)
+
+private fun List<Instruction>.itemIdGuard(index: Int): ItemIdGuard? {
+    val compare = this[index]
+    val branchStart = when (compare.opcode) {
+        Opcode.IF_NE -> index + 1
+        Opcode.IF_EQ -> (compare as? BuilderOffsetInstruction)?.target?.location?.index ?: return null
+        else -> return null
+    }
+    val registers = (compare as TwoRegisterInstruction).let { listOf(it.registerA, it.registerB) }
+    val constIdx = (index - 1 downTo maxOf(0, index - 2)).firstOrNull { i ->
+        this[i].opcode in CONST_OPCODES && (this[i] as OneRegisterInstruction).registerA in registers
+    } ?: return null
+    val constReg = (this[constIdx] as OneRegisterInstruction).registerA
+    val itemIdReg = registers.firstOrNull { it != constReg } ?: return null
+    return ItemIdGuard(constIdx, itemIdReg, branchStart)
 }
 
 @Suppress("LongParameterList")
