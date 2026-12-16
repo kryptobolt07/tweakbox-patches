@@ -31,6 +31,9 @@ final class RedditCompose {
     static void renderCheckbox(boolean checked, Function1<Boolean, Object> change,
                                Function2<Object, Integer, Object> label, Object composer) { throw new AssertionError(); }
 
+    /** Reddit's icon, in the current content colour. */
+    static void renderIcon(Object icon, Object composer) { throw new AssertionError(); }
+
     static void renderAndroidView(Function1<Context, View> factory, Function1<View, Object> update,
                                   Object composer) { throw new AssertionError(); }
 

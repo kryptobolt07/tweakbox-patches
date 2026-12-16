@@ -12,6 +12,7 @@ final class SettingsCategories {
     private static final String RECOVERY = "tweakbox_reddit_recovery_settings_section";
     private static final String SIGNED_OUT = "tweakbox_reddit_signed_out_settings_section";
     private static final String BLOCKED = "tweakbox_reddit_blocked_settings_section";
+    private static final String DOCK = "tweakbox_reddit_dock_settings_section";
     private static final String UPDATES = "tweakbox_reddit_updates_settings_section";
 
     private SettingsCategories() {}
@@ -21,6 +22,7 @@ final class SettingsCategories {
         add(page, list, RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery);
         add(page, list, SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut);
         add(page, list, BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked);
+        add(page, list, DOCK, "page_dock", "icon_menu", DockPage::fill);
         add(page, list, UPDATES, "page_updates", "icon_download", SettingsCategories::updates);
     }
 

@@ -56,7 +56,8 @@ final class SettingsToggle {
         Function1<Boolean, Object> change = value -> {
             if (view.isAttachedToWindow() && value != read.test(view.getContext())) {
                 write.accept(view.getContext(), value);
-                bind(view, title, read, write, value);
+                // The store may refuse a change; show what it kept.
+                bind(view, title, read, write, read.test(view.getContext()));
             }
             return RedditCompose.unit();
         };

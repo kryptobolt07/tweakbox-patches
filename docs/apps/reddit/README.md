@@ -34,6 +34,7 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 9 | P7 | Signed-out view (automatic) | 4 / M | in-progress (POC) | [reddit-signed-out-view](../../specs/reddit-signed-out-view.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/*.kt`, `patches/src/main/resources/reddit/signedout/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/SignedOut*.java` |
 | 10 | U1 | Hide update prompts | 3 / S | in-progress | [reddit-update-prompt](../../specs/reddit-update-prompt.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/updates/*.kt`, `patches/src/main/resources/reddit/updates/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/AppUpdates.java` |
 | 11 | B1 | Open blocked profiles directly | 2 / S | in-progress | [reddit-blocked-profiles](../../specs/reddit-blocked-profiles.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/blocked/*.kt`, `patches/src/main/resources/reddit/blocked/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/BlockedProfiles.java` |
+| 12 | N1 | Customize navigation bar | 3 / M | in-progress | [reddit-navigation-bar](../../specs/reddit-navigation-bar.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/*.kt`, `patches/src/main/resources/reddit/dock/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/Dock*.java` |
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 

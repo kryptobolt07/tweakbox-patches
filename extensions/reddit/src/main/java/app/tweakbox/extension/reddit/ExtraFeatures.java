@@ -23,6 +23,9 @@ final class ExtraFeatures {
     /** Opens profiles the viewer blocked without Reddit's "You have blocked" screen. Starts off. */
     static final String OPEN_BLOCKED = "open_blocked_profiles";
 
+    /** Lays out the bottom navigation bar as saved. Starts off. */
+    static final String DOCK = "custom_dock";
+
     private static volatile Context app;
     private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -64,7 +67,7 @@ final class ExtraFeatures {
     /** Applying a patch is the user's choice to have it, so features start on. The archive waits for consent. */
     static boolean startsOn(String key) {
         return !COMMUNITIES.equals(key) && !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key)
-                && !OPEN_BLOCKED.equals(key);
+                && !OPEN_BLOCKED.equals(key) && !DOCK.equals(key);
     }
 
     private static SharedPreferences preferences() {
