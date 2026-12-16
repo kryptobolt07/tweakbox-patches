@@ -1,3 +1,9 @@
+## [1.1.0-dev.26](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.25...v1.1.0-dev.26) (2026-12-16)
+
+### ✨ New Features
+
+* Split Reddit's Extra features into native sub-pages ([067d8e5](https://github.com/kryptobolt07/tweakbox-patches/commit/067d8e5d5f2986fff69aee5a2a009197b6670df2))
+
 ## [1.1.0-dev.25](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.24...v1.1.0-dev.25) (2026-12-16)
 
 ### ✨ New Features
