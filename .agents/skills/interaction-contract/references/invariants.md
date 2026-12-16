@@ -38,6 +38,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - Use a determinate indicator when the total is known.
 - Loading never blocks input that is still valid, such as typing, cancelling or going back.
 - Define the empty, partial, error and offline states with the same care as the loaded one.
+- **Only the source ends a list.** A paged list stops only when its source says there is nothing more. A failed, slow or rate-limited page leaves the cursor in place so scrolling or the host's retry can ask again, and a page whose rows were all filtered out moves on to the next page instead of reading as the end.
 
 ## 5. Content fidelity
 

@@ -34,6 +34,8 @@ final class RecoveryInterceptor implements Interceptor {
     /** How long a thread waits for the archive before Reddit's own placeholders are shown. */
     private static final long THREAD_WAIT_MS = 2500;
     private static final long PROFILE_WAIT_MS = 12000;
+    /** Extra source pages read when a replayed search page holds none of the author's rows. */
+    private static final int MAX_EMPTY_SEARCH_PAGES = 2;
     private static final long MAX_REPLY_BYTES = 8L * 1024 * 1024;
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
@@ -278,32 +280,54 @@ final class RecoveryInterceptor implements Interceptor {
         JSONObject shell = NativeSearchReplay.loadShell(owner, resolved);
         if (profilesOn && !resolved.hasOtherScope && resolved.supportedPane() && resolved.querySupported()
                 && owner == Archive.session()) {
-            Response unscopedResp = null;
-            try {
-                boolean blocked = owner.activity.isViewerBlocked(resolved.author);
-                Request unscopedReq = jsonRequest(request,
-                        NativeSearchReplay.buildUnscopedPayload(resolved, resolved.realAfter()).toString());
-                unscopedResp = blocked ? SignedOutInterceptor.anonymous(chain, unscopedReq)
-                        : chain.proceed(unscopedReq);
-                JSONObject reply = unscopedResp == null ? null : readJson(unscopedResp);
-                Set<String> seen = new HashSet<>();
-                if (reply != null && NativeSearchReplay.rewriteContinuation(reply, shell, resolved, seen)) {
+            // A failed page throws so Reddit keeps the cursor and offers its own retry; an empty terminal
+            // page here would end the list for good after one rate limit or timeout.
+            String after = resolved.realAfter();
+            for (int attempt = 0; ; attempt++) {
+                Response unscopedResp = null;
+                try {
+                    boolean blocked = owner.activity.isViewerBlocked(resolved.author);
+                    Request unscopedReq = jsonRequest(request,
+                            NativeSearchReplay.buildUnscopedPayload(resolved, after).toString());
+                    unscopedResp = blocked ? SignedOutInterceptor.anonymous(chain, unscopedReq)
+                            : chain.proceed(unscopedReq);
+                    if (unscopedResp == null) throw new IOException("Signed-out session unavailable");
+                    JSONObject reply = readJson(unscopedResp);
+                    if (reply == null) throw new IOException("Search page HTTP " + unscopedResp.code());
+                    String sourceNext = NativeSearchReplay.sourceNextCursor(reply);
+                    Set<String> seen = new HashSet<>();
+                    if (!NativeSearchReplay.rewriteContinuation(reply, shell, resolved, seen)) {
+                        throw new IOException("Unexpected search page");
+                    }
+                    if (seen.isEmpty() && sourceNext != null && attempt < MAX_EMPTY_SEARCH_PAGES) {
+                        // A page without the author's rows is not the end of the author's results.
+                        unscopedResp.close();
+                        after = sourceNext;
+                        continue;
+                    }
                     NativeSearch target = NativeSearch.parse(reply);
                     if (target != null && target.enabled()) {
-                        AuthorIcons icons = AuthorIcons.forRequest(chain, request);
-                        icons.run(() -> target.project(owner, WORK, true));
+                        try {
+                            AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+                            icons.run(() -> target.project(owner, WORK, true));
+                        } catch (Exception optional) {
+                            if (optional instanceof InterruptedException) Thread.currentThread().interrupt();
+                            // Archive rows are optional; the live page still goes out.
+                        }
                     }
                     if (on(ExtraFeatures.SHAPES)) {
                         Log.i(LOG_TAG, "DynamicSearch replay-next " + resolved.pane + " count=" + seen.size()
-                                + " next=" + NativeSearchReplay.hasNextPage(reply));
+                                + " next=" + NativeSearchReplay.hasNextPage(reply) + " skipped=" + attempt);
                     }
                     return withBody(unscopedResp, reply.toString());
+                } catch (Exception failed) {
+                    if (unscopedResp != null) unscopedResp.close();
+                    if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
+                    Log.w(LOG_TAG, "Search continuation failed (" + failed.getClass().getSimpleName() + ")");
+                    throw failed instanceof IOException ? (IOException) failed
+                            : new IOException("Search continuation failed", failed);
                 }
-            } catch (Exception failed) {
-                if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
-                Log.w(LOG_TAG, "Search continuation skipped (" + failed.getClass().getSimpleName() + ")");
             }
-            if (unscopedResp != null) unscopedResp.close();
         }
         try {
             JSONObject terminal = NativeSearchReplay.emptyTerminal(shell, resolved);
@@ -445,7 +469,12 @@ final class RecoveryInterceptor implements Interceptor {
                     data = work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS);
                 } catch (Exception failed) {
                     if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
-                    Log.w(LOG_TAG, "Activity page unavailable");
+                    Log.w(LOG_TAG, "Activity page unavailable (" + failed.getClass().getSimpleName() + ")");
+                    // A slow or rate-limited page keeps its cursor so Reddit can retry it; an empty page here
+                    // would end the profile feed for good.
+                    if (archive == Archive.session() && ActivityRecovery.enabled(op)) {
+                        throw new IOException("Activity page unavailable", failed);
+                    }
                 }
             }
             if (data == null || archive != Archive.session() || !ActivityRecovery.enabled(op)) {

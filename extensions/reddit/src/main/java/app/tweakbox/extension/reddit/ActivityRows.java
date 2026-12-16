@@ -133,7 +133,13 @@ final class ActivityRows {
             addedEdges.add(edge);
             addedTimes.add(row.optLong("created_utc", 0));
         }
-        if (addedEdges.isEmpty() && !filteredOutNative) return false;
+        if (addedEdges.isEmpty() && !filteredOutNative) {
+            // Rows Reddit already showed are not the end of the stream: keep paging from our cursor.
+            JSONObject info = connection.optJSONObject("pageInfo");
+            if (cursor == null || (info != null && info.optBoolean("hasNextPage"))) return false;
+            connection.put("pageInfo", pageInfo(cursor));
+            return true;
+        }
         JSONArray edges = new JSONArray();
         int ni = 0, ai = 0;
         while (ni < nativeEdges.size() && ai < addedEdges.size()) {

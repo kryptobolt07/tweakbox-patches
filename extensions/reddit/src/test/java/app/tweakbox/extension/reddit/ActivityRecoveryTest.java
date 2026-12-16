@@ -30,6 +30,25 @@ public class ActivityRecoveryTest {
         assertEquals("Example", item.getJSONArray("cells").getJSONObject(1).getString("title"));
     }
 
+    @Test public void duplicateOnlyRecoveryPageKeepsPagingAfterNativeEnds() throws Exception {
+        JSONObject live = new JSONObject().put("node", new JSONObject().put("groupId", "t3_1"));
+        JSONObject lastNative = new JSONObject().put("edges", new JSONArray().put(live))
+                .put("pageInfo", ActivityRows.pageInfo(null));
+        assertTrue(ActivityRows.append(lastNative, Collections.singletonList(post("1")), false, "Archive", "local"));
+        assertEquals(1, lastNative.getJSONArray("edges").length());
+        assertTrue(lastNative.getJSONObject("pageInfo").getBoolean("hasNextPage"));
+        assertEquals("local", lastNative.getJSONObject("pageInfo").getString("endCursor"));
+
+        JSONObject moreNative = new JSONObject().put("edges", new JSONArray().put(live))
+                .put("pageInfo", ActivityRows.pageInfo("native"));
+        assertFalse(ActivityRows.append(moreNative, Collections.singletonList(post("1")), false, "Archive", "local"));
+        assertEquals("native", moreNative.getJSONObject("pageInfo").getString("endCursor"));
+        JSONObject ended = new JSONObject().put("edges", new JSONArray().put(live))
+                .put("pageInfo", ActivityRows.pageInfo(null));
+        assertFalse(ActivityRows.append(ended, Collections.singletonList(post("1")), false, "Archive", null));
+        assertFalse(ended.getJSONObject("pageInfo").getBoolean("hasNextPage"));
+    }
+
     @Test public void untouchedLiveRowsAndRecoveryPaging() throws Exception {
         JSONObject feed = new JSONObject().put("edges", new JSONArray());
         assertTrue(ActivityRows.append(feed, Collections.singletonList(post("1")), false, "Archive", "local"));

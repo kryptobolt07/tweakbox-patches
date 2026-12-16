@@ -381,6 +381,16 @@ final class NativeSearchReplay {
                         .put("dynamic", new JSONObject().put("components", layout))));
     }
 
+    /** The raw Reddit cursor of an unscoped reply, before any rewrite, or null when it is the last page. */
+    static String sourceNextCursor(JSONObject reply) {
+        JSONObject layout = componentsOf(reply);
+        JSONObject main = layout == null ? null : layout.optJSONObject("main");
+        JSONObject pageInfo = main == null ? null : main.optJSONObject("pageInfo");
+        if (pageInfo == null || !pageInfo.optBoolean("hasNextPage", false) || pageInfo.isNull("endCursor")) return null;
+        String cursor = pageInfo.optString("endCursor", "");
+        return cursor.isEmpty() || cursor.startsWith(CURSOR_PREFIX) ? null : cursor;
+    }
+
     static boolean hasNextPage(JSONObject reply) {
         JSONObject layout = componentsOf(reply);
         JSONObject main = layout == null ? null : layout.optJSONObject("main");

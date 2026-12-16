@@ -171,6 +171,18 @@ public class NativeSearchReplayTest {
     }
 
     @Test
+    public void readsRawSourceCursorOnlyWhileRedditHasMore() throws Exception {
+        assertEquals("raw_2", NativeSearchReplay.sourceNextCursor(
+                layoutReply(null, "comments", "q", new JSONArray(), true, true, "raw_2")));
+        assertNull(NativeSearchReplay.sourceNextCursor(
+                layoutReply(null, "comments", "q", new JSONArray(), false, true, "raw_2")));
+        assertNull(NativeSearchReplay.sourceNextCursor(
+                layoutReply(null, "comments", "q", new JSONArray(), true, true, null)));
+        assertNull(NativeSearchReplay.sourceNextCursor(
+                layoutReply(null, "comments", "q", new JSONArray(), true, true, "tbx_ds:comments:x")));
+    }
+
+    @Test
     public void replaysCommentsForAnyLiveProfileButOtherPanesOnlyWhenHidden() throws Exception {
         NativeSearchReplay.RequestSpec comments = NativeSearchReplay.parseRequest(
                 requestPayload("maxwellhill", "bitcoin", "comments", null));

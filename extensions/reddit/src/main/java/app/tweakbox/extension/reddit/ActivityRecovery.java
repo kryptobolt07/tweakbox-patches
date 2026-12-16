@@ -370,8 +370,7 @@ final class ActivityRecovery {
             ActivityIndex.Page page = index(name).load(archive, name, comments, ActivityIndex.Source.PUBLIC, stream.nextCursor);
             fetched++;
             if (page == null) {
-                if (ProfileSearch.coolingDown()) break;
-                stream.exhausted = true;
+                // Rate limit, timeout or error: retry on the next native page instead of ending the stream.
                 break;
             }
             stream.pending.addAll(page.rows);
@@ -575,6 +574,11 @@ final class ActivityRecovery {
                 ActivityBadges.Kind.ARCHIVE, next, filter);
     }
 
+    /** Public search could not answer a continuation page (rate limit, timeout or error); Reddit may retry it. */
+    static final class Unavailable extends Exception {
+        Unavailable() { super("Public activity search unavailable"); }
+    }
+
     private boolean search(Archive archive, Cursor from, JSONObject connection, ActivityFilters.State filter)
             throws Exception {
         if (!ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES)) return false;
@@ -586,16 +590,24 @@ final class ActivityRecovery {
         for (int p = 0; p < maxPages && !ProfileSearch.coolingDown(); p++) {
             ActivityIndex.Page found = index(from.name).load(archive, from.name, comments,
                     ActivityIndex.Source.PUBLIC, cursor);
-            if (found == null) break;
+            if (found == null) {
+                // Only a continuation can be retried; a first page falls back to the archive instead.
+                if (collected.isEmpty() && from.search != null) throw new Unavailable();
+                break;
+            }
             collected.addAll(found.rows);
             nextCursor = found.next != null && !found.next.isEmpty() && !found.next.equals(cursor) ? found.next : null;
             cursor = nextCursor;
+            // A page whose rows were all ineligible is not the end: read on while a cursor remains.
+            if (collected.isEmpty() && nextCursor != null) maxPages = Math.max(maxPages, MAX_PAGES_PER_STEP);
             if (nextCursor == null
                     || countMatching(collected, comments, filter, ActivityBadges.Kind.HIDDEN) >= TARGET_ROWS_PER_STEP) {
                 break;
             }
         }
-        if (collected.isEmpty()) return false;
+        if (collected.isEmpty() && from.search != null && ProfileSearch.coolingDown()) throw new Unavailable();
+        // A first page with nothing to show still falls back to the archive; a later one keeps paging.
+        if (collected.isEmpty() && (nextCursor == null || from.search == null)) return false;
         String next = nextCursor == null ? null : remember(new Cursor(from.op, from.name, from.scope, nextCursor, 0, false));
         return ActivityRows.append(connection, collected, comments, false, null, ActivityBadges.Kind.HIDDEN, next, filter);
     }
