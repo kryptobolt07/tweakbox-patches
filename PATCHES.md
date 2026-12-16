@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.1.0-dev.24** (`dev`) · **4 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.1.0-dev.25** (`dev`) · **5 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -10,6 +10,7 @@
 
 | Patch | Details |
 |---|---|
+| **Hide app update prompts** | Stops Reddit from opening Google Play's full-screen update page when the app starts. |
 | **Recover hidden and deleted content** | Finds public profile activity and optionally restores comments, accounts and community posts from Arctic Shift. |
 | **Search chat messages** | Adds scoped search on Chats home and inside Reddit conversations. |
 | **View posts signed out** | Loads mature posts this account cannot open from Reddit's public signed-out view, view only and inside the normal post screen, and hides the mature banner. |

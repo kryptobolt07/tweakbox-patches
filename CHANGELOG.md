@@ -1,3 +1,9 @@
+## [1.1.0-dev.25](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.24...v1.1.0-dev.25) (2026-12-16)
+
+### ✨ New Features
+
+* Add Hide app update prompts patch for Reddit ([d2e1bc2](https://github.com/kryptobolt07/tweakbox-patches/commit/d2e1bc2772071c365497d23d53881ce7a80cca13))
+
 ## [1.1.0-dev.24](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.23...v1.1.0-dev.24) (2026-12-16)
 
 ### 🐛 Bug Fixes
