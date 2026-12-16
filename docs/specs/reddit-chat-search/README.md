@@ -1,7 +1,7 @@
 # Reddit — Chat Search
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-15`
+- **Updated:** `2026-12-16`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Discover chats and search available messages from Chats home or browse and search one conversation from its header. Each entry keeps its scope, filters and return path.
