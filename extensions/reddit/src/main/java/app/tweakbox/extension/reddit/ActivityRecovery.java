@@ -26,6 +26,8 @@ final class ActivityRecovery {
     private final Map<String, Cursor> cursors = bounded(64);
     private final Map<String, Stream> streams = bounded(16);
     private final Map<String, Boolean> viewerBlocked = bounded(16);
+    /** Profiles the signed-in viewer has blocked; Reddit's signed-in search leaves their posts out. */
+    private final Map<String, Boolean> blockedByViewer = bounded(16);
 
     private static final java.util.concurrent.ExecutorService META_POOL =
             java.util.concurrent.Executors.newCachedThreadPool(r -> {
@@ -54,6 +56,16 @@ final class ActivityRecovery {
 
     boolean isViewerBlocked(String name) {
         return name != null && Boolean.TRUE.equals(viewerBlocked.get(key(name, false)));
+    }
+
+    /** True when the viewer blocked this profile: the profile still loads signed in, but searches must not. */
+    boolean isBlockedByViewer(String name) {
+        return name != null && Boolean.TRUE.equals(blockedByViewer.get(key(name, false)));
+    }
+
+    /** Replay this profile's search signed out: either side of a block hides its rows from signed-in search. */
+    boolean searchesSignedOut(String name) {
+        return isViewerBlocked(name) || isBlockedByViewer(name);
     }
 
     private static <T> Map<String, T> bounded(int size) {
@@ -429,6 +441,8 @@ final class ActivityRecovery {
             }
             index.accountId = id;
             index.filtered = node.optBoolean("isProfileContentFiltered");
+            if (node.optBoolean("isBlocked")) blockedByViewer.put(key, Boolean.TRUE);
+            else blockedByViewer.remove(key);
             index.unavailable = ActivityHeaders.missingAccount(node);
         }
         if (!community && "Redditor".equals(node.optString("__typename"))) {

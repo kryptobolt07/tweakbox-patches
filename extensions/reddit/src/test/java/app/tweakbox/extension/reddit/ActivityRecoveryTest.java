@@ -49,6 +49,21 @@ public class ActivityRecoveryTest {
         assertFalse(ended.getJSONObject("pageInfo").getBoolean("hasNextPage"));
     }
 
+    @Test public void profileTheViewerBlockedSearchesSignedOutWithoutSwappingTheProfile() throws Exception {
+        Archive archive = Archive.session();
+        JSONObject vars = new JSONObject().put("username", "blockedalex");
+        JSONObject node = new JSONObject().put("__typename", "Redditor").put("id", "t2_abc123")
+                .put("name", "blockedalex").put("isBlocked", true).put("isProfileContentFiltered", false);
+        archive.activity.apply(archive, ActivityRecovery.USER, vars, new JSONObject().put("redditorInfoByName", node));
+        assertTrue(archive.activity.isBlockedByViewer("BlockedAlex"));
+        assertTrue(archive.activity.searchesSignedOut("blockedalex"));
+        assertFalse(archive.activity.isViewerBlocked("blockedalex"));
+
+        node.put("isBlocked", false);
+        archive.activity.apply(archive, ActivityRecovery.USER, vars, new JSONObject().put("redditorInfoByName", node));
+        assertFalse(archive.activity.searchesSignedOut("blockedalex"));
+    }
+
     @Test public void untouchedLiveRowsAndRecoveryPaging() throws Exception {
         JSONObject feed = new JSONObject().put("edges", new JSONArray());
         assertTrue(ActivityRows.append(feed, Collections.singletonList(post("1")), false, "Archive", "local"));

@@ -219,7 +219,7 @@ final class RecoveryInterceptor implements Interceptor {
                 NativeSearchReplay.RequestSpec resolved = spec.unknownPane()
                         ? spec.withPane(search.comments ? "comments" : search.media ? "media" : "posts") : spec;
                 ActivityIndex index = owner.activity.existing(resolved.author, false);
-                boolean blocked = owner.activity.isViewerBlocked(resolved.author);
+                boolean blocked = owner.activity.searchesSignedOut(resolved.author);
                 boolean hiddenProfile = index != null && (index.filtered || blocked);
                 if (index != null && !index.unavailable && NativeSearchReplay.shouldReplay(resolved, hiddenProfile)) {
                     original = withBody(original, reply.toString());
@@ -286,7 +286,7 @@ final class RecoveryInterceptor implements Interceptor {
             for (int attempt = 0; ; attempt++) {
                 Response unscopedResp = null;
                 try {
-                    boolean blocked = owner.activity.isViewerBlocked(resolved.author);
+                    boolean blocked = owner.activity.searchesSignedOut(resolved.author);
                     Request unscopedReq = jsonRequest(request,
                             NativeSearchReplay.buildUnscopedPayload(resolved, after).toString());
                     unscopedResp = blocked ? SignedOutInterceptor.anonymous(chain, unscopedReq)

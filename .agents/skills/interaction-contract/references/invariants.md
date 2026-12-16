@@ -42,6 +42,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 
 ## 5. Content fidelity
 
+- **A relationship has two directions.** When behaviour depends on a block, follow, mute or similar link between two accounts, define and check both directions (they blocked you, you blocked them). Each can hide content from a different request.
 - Show media at its own aspect ratio unless the design says to crop it. If space is fixed, fit inside it and do not cut the content off.
 - Give items stable identity so that updates do not reorder or flicker them.
 - Render text that may be long, empty, right-to-left or contain emoji without breaking the layout.

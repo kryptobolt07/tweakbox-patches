@@ -142,7 +142,7 @@ final class NativeSearch {
             // Optional reads share the exact same per-author pages as the feed. A slow source cannot
             // block an available match, and completing late warms the next search without changing this reply.
             List<Future<?>> pending = new ArrayList<>();
-            if (!liveHandled && !index.unavailable && (index.filtered || owner.activity.isViewerBlocked(name))) {
+            if (!liveHandled && !index.unavailable && (index.filtered || owner.activity.searchesSignedOut(name))) {
                 pending.add(workers.submit(() -> index.load(owner, name, comments, ActivityIndex.Source.PUBLIC, null)));
             }
             if (owner.active()) pending.add(workers.submit(() -> {
@@ -164,7 +164,7 @@ final class NativeSearch {
         if (merge(index, owner.active(), liveHandled)) return true;
         // A viewer-blocked or filtered profile may return only navigation edges (or empty edges with hasNextPage),
         // which otherwise spins forever. Show Reddit's empty state and end pagination.
-        if (!community && (index.filtered || owner.activity.isViewerBlocked(name)) && !hasResults() && !hasError()) {
+        if (!community && (index.filtered || owner.activity.searchesSignedOut(name)) && !hasResults() && !hasError()) {
             edges.put(SearchRows.empty(telemetry));
             main.getJSONObject("pageInfo").put("hasNextPage", false).put("endCursor", JSONObject.NULL);
             index.markSupplemented(searchId);
