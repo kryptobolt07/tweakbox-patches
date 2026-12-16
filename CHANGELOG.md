@@ -1,3 +1,9 @@
+## [1.1.0-dev.24](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.23...v1.1.0-dev.24) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* Replay profile search signed out for profiles the viewer blocked ([7bea3c6](https://github.com/kryptobolt07/tweakbox-patches/commit/7bea3c613e8a29fd031e70bf09fb3edbb2e67a9d))
+
 ## [1.1.0-dev.23](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.22...v1.1.0-dev.23) (2026-12-16)
 
 ### 🐛 Bug Fixes
