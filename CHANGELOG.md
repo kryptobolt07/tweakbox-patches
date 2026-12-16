@@ -1,3 +1,11 @@
+## [1.1.0-dev.20](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.19...v1.1.0-dev.20) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* Open recovered Reddit posts that have a post flair ([78b0b57](https://github.com/kryptobolt07/tweakbox-patches/commit/78b0b57835784c3badf326f0bf4597eb22b52815))
+* Patch Reddit's Android 10+ build and make the added Feed Options items work ([a0c4226](https://github.com/kryptobolt07/tweakbox-patches/commit/a0c422645835b2b90dd2661813790619efe48b2f))
+* Show one Filter title in Reddit's Feed Options ([a0ea968](https://github.com/kryptobolt07/tweakbox-patches/commit/a0ea968ccefd27393ef5d318e84a008e87d60256))
+
 ## [1.1.0-dev.19](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.18...v1.1.0-dev.19) (2026-12-15)
 
 ### 🐛 Bug Fixes
