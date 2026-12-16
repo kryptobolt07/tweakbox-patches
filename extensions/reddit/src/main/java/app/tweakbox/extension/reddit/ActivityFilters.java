@@ -270,7 +270,14 @@ public final class ActivityFilters {
                         ITEM_RESET, null, str("filter_reset", "Reset filters"),
                         iconLambda("icon_undo"), null, false, false, null));
             }
-            groups.add(newGroup(GROUP_FILTERS, str("filter_group_title", "Filter"), listStyle, filterItems));
+            // Reddit's flair chips can already sit under a "Filter" title; continue that section instead of repeating it.
+            String filterTitle = str("filter_group_title", "Filter");
+            boolean titled = false;
+            for (Object group : groups) {
+                String title = groupTitle(group);
+                if (title != null && title.trim().equalsIgnoreCase(filterTitle)) titled = true;
+            }
+            groups.add(newGroup(GROUP_FILTERS, titled ? null : filterTitle, listStyle, filterItems));
 
             List<Object> result = new ArrayList<>(menus);
             result.set(0, newMenu(rootId, rootTitleRes, null, groups));
