@@ -1,3 +1,9 @@
+## [1.1.0-dev.23](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.22...v1.1.0-dev.23) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* Keep profile search and recovered profile feeds paging after a failed page ([8a0c7fd](https://github.com/kryptobolt07/tweakbox-patches/commit/8a0c7fd1b61b213e6bcf97679894581bb67189af))
+
 ## [1.1.0-dev.22](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.21...v1.1.0-dev.22) (2026-12-16)
 
 ### 🐛 Bug Fixes
