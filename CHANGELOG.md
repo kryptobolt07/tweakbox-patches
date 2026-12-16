@@ -1,3 +1,10 @@
+## [1.1.0-dev.21](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.20...v1.1.0-dev.21) (2026-12-16)
+
+### ✨ New Features
+
+* Project profile and archive recovery into Reddit's native Search and feeds ([647f0e4](https://github.com/kryptobolt07/tweakbox-patches/commit/647f0e461121fd4c1ff450f2f487d01e1d0a0070))
+* Replay unscoped DynamicSearch directly for hidden profile Posts, Media and Comments ([5bfbc30](https://github.com/kryptobolt07/tweakbox-patches/commit/5bfbc30c3855d1ef1f08e14463616fa67dadc7de))
+
 ## [1.1.0-dev.20](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.19...v1.1.0-dev.20) (2026-12-16)
 
 ### 🐛 Bug Fixes
