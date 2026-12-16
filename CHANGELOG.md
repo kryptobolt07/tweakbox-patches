@@ -1,3 +1,9 @@
+## [1.1.0-dev.28](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.27...v1.1.0-dev.28) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* Skip the blocked profile screen for profiles that are really blocked ([562bbf4](https://github.com/kryptobolt07/tweakbox-patches/commit/562bbf4e2fd7387db2c48b9cccaaf0904a94ed20))
+
 ## [1.1.0-dev.27](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.26...v1.1.0-dev.27) (2026-12-16)
 
 ### ✨ New Features
