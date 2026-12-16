@@ -17,7 +17,7 @@ final class DockSettings {
             "Home", "Communities", "Answers", "Games", "Post", "Chat", "UnifiedInbox", "Profile");
     static final String HOME = "Home";
     /** Tabs that fit Reddit's bar with their labels. */
-    static final int MAX_SHOWN = 5;
+    static final int MAX_SHOWN = 6;
     private static final String FILE = "tweakbox_dock";
     private static final String LAYOUT = "layout";
 

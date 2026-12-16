@@ -29,7 +29,7 @@ Reddit's bar holds Home, one of Communities, Answers or Games, Create, Inbox and
 
 - **Must:** the bar keeps Reddit's look: icon above a one-line label, filled icon when selected.
 - **Must:** changes apply the next time Reddit starts; the page says so.
-- **Must:** at most 5 tabs, so Reddit keeps its labelled bar. With 8 tabs Reddit drops every label and the bar reads as a row of unlabelled icons (reported as too messy, 2026-12-16).
+- **Must:** at most 6 tabs, so Reddit keeps its labelled bar. Reddit shows labels only when every label fits its share of the width: 6 fit on a 411 dp phone, Communities included. With 8 Reddit drops every label and the bar reads as a row of unlabelled icons (reported as too messy, 2026-12-16). On a narrower phone or a larger font Reddit may still drop labels at 6; that is Reddit's own fallback.
 - **Must:** a tab turned off disappears from the bar; one turned on appears in its place in the order.
 - **Must not:** change the side navigation or any tab's screen.
 
@@ -38,12 +38,12 @@ Reddit's bar holds Home, one of Communities, Answers or Games, Create, Inbox and
 | ID | Action | Expected result | Resets | Keeps | Budget | Check |
 |---|---|---|---|---|---|---|
 | I01 | Leave *Customize navigation bar* off | Reddit's bar, untouched | — | — | No extra work | Emulator |
-| I02 | Open Extra features › Navigation bar | The switch, then one row per tab in bar order: drag handle, Reddit's tab icon, one-line name, switch. Tabs not in the bar follow, switched off. Home has no switch: it always stays. A note says up to 5 tabs, and that changes apply when Reddit restarts | — | Saved choices | First frame | Emulator |
+| I02 | Open Extra features › Navigation bar | The switch, then one row per tab in bar order: drag handle, Reddit's tab icon, one-line name, switch. Tabs not in the bar follow, switched off. Home has no switch: it always stays. A note says up to 6 tabs, and that changes apply when Reddit restarts | — | Saved choices | First frame | Emulator |
 | I03 | Turn a tab's switch on or off | Saved at once. The bar shows it after Reddit restarts | — | Order | — | Emulator |
 | I04 | Press a row's drag handle and move | The row follows the finger above the others; rows it passes slide out of the way. Release drops it there and saves the order | — | Switches | Follows every frame | Emulator |
 | I05 | Tap *Reset to Reddit's bar* | Rows return to Reddit's order and tabs | Order, switches | The customize switch | — | Emulator |
 | I06 | Tap Chat in the bar | Reddit's Chats screen opens; Chat's icon fills like Reddit's selected tabs | — | Other tabs' state | Reddit's own | Emulator |
-| I07 | Turn on a sixth tab | The switch stays off and Reddit's toast says up to 5 tabs fit. The bar never holds more than 5, so labels always show (an older layout with more is trimmed in order) | — | The five tabs | — | Emulator |
+| I07 | Turn on a seventh tab | The switch stays off and Reddit's toast says up to 6 tabs fit. The bar never holds more than 6 (an older layout with more is trimmed in order) | — | The six tabs | — | Emulator |
 | I08 | Tap Communities, Answers or Games in the bar | Reddit's own screen for that tab | — | — | Reddit's own | Emulator |
 
 Invariant sweep: settings (off means untouched; on starts as Reddit's bar), lists (drag reorder keeps the scroll position), gestures (drag only from the handle, so the page still scrolls), lifecycle (applies on restart, stated on the page).
@@ -66,7 +66,7 @@ Stores the tab order and which tabs are on. No requests.
 
 ## Out of scope / later
 
-- A horizontally scrolling bar for more than 5 tabs: needs Reddit's bar layout itself changed.
+- A horizontally scrolling bar for more tabs: Reddit's bar has no scrolling, so it would need hooks into obfuscated Compose scroll internals, Reddit's shared bar measure lambda and its tab-change methods. Judged too fragile across Reddit updates (2026-12-17).
 
 ---
 
@@ -98,7 +98,8 @@ Reddit builds the bar's tab list in one method: it picks tab models, drops nulls
 |---|---|---|---|---|
 | X1 | Chat tab opens Reddit's Chats | L3 | Emulator `20261217-011856-rlkOAx`: bar Home, Create, Chat, Inbox, You; Chat opened Reddit's Chats with a filled icon | pass |
 | X2 | Communities, Answers and Games open their screens | L3 | Same build, all eight tabs on | pass |
-| X3 | Sixth tab refused; older 8-tab layout trimmed to 5 | L3 | Emulator `20261217-012304-aRt55W` | pass |
+| X3 | Extra tab refused; older 8-tab layout trimmed to the cap | L3 | Emulator `20261217-012304-aRt55W` (cap 5 then) | pass |
+| X5 | Six tabs keep their labels | L3 | Emulator `20261217-013225-Lh84cp`: Home, Communities, Create, Chat, Inbox, You, all labelled | pass |
 | X4 | Drag reorders and saves; Reset returns to Reddit's bar | L3 | Same builds: saved `Home:1,Post:1,Chat:1,…`; Reset removed the saved layout | pass |
 
 ## Standing checks
@@ -116,7 +117,7 @@ Reddit builds the bar's tab list in one method: it picks tab models, drops nulls
 
 ## Verification record
 
-- **Latest run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64, `-gpu guest`). Setting off: Reddit's bar. On: Chat added, reordered by drag, all eight tabs tried, five-tab cap, Reset. Emulator left with the setting off.
+- **Latest run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64, `-gpu guest`). Setting off: Reddit's bar. On: Chat added, reordered by drag, all eight tabs tried, tab cap, six labelled tabs, Reset. Emulator left with the setting off.
 - **Not verified:** the phone.
 
 ## Known limits
