@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-15T21:16:14",
-  "description": "## [1.1.0-dev.19](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.18...v1.1.0-dev.19) (2026-12-15)\n\n### 🐛 Bug Fixes\n\n* Find the Feed Options Best branch without relying on the first SortType.BEST match ([d711ad5](https://github.com/kryptobolt07/tweakbox-patches/commit/d711ad55bbe3c764cd228aa25174a2418a4a7d5c))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.19/patches-1.1.0-dev.19.mpp",
+  "created_at": "2026-12-16T11:21:52",
+  "description": "## [1.1.0-dev.20](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.19...v1.1.0-dev.20) (2026-12-16)\n\n### 🐛 Bug Fixes\n\n* Open recovered Reddit posts that have a post flair ([78b0b57](https://github.com/kryptobolt07/tweakbox-patches/commit/78b0b57835784c3badf326f0bf4597eb22b52815))\n* Patch Reddit's Android 10+ build and make the added Feed Options items work ([a0c4226](https://github.com/kryptobolt07/tweakbox-patches/commit/a0c422645835b2b90dd2661813790619efe48b2f))\n* Show one Filter title in Reddit's Feed Options ([a0ea968](https://github.com/kryptobolt07/tweakbox-patches/commit/a0ea968ccefd27393ef5d318e84a008e87d60256))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.20/patches-1.1.0-dev.20.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.19"
+  "version": "1.1.0-dev.20"
 }
