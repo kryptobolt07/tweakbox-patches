@@ -238,7 +238,7 @@ public final class ActivityFilters {
                     if (state.oldestFirst) {
                         for (int i = 0; i < newSortItems.size(); i++) {
                             Object it = newSortItems.get(i);
-                            if (itemSelected(it)) newSortItems.set(i, withSelected(it, false));
+                            if (itemSelected(it) || itemCheckMarked(it)) newSortItems.set(i, withSelected(it, false));
                         }
                     }
                     newSortItems.add(newItem(
@@ -320,8 +320,29 @@ public final class ActivityFilters {
         }
     }
 
+    /**
+     * Time frame for the New sort sent after a filter tap. Reddit reloads the feed only when the requested sort differs
+     * from the current one, and New ignores the time frame, so the hook alternates between none and All time. A native
+     * sort pick leaves the feed on a sort without All time, so the next filter tap starts with All time.
+     */
+    private static volatile boolean sentAllTime;
+
+    public static Object refreshTimeFrame() {
+        boolean all = !sentAllTime;
+        sentAllTime = all;
+        if (!all) return null;
+        try {
+            Class<?> type = Class.forName("com.reddit.listing.model.sort.SortTimeFrame", false,
+                    ActivityFilters.class.getClassLoader());
+            return type.getField("ALL").get(null);
+        } catch (ReflectiveOperationException | LinkageError e) {
+            return null;
+        }
+    }
+
     /** Clears {@code oldestFirst} when the user picks a native Reddit sort option. */
     public static void onNativeSortTap(Object subreddit) {
+        sentAllTime = false;
         String scope = resolveScope(subreddit);
         if (scope == null) return;
         State state = STATES.get(scope);
@@ -462,6 +483,7 @@ public final class ActivityFilters {
     private static Object newGroup(int id, String title, Object style, ArrayList<Object> items) { return null; }
     private static int itemId(Object item) { return 0; }
     private static boolean itemSelected(Object item) { return false; }
+    private static boolean itemCheckMarked(Object item) { return false; }
     private static Object withSelected(Object item, boolean selected) { return item; }
     private static Object newItem(int id, Integer parentId, String title, Object iconFn2, Integer submenuId,
                                   boolean selected, boolean checkMarked, String subtitle) { return null; }

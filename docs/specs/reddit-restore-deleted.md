@@ -51,7 +51,7 @@ Only the chosen read operations may change. Filter activity on the device. The s
 
 ## Target
 
-[Reddit Android](../apps/reddit/README.md) @v2026.49.0, version code 2649050. Experimental, separate universal and arm64 bundles.
+[Reddit Android](../apps/reddit/README.md) @v2026.49.0, version codes 2649050 (Android 12L+) and 2649001 (Android 10+, arm64). Experimental, separate universal and arm64 bundles.
 
 ## Fingerprints & hooks
 
@@ -67,9 +67,9 @@ Only the chosen read operations may change. Filter activity on the device. The s
 | `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:48` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
 | `RequestBodyWriteToFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:55` | `class(Lokhttp3/RequestBody;)`, `name(writeTo)`; returns `V` |
 | `ResponseBodyCreateStringFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:63` | `class(Lokhttp3/ResponseBody$Companion;)`, `name(create)`, `call(okhttp3.ResponseBody$Companion.create)`; returns `Lokhttp3/ResponseBody;` |
-| `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:118` | `name(<init>)` |
-| `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:131` | `name(<init>)` |
-| `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:143` | `name(<init>)` |
+| `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:138` | `name(<init>)` |
+| `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:151` | `name(<init>)` |
+| `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:163` | `name(<init>)` |
 | `SearchPostsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:8` | `name(name)`, `string("SearchPosts")`; returns `Ljava/lang/String;` |
 | `SearchCommentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:15` | `name(name)`, `string("SearchComments")`; returns `Ljava/lang/String;` |
 | `ProfileSearchClickFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:25` | `class(Lcom/reddit/profile/model/detailspage/handler/OnSearchClickEventHandler$handleEvent$2$1;)`, `name(invokeSuspend)` |
@@ -107,9 +107,9 @@ Only the chosen read operations may change. Filter activity on the device. The s
 
 1. **Replace custom `ProfileActivity` dialog with native Search projection:** Remove the custom search overlay override (`ProfileSearchClickFingerprint` -> `ProfileActivity`) and instead project hidden/archived profile and community results directly into Reddit's native Search screen responses.
 2. **Investigate missing native Home feed items** reported on build `20261216-005048-5VWc6e`; not reproduced at the top of Home since.
-3. **Archived media on device:** check a GIF post (`typeHint` `IMAGE` with `animated`, unconfirmed against a native reply), a video, a gallery and a comment with an image or giphy.
+3. **Archived media on device:** images, a YouTube embed and a GIF post (Reddit's GIF badge) render; check that a GIF animates, and check a `v.redd.it` video, a gallery and a comment with an image or giphy. A never-opened text post (`fkille`) showed Reddit's "Oops" page once while the archive returned 422; not yet explained.
 4. **Read-only controls:** grey out Join and other actions on banned communities and deleted accounts. Findings so far: the community header's join control has three states (Join, Leave and a no-action state with no label); the header watches Reddit's saved-communities table by `t5_` id through Reddit's join-state use case, and starts in the no-action state. Making that lookup miss (a name with no row) still showed Join, so a missing row seems to resolve to "not joined" somewhere after the lookup; the next step is to find where the header's state turns a missing row into Join. The post page's Join button is a separate component.
-5. **Feed Options:** avoid a second `Filter` group title when Reddit's flair chip group is present.
+5. **Feed Options:** avoid a second `Filter` group title when Reddit's flair chip group is present. A filter tap reloads the feed by sending New with the time frame switching between none and All time, so Top and Controversial show "all time" under them afterwards.
 6. **Native converter elsewhere:** profile feeds and headers of deleted or suspended accounts still use the older card and label code (`ActivityCards`, `ActivityHeaders.account`).
 7. **Long threads:** the thread fetch stops at 300 comments with no "more comments" row; a 1,190-comment thread shows its first 300.
 
@@ -129,6 +129,8 @@ Only the chosen read operations may change. Filter activity on the device. The s
 - @v2026.49.0 Hijacking `CreditBarModerationStatus.Blocked` without suppressing the text label renders the word `"Blocked"` beside the icon; use icon-only rendering (forcing the `showLabel` flag off or drawing the icon directly).
 
 ## Verification record
+
+2026-12-16 · Android 10+ arm64 build `2649001` (the phone's) on the emulator, build `20261216-160610-7jQX8g`; both `2649001` and `2649050` patched with fingerprint validation. All three patches failed on the phone with dev.18 and dev.19: in this build the Feed Options tap handler shares a method with the community post-channel sort code, whose `SortType.BEST` read comes first. The hook now picks the `BEST` read guarded by an item-id comparison and followed by the sort change, and sits after the id constant: Reddit jumps straight to that constant, so the hook placed before it never ran, and taps on the added items did nothing in either build. Reddit reloads only when the sort changes, so a filter tap alternates New's time frame. On `u/chuggingdeemer`, Oldest reloads the feed with the account's oldest posts, checks Oldest instead of New, and turning it off brings back the newest posts. A scan of both patched apps found no other inserted call that Reddit's code can't reach.
 
 2026-12-16 · Emulator, build `20261216-020032-MXcrnN`: r/The_Donald image post `favo60` opens on Reddit's post page with its image, author flair, archived and lock icons, OP badges, real avatars and nested replies several levels deep; comments the archive only has as placeholders show Reddit's own "Comment removed by moderator" (greyed votes) and "Comment deleted by user". Arctic Shift answered many requests with 422 during testing, which left some opens without comments until a retry. `./gradlew -q check` passed with 108 Reddit JVM tests, including 16 `ArchiveMediaTest` and 2 `ArchiveStoreTest`.
 

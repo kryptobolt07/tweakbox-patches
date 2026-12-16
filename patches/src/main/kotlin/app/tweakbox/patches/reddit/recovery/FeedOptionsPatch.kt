@@ -6,6 +6,8 @@ import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.tweakbox.patches.reddit.signedout.replaceSignedOutBridge
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
@@ -13,6 +15,7 @@ import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
 private const val FILTERS = "Lapp/tweakbox/extension/reddit/ActivityFilters;"
+private val CONST_OPCODES = setOf(Opcode.CONST, Opcode.CONST_4, Opcode.CONST_16, Opcode.CONST_HIGH16)
 
 /**
  * Integrates Activity, Date, Post type, and Oldest (Archive) filter options directly into Reddit's native
@@ -50,19 +53,36 @@ internal fun installFeedOptionsFilters() {
     val tapMatch = FeedOptionsTapHandlerFingerprint.match()
     val tapMethod = tapMatch.method
     val tapInsns = tapMethod.instructions.toList()
-    val bestIdx = tapMatch.instructionMatches.first().index
 
-    // Walk back from SortType.BEST to the `const v4, <bestId>; if-ne v2, v4, ...` check (immediately after submenu check).
-    val ifNeIdx = (bestIdx downTo maxOf(0, bestIdx - 8)).first { i -> tapInsns[i].opcode == Opcode.IF_NE }
-    val bestConstIdx = ifNeIdx - 1
-    val itemIdReg = (tapInsns[ifNeIdx] as TwoRegisterInstruction).registerA
-
-    // Right after SortType.BEST: a sort-change event is built from (SortType, SortTimeFrame) and sent to the view model.
-    val sortCtorIdx = (bestIdx + 1 until minOf(bestIdx + 8, tapInsns.size)).first { i ->
-        val ref = (tapInsns[i] as? ReferenceInstruction)?.reference as? MethodReference
-        tapInsns[i].opcode == Opcode.INVOKE_DIRECT && ref != null && ref.name == "<init>" &&
+    // Some builds merge this handler with other sort code, so the method can read SortType.BEST more than once.
+    // The Feed Options branch is the one guarded by `const vC, <bestId>; if-ne vItem, vC` and followed by a
+    // (SortType, SortTimeFrame) sort change that goes to the view model's callback.
+    fun isSortCtor(i: Int): Boolean {
+        val ref = (tapInsns.getOrNull(i) as? ReferenceInstruction)?.reference as? MethodReference
+        return tapInsns[i].opcode == Opcode.INVOKE_DIRECT && ref != null && ref.name == "<init>" &&
             ref.parameterTypes == listOf(SORT_TYPE, SORT_TIMEFRAME)
     }
+    val (bestIdx, ifNeIdx) = tapInsns.indices.firstNotNullOfOrNull { i ->
+        val ref = (tapInsns[i] as? ReferenceInstruction)?.reference as? FieldReference
+        if (tapInsns[i].opcode != Opcode.SGET_OBJECT || ref?.definingClass != SORT_TYPE || ref.name != "BEST") {
+            return@firstNotNullOfOrNull null
+        }
+        val ifNe = (i - 1 downTo maxOf(1, i - 4)).firstOrNull { tapInsns[it].opcode == Opcode.IF_NE }
+            ?: return@firstNotNullOfOrNull null
+        val const = tapInsns[ifNe - 1]
+        val constReg = (const as? OneRegisterInstruction)?.registerA
+        val comparesConst = const.opcode in CONST_OPCODES &&
+            constReg == (tapInsns[ifNe] as TwoRegisterInstruction).registerB
+        val sendsSort = isSortCtor(i + 1) && tapInsns.getOrNull(i + 2)?.opcode == Opcode.INVOKE_INTERFACE
+        if (comparesConst && sendsSort) i to ifNe else null
+    } ?: error("Feed Options tap handler: no SortType.BEST branch with an item-id check and sort callback")
+    val bestConstIdx = ifNeIdx - 1
+    val itemIdReg = (tapInsns[ifNeIdx] as TwoRegisterInstruction).registerA
+    // The constant's register is overwritten right after the hook, so it's the one register the hook may change
+    // on the path that falls through to Reddit's own items.
+    val freeReg = (tapInsns[bestConstIdx] as OneRegisterInstruction).registerA
+
+    val sortCtorIdx = bestIdx + 1
     val sortCtor = (tapInsns[sortCtorIdx] as ReferenceInstruction).reference as MethodReference
     val sortWrapperType = sortCtor.definingClass
     val onSortIdx = sortCtorIdx + 1
@@ -211,30 +231,45 @@ internal fun installFeedOptionsFilters() {
         """.trimIndent(),
     )
 
-    // 2. Intercept custom filter item taps right before SortType.BEST check (`bestConstIdx`).
+    // 2. Intercept custom filter item taps between the Best id constant and its comparison. Reddit jumps straight
+    // to the constant, so code placed before it would never run. The hook reuses the constant's register and loads
+    // the constant again before Reddit's own comparison. A handled tap returns from the method, so that path may
+    // use any register besides the ones it reads.
+    val bestId = (tapInsns[bestConstIdx] as NarrowLiteralInstruction).narrowLiteral
+    val keep = setOf(vmReg, callbackReg, itemIdReg)
+    val (s1, s2) = (0 until 16).filter { it !in keep && it != freeReg }.take(2)
+    check(listOf(vmReg, callbackReg, itemIdReg, freeReg, s1, s2).all { it < 16 }) {
+        "Feed Options tap handler: registers v$vmReg/v$callbackReg/v$itemIdReg/v$freeReg need wide forms"
+    }
+    check(tapMethod.implementation!!.registerCount > maxOf(s1, s2)) {
+        "Feed Options tap handler: too few registers for the hook"
+    }
     tapMethod.addInstructions(
-        bestConstIdx,
+        bestConstIdx + 1,
         """
-            iget-object v4, v$vmReg, $subredditField
-            invoke-static {v$itemIdReg, v4}, $FILTERS->handleTap(ILjava/lang/Object;)Z
-            move-result v4
-            if-eqz v4, :tweakbox_native_item
+            iget-object v$freeReg, v$vmReg, $subredditField
+            invoke-static {v$itemIdReg, v$freeReg}, $FILTERS->handleTap(ILjava/lang/Object;)Z
+            move-result v$freeReg
+            if-eqz v$freeReg, :tweakbox_native_item
             if-eqz v$callbackReg, :tweakbox_dismiss
-            new-instance v4, $sortWrapperType
-            sget-object v5, $SORT_TYPE->NEW:$SORT_TYPE
-            const/4 v6, 0x0
-            invoke-direct {v4, v5, v6}, $sortCtor
-            invoke-interface {v$callbackReg, v4}, $onSortMethod
+            new-instance v$freeReg, $sortWrapperType
+            sget-object v$s1, $SORT_TYPE->NEW:$SORT_TYPE
+            invoke-static {}, $FILTERS->refreshTimeFrame()Ljava/lang/Object;
+            move-result-object v$s2
+            check-cast v$s2, $SORT_TIMEFRAME
+            invoke-direct {v$freeReg, v$s1, v$s2}, $sortCtor
+            invoke-interface {v$callbackReg, v$freeReg}, $onSortMethod
             :tweakbox_dismiss
-            iget-object v4, v$vmReg, $hideSheetField
-            sget-object v5, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
-            check-cast v4, $stateCastType
-            invoke-virtual {v4, v5}, $setValueMethod
-            sget-object v4, Lkotlin/Unit;->a:Lkotlin/Unit;
-            return-object v4
+            iget-object v$freeReg, v$vmReg, $hideSheetField
+            sget-object v$s1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+            check-cast v$freeReg, $stateCastType
+            invoke-virtual {v$freeReg, v$s1}, $setValueMethod
+            sget-object v$freeReg, Lkotlin/Unit;->a:Lkotlin/Unit;
+            return-object v$freeReg
             :tweakbox_native_item
-            iget-object v4, v$vmReg, $subredditField
-            invoke-static {v4}, $FILTERS->onNativeSortTap(Ljava/lang/Object;)V
+            iget-object v$freeReg, v$vmReg, $subredditField
+            invoke-static {v$freeReg}, $FILTERS->onNativeSortTap(Ljava/lang/Object;)V
+            const v$freeReg, $bestId
         """.trimIndent(),
     )
 }
@@ -352,6 +387,13 @@ private fun wireFilterBridges(
         """
             check-cast p0, $itemType
             iget-boolean v0, p0, $fSelected
+            return v0
+        """
+    }
+    replaceSignedOutBridge(FILTERS, "itemCheckMarked", locals = 1) {
+        """
+            check-cast p0, $itemType
+            iget-boolean v0, p0, $fCheckMarked
             return v0
         """
     }

@@ -42,7 +42,7 @@ Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/
 ## Targets & packaging
 
 - Pin policy: follow Morphe's newest Reddit target ([ADR 0004](../../decisions/0004-reddit-version-policy.md)). Current: `2026.49.0`, version code `2649050` `@v2026.49.0`.
-- APKMirror APKM bundles: universal (arm64-v8a, armeabi-v7a, x86_64) feeds x86_64 emulator + decompiling; arm64-v8a feeds phones. Their 11 DEX files are identical, so fingerprints validated on one hold for both. Keep patched outputs apart.
+- APKMirror APKM bundles: universal (arm64-v8a, armeabi-v7a, x86_64) feeds x86_64 emulator + decompiling; arm64-v8a feeds phones. The Android 12L+ bundles (version code `2649050`) share their 11 DEX files. APKMirror also lists an Android 10+ arm64 build (`2649001`, in `analysis/com.reddit.frontpage/2026.49.0-2649001/`), which phones on Android 10 and 11 need. Its code is compiled differently (for example, two sort handlers merged into one method), so patch and validate both builds. The x86_64 emulator image runs the arm64 build. Keep patched outputs apart.
 - Base APK declares `minSdk` 29 / `targetSdk` 36; Morphe and APKMirror pin `minSdk = 32`. Signing cert SHA-256 `970b91143813b4c9d5f3634f672c9fcaa5621b4efaaedafd6c235cbbb869736f`.
 - Local inputs: `analysis/downloads/`; `scripts/decompile.sh` writes `analysis/com.reddit.frontpage/<version>/`.
 
