@@ -1,6 +1,7 @@
 package app.tweakbox.patches.reddit.blocked
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.extensions.InstructionExtensions.replaceInstruction
 import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceXml
@@ -60,11 +61,14 @@ private fun hookDecision() {
     check(box >= 0) { "Missing Boolean.valueOf in $method" }
     val show = (instructions[box] as FiveRegisterInstruction).registerC
     check(continued.registerA < 16 && show < 16) { "Unexpected high registers in $method" }
+    // Reddit's "blocked" path jumps straight to this instruction, so take it over and put Reddit's call after.
+    val reddit = (instructions[box] as ReferenceInstruction).reference as MethodReference
+    method.replaceInstruction(box, "invoke-static {v${continued.registerA}, v$show}, $BLOCKED->showsScreen(ZZ)Z")
     method.addInstructions(
-        box,
+        box + 1,
         """
-            invoke-static {v${continued.registerA}, v$show}, $BLOCKED->showsScreen(ZZ)Z
             move-result v$show
+            invoke-static {v$show}, $reddit
         """,
     )
 }
@@ -79,15 +83,20 @@ private fun hookCheckbox() {
         instruction.opcode == Opcode.INVOKE_STATIC_RANGE &&
             ((instruction as ReferenceInstruction).reference as MethodReference).parameterTypes.count { it == SLOT } == 4
     }
-    val call = instructions[container] as RegisterRangeInstruction
-    val slots = ((call as ReferenceInstruction).reference as MethodReference).parameterTypes
+    val call = instructions[container]
+    check(call is RegisterRangeInstruction && call is ReferenceInstruction)
+    val slots = (call.reference as MethodReference).parameterTypes
     // Registers before the first slot, then the fourth slot.
     val buttons = call.startRegister + slots.indexOfFirst { it == SLOT } + 3
+    // Take over the container call too, so a branch to it cannot skip the wrapping.
+    val reddit = call.reference as MethodReference
+    val range = "v${call.startRegister} .. v${call.startRegister + call.registerCount - 1}"
+    method.replaceInstruction(container, "invoke-static/range {v$buttons .. v$buttons}, $BLOCKED->buttons($SLOT)$SLOT")
     method.addInstructions(
-        container,
+        container + 1,
         """
-            invoke-static/range {v$buttons .. v$buttons}, $BLOCKED->buttons($SLOT)$SLOT
             move-result-object v$buttons
+            invoke-static/range {$range}, $reddit
         """,
     )
 }

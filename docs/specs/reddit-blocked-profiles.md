@@ -110,6 +110,7 @@ The profile view model decides the screen as `!continued && profile.isBlocked` i
 ## Verification record
 
 - **Latest run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64). The test account has blocked no one, and blocking would change the account, so a local test build forced the screen for every profile. Final build `20261217-004913-cfko0B` opens unblocked profiles unchanged.
+- **Fix (`2026-12-16`):** the first version inserted the decision hook before Reddit's `Boolean.valueOf`, which the "blocked" path reaches by a branch, so with the setting on a really blocked profile still showed the screen. The forced test only took the fall-through path. The hook now replaces that instruction; `dexdump` shows both paths reach it.
 - **Not verified:** X2 with a profile the account really blocked.
 
 ## Known limits

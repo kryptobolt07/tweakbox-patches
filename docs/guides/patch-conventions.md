@@ -54,6 +54,7 @@ Review [`code-focus` evidence](../README.md#review-prompts) in context. For exam
 - Use `instructionMatches[i].getMethodCalled()` / `getFieldAccessed()` to reach called code, not `mutableClassDefBy(...)` lookups.
 - Use patcher helpers for registers (`p0Register`, `registersUsed[n]`, temporary `t0` registers, `findFreeRegister`, `cloneParameters()`), never hand-computed register numbers.
 - Prefer an inline label on a trailing `nop` over `ExternalLabel` to an existing instruction.
+- A branch to an instruction still lands on it after `addInstructions` at its index, skipping the new code. Before inserting, check whether the instruction is a branch target (a `:cond_`/`:goto_` label in smali). If it is, `replaceInstruction` it with the hook and add the original after it, and confirm with `dexdump` that every path reaches the hook.
 - Comment every non-obvious hook: what the original code does and why the hook goes there.
 
 ## Extension code
