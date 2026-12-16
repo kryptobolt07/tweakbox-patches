@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T16:58:09",
-  "description": "## [1.1.0-dev.22](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.21...v1.1.0-dev.22) (2026-12-16)\n\n### 🐛 Bug Fixes\n\n* Replay profile Comments search for every live Reddit profile ([d234b5c](https://github.com/kryptobolt07/tweakbox-patches/commit/d234b5c9f68bdbe55139b1a2420819ad7c6db069))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.22/patches-1.1.0-dev.22.mpp",
+  "created_at": "2026-12-16T17:23:20",
+  "description": "## [1.1.0-dev.23](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.22...v1.1.0-dev.23) (2026-12-16)\n\n### 🐛 Bug Fixes\n\n* Keep profile search and recovered profile feeds paging after a failed page ([8a0c7fd](https://github.com/kryptobolt07/tweakbox-patches/commit/8a0c7fd1b61b213e6bcf97679894581bb67189af))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.23/patches-1.1.0-dev.23.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.22"
+  "version": "1.1.0-dev.23"
 }
