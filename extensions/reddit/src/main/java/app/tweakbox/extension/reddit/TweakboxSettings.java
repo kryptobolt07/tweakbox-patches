@@ -67,9 +67,10 @@ public final class TweakboxSettings {
         if (context == null) context = SignedOutSession.appContext();
         if (context == null) return;
         String title = context.getString(ChatSearchUi.resource(context, "string", PREFIX + "title"));
-        String summary = context.getString(ChatSearchUi.resource(context, "string", PREFIX + "summary"));
-        RedditCompose.renderEntry(title, summary, OPEN, composer);
+        RedditCompose.renderEntry(title, null, ENTRY_ICON, OPEN, composer);
     }
+
+    private static final kotlin.jvm.functions.Function2<Object, Integer, Object> ENTRY_ICON = SettingsIcon.of("icon_tools");
 
     private static final Function0<Object> OPEN = () -> {
         try {

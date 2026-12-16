@@ -125,22 +125,26 @@ private object SettingsRowFingerprint : Fingerprint(
 
 private fun wireEntryRow(composer: String) {
     val row = SettingsRowFingerprint.originalMethod
-    // Title, tap and subtitle are given. The flags ask Reddit's defaults for modifier, enabled, slots and options.
+    // Title, subtitle, leading icon slot and tap are given. The flags ask Reddit's defaults for the rest, and for the
+    // leading slot too when no icon is passed.
     replaceBridge(COMPOSE, "renderEntry", 12) {
         """
-            move-object v0, p0
-            move-object v1, p2
+            move-object/from16 v0, p0
+            move-object/from16 v1, p3
             const/4 v2, 0
             const/4 v3, 0
-            move-object v4, p1
-            const/4 v5, 0
+            move-object/from16 v4, p1
+            move-object/from16 v5, p2
             const/4 v6, 0
             const/4 v7, 0
             const/4 v8, 0
-            move-object v9, p3
+            move-object/from16 v9, p4
             check-cast v9, $composer
             const/4 v10, 0
             const/16 v11, 0x1ec
+            if-eqz v5, :plain
+            const/16 v11, 0x1cc
+            :plain
             invoke-static/range {v0 .. v11}, $row
             return-void
         """

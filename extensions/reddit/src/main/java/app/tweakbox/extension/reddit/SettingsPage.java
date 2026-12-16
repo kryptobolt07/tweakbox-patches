@@ -22,28 +22,34 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * The page behind "Extra features" in Reddit's settings. It is laid out like Reddit's own settings screens: a top bar
- * with Back, upper-case section titles and Reddit's own switch rows. Only installed features appear.
+ * A page behind "Extra features" in Reddit's settings, laid out like Reddit's own settings screens: a top bar with
+ * Back, upper-case section titles and Reddit's own rows. The first page lists one row per installed feature area
+ * ({@link SettingsCategories}); each opens a page of its own on top, and Back returns one page at a time.
  */
 final class SettingsPage {
+    /** Adds a page's rows. */
+    interface Content {
+        void fill(SettingsPage page, LinearLayout list);
+    }
+
     private static final int ENTER_MS = 200, EXIT_MS = 150;
     private static final String PREFIX = "tweakbox_reddit_settings_";
-    private static final String CHAT = ChatSearchUi.PREFIX + "settings_section";
-    private static final String RECOVERY = "tweakbox_reddit_recovery_settings_section";
-    private static final String SIGNED_OUT = "tweakbox_reddit_signed_out_settings_section";
-    private static final String UPDATES = "tweakbox_reddit_updates_settings_section";
+    /** Open pages, bottom first. */
+    private static final List<WeakReference<SettingsPage>> OPEN = new ArrayList<>();
 
-    private static WeakReference<SettingsPage> open = new WeakReference<>(null);
-
-    private final Activity activity;
+    final Activity activity;
     private final FrameLayout root;
     private final ChatBackGuard back;
-    private ChatSettings history;
+    private final String title;
+    private final List<Runnable> onFinish = new ArrayList<>();
     private boolean closing;
 
-    private SettingsPage(Activity activity) {
+    private SettingsPage(Activity activity, String title, Content content) {
+        this.title = title;
         this.activity = activity;
         back = new ChatBackGuard(activity, this::close);
         root = new FrameLayout(activity);
@@ -63,29 +69,53 @@ final class SettingsPage {
         LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, 0, 0, dp(activity, 32));
-        fill(list);
+        content.fill(this, list);
         scroll.addView(list, new FrameLayout.LayoutParams(-1, -2));
         column.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         root.addView(column, new FrameLayout.LayoutParams(-1, -1));
     }
 
+    /** Opens the first page, unless it is already open. */
     static void show(Activity activity) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        SettingsPage current = open.get();
-        if (current != null && !current.closing && current.root.isAttachedToWindow()) return;
-        ViewGroup content = activity.findViewById(android.R.id.content);
-        if (content == null) return;
-        SettingsPage page = new SettingsPage(activity);
-        open = new WeakReference<>(page);
-        content.addView(page.root, new FrameLayout.LayoutParams(-1, -1));
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || top() != null) return;
+        open(activity, activity.getString(string(activity, "title")), SettingsCategories::fillMain);
+    }
+
+    /** Opens a page on top of this one. */
+    void push(String pageTitle, Content content) {
+        if (!closing && top() == this) open(activity, pageTitle, content);
+    }
+
+    private static void open(Activity activity, String pageTitle, Content content) {
+        ViewGroup parent = activity.findViewById(android.R.id.content);
+        if (parent == null) return;
+        SettingsPage page = new SettingsPage(activity, pageTitle, content);
+        OPEN.add(new WeakReference<>(page));
+        parent.addView(page.root, new FrameLayout.LayoutParams(-1, -1));
         page.back.register(page.root);
         page.enter();
     }
 
+    private static SettingsPage top() {
+        for (int i = OPEN.size() - 1; i >= 0; i--) {
+            SettingsPage page = OPEN.get(i).get();
+            if (page != null && !page.closing && page.root.isAttachedToWindow()) return page;
+        }
+        return null;
+    }
+
     /** Reddit's settings screen left, for example through the system's own Back on another layer. */
     static void dismiss() {
-        SettingsPage current = open.get();
-        if (current != null) current.finish();
+        for (int i = OPEN.size() - 1; i >= 0; i--) {
+            SettingsPage page = OPEN.get(i).get();
+            if (page != null) page.finish();
+        }
+        OPEN.clear();
+    }
+
+    /** Runs when the page goes away, to stop work the page started. */
+    void onFinish(Runnable action) {
+        onFinish.add(action);
     }
 
     private void enter() {
@@ -112,8 +142,12 @@ final class SettingsPage {
         closing = true;
         back.unregister();
         root.animate().cancel();
-        if (history != null) history.close();
-        history = null;
+        for (Runnable action : onFinish) action.run();
+        onFinish.clear();
+        for (int i = OPEN.size() - 1; i >= 0; i--) {
+            SettingsPage page = OPEN.get(i).get();
+            if (page == null || page == this) OPEN.remove(i);
+        }
         ViewGroup parent = (ViewGroup) root.getParent();
         if (parent != null) parent.removeView(root);
     }
@@ -133,7 +167,7 @@ final class SettingsPage {
         arrow.setOnClickListener(v -> close());
         bar.addView(arrow, new LinearLayout.LayoutParams(dp(activity, 48), dp(activity, 48)));
         TextView title = text(activity, "Body.H4");
-        title.setText(string(activity, "title"));
+        title.setText(this.title);
         title.setTextColor(color(activity, "rdt_ds_color_tone1"));
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         title.setTypeface(title.getTypeface(), Typeface.BOLD);
@@ -143,38 +177,7 @@ final class SettingsPage {
         return bar;
     }
 
-    private void fill(LinearLayout list) {
-        if (installed(activity, CHAT)) {
-            section(list, ChatSearchUi.resource(activity, "string", CHAT));
-            list.addView(toggle("chat_search", ExtraFeatures.SEARCH));
-            list.addView(toggle("reddit_slide", ExtraFeatures.REDDIT_SLIDE));
-            section(list, string(activity, "history_section"));
-            history = new ChatSettings(activity);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.setMarginStart(dp(activity, 16));
-            params.setMarginEnd(dp(activity, 16));
-            list.addView(history.view, params);
-        }
-        if (installed(activity, RECOVERY)) {
-            section(list, ChatSearchUi.resource(activity, "string", RECOVERY));
-            list.addView(toggle("archive", ExtraFeatures.ARCHIVE));
-            list.addView(toggle("recover_threads", ExtraFeatures.RECOVER_THREADS));
-            list.addView(toggle("recover_profiles", ExtraFeatures.RECOVER_PROFILES));
-            list.addView(toggle("recover_communities", ExtraFeatures.COMMUNITIES));
-            list.addView(toggle("recovery_shapes", ExtraFeatures.SHAPES));
-        }
-        if (installed(activity, SIGNED_OUT)) {
-            section(list, ChatSearchUi.resource(activity, "string", SIGNED_OUT));
-            View row = SignedOutCompose.settingsRow(activity);
-            list.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        }
-        if (installed(activity, UPDATES)) {
-            section(list, ChatSearchUi.resource(activity, "string", UPDATES));
-            list.addView(toggle("hide_update_prompt", ExtraFeatures.HIDE_UPDATE_PROMPT));
-        }
-    }
-
-    private View toggle(String name, String key) {
+    View toggle(String name, String key) {
         Context context = activity;
         String title = context.getString(string(context, name));
         String summary = context.getString(string(context, name + "_summary"));
@@ -183,7 +186,7 @@ final class SettingsPage {
     }
 
     /** Upper-case section titles, as in Reddit's settings. */
-    private void section(LinearLayout list, int name) {
+    void section(LinearLayout list, int name) {
         TextView label = text(activity, "Body.Small");
         label.setText(name);
         label.setAllCaps(true);
@@ -194,11 +197,26 @@ final class SettingsPage {
         list.addView(label, new LinearLayout.LayoutParams(-1, -2));
     }
 
-    private static boolean installed(Context context, String name) {
+    /** Reddit's settings row: an icon, one line and a chevron, opening a page of its own. */
+    View navigation(String rowTitle, String icon, Content content) {
+        View view = RedditCompose.create(activity);
+        kotlin.jvm.functions.Function2<Object, Integer, Object> leading = SettingsIcon.of(icon);
+        kotlin.jvm.functions.Function0<Object> click = () -> {
+            push(rowTitle, content);
+            return RedditCompose.unit();
+        };
+        RedditCompose.content(view, (composer, flags) -> {
+            RedditCompose.renderEntry(rowTitle, null, leading, click, composer);
+            return RedditCompose.unit();
+        });
+        return view;
+    }
+
+    static boolean installed(Context context, String name) {
         return context.getResources().getIdentifier(name, "string", context.getPackageName()) != 0;
     }
 
-    private static int string(Context context, String suffix) {
+    static int string(Context context, String suffix) {
         return ChatSearchUi.resource(context, "string", PREFIX + suffix);
     }
 }

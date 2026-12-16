@@ -37,7 +37,7 @@ Patched Reddit stays on the version its patches target, so Google Play always ha
 |---|---|---|---|---|---|---|
 | I01 | Open Reddit with the switch on while Play has a newer version | Reddit opens on its last screen. No Play update page, no flash of it. | — | Session, open screen | No extra launch work | Phone with original signature |
 | I02 | Turn the switch off, then reopen Reddit | Play's update page opens as unpatched. | — | Other switches | Next launch | Phone |
-| I03 | Open Extra features | One switch, "Hide update prompts", starts on once the patch is applied. | — | — | First frame | Emulator |
+| I03 | Open Extra features › App updates | One switch, "Hide update prompts", starts on once the patch is applied. | — | — | First frame | Emulator |
 
 Invariant sweep: settings (off means untouched; default stated), lifecycle (read once per launch check, no background work). Navigation, motion, lists and gestures do not apply.
 

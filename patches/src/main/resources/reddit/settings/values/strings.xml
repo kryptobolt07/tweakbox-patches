@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="tweakbox_reddit_settings_title">Extra features</string>
-    <string name="tweakbox_reddit_settings_summary">Chat search, saved chat history and signed-out posts</string>
+    <string name="tweakbox_reddit_settings_page_chats">Chats</string>
+    <string name="tweakbox_reddit_settings_page_recovery">Hidden and deleted content</string>
+    <string name="tweakbox_reddit_settings_page_signed_out">Signed-out view</string>
+    <string name="tweakbox_reddit_settings_page_updates">App updates</string>
     <string name="tweakbox_reddit_settings_back">Back</string>
     <string name="tweakbox_reddit_settings_chat_search">Search chat messages</string>
     <string name="tweakbox_reddit_settings_chat_search_summary">Search buttons in chats and on the Chats page</string>

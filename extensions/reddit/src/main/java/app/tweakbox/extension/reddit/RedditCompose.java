@@ -30,8 +30,9 @@ final class RedditCompose {
     static void renderAndroidView(Function1<Context, View> factory, Function1<View, Object> update,
                                   Object composer) { throw new AssertionError(); }
 
-    /** The row of Reddit's settings list. */
-    static void renderEntry(String title, String subtitle, Function0<Object> click, Object composer) {
+    /** The row of Reddit's settings list, with an optional subtitle and leading icon slot. */
+    static void renderEntry(String title, String subtitle, Function2<Object, Integer, Object> leading,
+                            Function0<Object> click, Object composer) {
         throw new AssertionError();
     }
 }

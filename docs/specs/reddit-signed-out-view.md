@@ -46,7 +46,7 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 | I02 | Tap reply, vote, join or award on that post | Nothing is sent. A short notice says *"Signed-out view is read-only"* | — | The post as shown | Notice within one frame | X5 |
 | I03 | Press Back from that post | The feed returns signed in. The next post opens signed in | Signed-out routing for that post | Feed scroll | Reddit's own Back | X3, X5 |
 | I04 | Open a post the account can open | It stays signed in and fully usable, only the mature banner hidden | — | Everything | No extra request | X4 |
-| I05 | Turn *Open mature posts signed out* off in Reddit's Settings › Extra features | Withheld posts show Reddit's own error again. No request goes signed out | Saved choice | Every other setting | Applies to the next post opened | X6, X7 |
+| I05 | Turn *Open mature posts signed out* off in Reddit's Settings › Extra features › Signed-out view | Withheld posts show Reddit's own error again. No request goes signed out | Saved choice | Every other setting | Applies to the next post opened | X6, X7 |
 | I06 | Reopen Extra features after a restart | The toggle shows the saved choice | — | The choice | — | X7 |
 
 ## Native integration

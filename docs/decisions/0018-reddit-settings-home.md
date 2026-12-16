@@ -3,7 +3,7 @@
 - **Status:** `accepted`
 - **Date:** `2026-12-15`
 - **Scope:** `reddit`
-- **Summary:** Every Tweakbox feature can be switched off from one "Extra features" row in Reddit's General settings, drawn by Reddit's own row component. The page it opens lists one section per installed patch.
+- **Summary:** Every Tweakbox feature can be switched off from an "Extra features" row in Reddit's General settings, drawn by Reddit's own row. It opens one row per installed feature area, each with its own page.
 - **Related:** [ADR 0009](0009-reddit-screens-as-themed-views.md), [ADR 0017](0017-interaction-contracts-before-ui-work.md), [Chat Search](../specs/reddit-chat-search/README.md), [Expanded Chat Details](../specs/reddit-chat-details.md), [Signed-Out View](../specs/reddit-signed-out-view.md)
 
 ## Context
@@ -26,10 +26,10 @@ Only present when Morphe's settings patch is applied, and mixes two projects' op
 
 ## Decision
 
-Option B. The row is titled **Extra features** in the General section, shown to signed-in accounts. It opens a full-screen page with Reddit's back arrow, Reddit's toggle rows and one section per installed patch. Every feature starts on once its patch is applied, and off leaves Reddit untouched: hooks return at once and no UI or background work starts.
+Option B. The row is titled **Extra features** in the General section, shown to signed-in accounts, with a leading icon and one line like Reddit's other rows. It opens a full-screen page with Reddit's back arrow and one row per installed feature area (icon, one line, chevron). Each row opens a page of that area's switches, drawn with Reddit's toggle rows; Back returns one page at a time. Every feature starts on once its patch is applied, and off leaves Reddit untouched: hooks return at once and no UI or background work starts.
 
 ## Consequences
 
-- Each new patch adds a section and a switch there, and states in its interaction contract what turning it off does.
+- Each new patch adds a feature-area row (or joins an existing area) and its switches there, and states in its interaction contract what turning it off does.
 - The row's class implements Reddit's row interface at patch time, so Reddit's own default methods apply to it.
 - Signed-out accounts do not see the row. The only option that matters signed out, *Open mature posts signed out*, needs an account anyway.

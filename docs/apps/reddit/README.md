@@ -95,7 +95,7 @@ From Reddit Tweaks (web behaviour reference; confirm against app calls):
 
 - Reuse native components: New Chat username search (`matrix_new_chat_search_*` resources) shows search field and empty-state styling (never reuse its username copy).
 - Match light/dark themes and Compose typography ([ADR 0003](../../decisions/0003-reddit-tweaks-is-a-behaviour-reference.md)).
-- Settings: Morphe adds a "Morphe" row in Settings (`2026.30.0+`). Tweakbox adds an **Extra features** row to Reddit's own list ([ADR 0018](../../decisions/0018-reddit-settings-home.md)). `SettingsEntry.kt` adds `SettingsEntry` to the row set the list's registry receives and makes it implement Reddit's row interface. `RedditCompose.kt` wires `RedditCompose` to Reddit's plain row, toggle row, `RedditComposeView` and `AndroidView`. `SettingsPage` is the page it opens, `SettingsToggle` a toggle row, and `ExtraFeatures` the on/off state every hook reads first.
+- Settings: Morphe adds a "Morphe" row in Settings (`2026.30.0+`). Tweakbox adds an **Extra features** row to Reddit's own list ([ADR 0018](../../decisions/0018-reddit-settings-home.md)). `SettingsEntry.kt` adds `SettingsEntry` to the row set the list's registry receives and makes it implement Reddit's row interface. `RedditCompose.kt` wires `RedditCompose` to Reddit's plain row, toggle row, `RedditComposeView` and `AndroidView`. `SettingsPage` draws each page (Back steps one page at a time), `SettingsCategories` lists the feature areas and their switches, `SettingsIcon` puts a Reddit icon in a row's leading slot, `SettingsToggle` is a toggle row, and `ExtraFeatures` the on/off state every hook reads first.
 
 ## Pitfalls
 
