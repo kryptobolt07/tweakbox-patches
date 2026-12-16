@@ -1,3 +1,9 @@
+## [1.1.0-dev.22](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.21...v1.1.0-dev.22) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* Replay profile Comments search for every live Reddit profile ([d234b5c](https://github.com/kryptobolt07/tweakbox-patches/commit/d234b5c9f68bdbe55139b1a2420819ad7c6db069))
+
 ## [1.1.0-dev.21](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.20...v1.1.0-dev.21) (2026-12-16)
 
 ### ✨ New Features
