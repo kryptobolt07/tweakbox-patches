@@ -12,7 +12,8 @@ import java.util.Set;
 /**
  * Replays profile-scoped DynamicSearch requests as unscoped exact-author DynamicSearch queries so Reddit itself
  * handles full-text search, media filtering (pane=media), sorting, time ranges and cursor pagination for live
- * hidden or curated profiles, while preserving the scoped profile UI wrapper.
+ * hidden or curated profiles, while preserving the scoped profile UI wrapper. Reddit's own profile-scoped comment
+ * search answers empty for every profile, so the Comments pane is replayed for any live profile.
  */
 final class NativeSearchReplay {
     static final String CURSOR_PREFIX = "tbx_ds:";
@@ -77,6 +78,14 @@ final class NativeSearchReplay {
             String qid = queryId == null ? "" : queryId;
             return author.toLowerCase(Locale.ROOT) + "/" + pane.toLowerCase(Locale.ROOT) + "/" + qid;
         }
+    }
+
+    /**
+     * Hidden, curated or viewer-blocked profiles replay every supported pane. Any other live profile replays only
+     * Comments, where Reddit's scoped search returns nothing.
+     */
+    static boolean shouldReplay(RequestSpec resolved, boolean hiddenProfile) {
+        return resolved != null && (hiddenProfile || resolved.comments());
     }
 
     static RequestSpec parseRequest(JSONObject payload) {
@@ -275,10 +284,17 @@ final class NativeSearchReplay {
     /**
      * Splices filtered unscoped DynamicSearch results into the original Page-1 scoped reply, keeping the
      * scoped appliedState, top bar, telemetry, SearchScopeSwitcher and SearchSpellCorrectionApplied intact.
-     * Returns true if the unscoped reply was valid and applied (even when it held 0 matching items).
+     * Returns true if the unscoped reply was valid and applied (even when it held 0 matching items, unless
+     * {@code requireMatches}: then an empty replay leaves the scoped reply and its native empty state untouched).
      */
     static boolean spliceIntoScoped(JSONObject scopedReply, JSONObject unscopedReply, RequestSpec spec,
                                     Set<String> seenOut, Set<String> hiddenOut) throws JSONException {
+        return spliceIntoScoped(scopedReply, unscopedReply, spec, seenOut, hiddenOut, false);
+    }
+
+    static boolean spliceIntoScoped(JSONObject scopedReply, JSONObject unscopedReply, RequestSpec spec,
+                                    Set<String> seenOut, Set<String> hiddenOut, boolean requireMatches)
+            throws JSONException {
         JSONObject scopedLayout = componentsOf(scopedReply);
         JSONObject unscopedLayout = componentsOf(unscopedReply);
         if (scopedLayout == null || unscopedLayout == null) return false;
@@ -294,7 +310,7 @@ final class NativeSearchReplay {
 
         JSONArray filteredEdges = filterResultEdges(unscopedMain.optJSONArray("edges"), spec.author, comments, media,
                 seenOut, scopedHasMore ? null : scopedIds, hiddenOut);
-        if (filteredEdges.length() == 0 && !scopedIds.isEmpty()) return false;
+        if (filteredEdges.length() == 0 && (requireMatches || !scopedIds.isEmpty())) return false;
         JSONArray preserved = new JSONArray();
         JSONArray scopedEdges = scopedMain.optJSONArray("edges");
         if (scopedEdges != null) {

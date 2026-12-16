@@ -154,6 +154,66 @@ public class NativeSearchReplayTest {
         assertTrue(spec.hasOtherScope);
     }
 
+    private static JSONObject commentChild(String id, String author) throws Exception {
+        return new JSONObject()
+                .put("__typename", "SearchComment")
+                .put("id", "comment:" + id)
+                .put("comment", new JSONObject()
+                        .put("id", id)
+                        .put("authorInfo", new JSONObject().put("__typename", "Redditor").put("name", author)));
+    }
+
+    private static JSONObject listEdge(JSONArray children) throws Exception {
+        return new JSONObject().put("node", new JSONObject()
+                .put("__typename", "SearchListComponent")
+                .put("presentation", new JSONObject().put("__typename", "SearchListComponentDefaultPresentation"))
+                .put("children", children));
+    }
+
+    @Test
+    public void replaysCommentsForAnyLiveProfileButOtherPanesOnlyWhenHidden() throws Exception {
+        NativeSearchReplay.RequestSpec comments = NativeSearchReplay.parseRequest(
+                requestPayload("maxwellhill", "bitcoin", "comments", null));
+        NativeSearchReplay.RequestSpec posts = NativeSearchReplay.parseRequest(
+                requestPayload("maxwellhill", "bitcoin", "posts", null));
+        assertTrue(NativeSearchReplay.shouldReplay(comments, false));
+        assertFalse(NativeSearchReplay.shouldReplay(posts, false));
+        assertTrue(NativeSearchReplay.shouldReplay(posts, true));
+        assertFalse(NativeSearchReplay.shouldReplay(null, true));
+    }
+
+    @Test
+    public void splicesCommentsForVisibleProfileAndKeepsNativeEmptyStateWhenReplayFindsNothing() throws Exception {
+        NativeSearchReplay.RequestSpec spec = NativeSearchReplay.parseRequest(
+                requestPayload("maxwellhill", "bitcoin", "comments", null));
+        JSONObject emptyState = new JSONObject().put("node", new JSONObject().put("__typename", "SearchErrorMessage"));
+        JSONObject scoped = layoutReply("/user/maxwellhill", "comments", "bitcoin",
+                new JSONArray().put(emptyState), false, false, null);
+        String before = scoped.toString();
+
+        JSONObject foreignOnly = layoutReply(null, "comments", "author:\"maxwellhill\" bitcoin",
+                new JSONArray().put(listEdge(new JSONArray().put(commentChild("t1_other", "someone_else")))),
+                true, false, "c1");
+        assertFalse(NativeSearchReplay.spliceIntoScoped(scoped, foreignOnly, spec, new HashSet<>(), null, true));
+        assertEquals(before, scoped.toString());
+
+        JSONObject unscoped = layoutReply(null, "comments", "author:\"maxwellhill\" bitcoin",
+                new JSONArray().put(listEdge(new JSONArray()
+                        .put(commentChild("t1_a", "MaxwellHill"))
+                        .put(commentChild("t1_other", "someone_else")))),
+                true, false, "c1");
+        Set<String> seen = new HashSet<>();
+        assertTrue(NativeSearchReplay.spliceIntoScoped(scoped, unscoped, spec, seen, null, true));
+        JSONObject main = NativeSearchReplay.componentsOf(scoped).getJSONObject("main");
+        JSONArray edges = main.getJSONArray("edges");
+        assertEquals(1, edges.length());
+        JSONArray kept = edges.getJSONObject(0).getJSONObject("node").getJSONArray("children");
+        assertEquals(1, kept.length());
+        assertEquals("t1_a", kept.getJSONObject(0).getJSONObject("comment").getString("id"));
+        assertEquals("tbx_ds:comments:c1", main.getJSONObject("pageInfo").getString("endCursor"));
+        assertEquals(1, seen.size());
+    }
+
     @Test
     public void splicesUnscopedMediaIntoScopedShellAndFiltersForeignOrAdItems() throws Exception {
         NativeSearchReplay.RequestSpec spec = NativeSearchReplay.parseRequest(

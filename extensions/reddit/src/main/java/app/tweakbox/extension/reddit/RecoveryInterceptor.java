@@ -218,7 +218,8 @@ final class RecoveryInterceptor implements Interceptor {
                         ? spec.withPane(search.comments ? "comments" : search.media ? "media" : "posts") : spec;
                 ActivityIndex index = owner.activity.existing(resolved.author, false);
                 boolean blocked = owner.activity.isViewerBlocked(resolved.author);
-                if (index != null && !index.unavailable && (index.filtered || blocked)) {
+                boolean hiddenProfile = index != null && (index.filtered || blocked);
+                if (index != null && !index.unavailable && NativeSearchReplay.shouldReplay(resolved, hiddenProfile)) {
                     original = withBody(original, reply.toString());
                     Request unscopedReq = jsonRequest(request,
                             NativeSearchReplay.buildUnscopedPayload(resolved, null).toString());
@@ -229,8 +230,9 @@ final class RecoveryInterceptor implements Interceptor {
                             JSONObject unscopedReply = readJson(unscopedResp);
                             Set<String> seen = new HashSet<>();
                             Set<String> hidden = new HashSet<>();
-                            if (unscopedReply != null && NativeSearchReplay.spliceIntoScoped(
-                                    reply, unscopedReply, resolved, seen, hidden)) {
+                            // A profile that hides nothing keeps Reddit's empty state and never gets hidden badges.
+                            if (unscopedReply != null && NativeSearchReplay.spliceIntoScoped(reply, unscopedReply,
+                                    resolved, seen, hiddenProfile ? hidden : null, !hiddenProfile)) {
                                 NativeSearchReplay.saveShell(owner, resolved, reply);
                                 for (String id : hidden) ActivityBadges.mark(id, ActivityBadges.Kind.HIDDEN);
                                 replayed = true;
