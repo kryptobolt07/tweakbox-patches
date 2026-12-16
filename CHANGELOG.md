@@ -1,3 +1,9 @@
+## [1.1.0-dev.30](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.29...v1.1.0-dev.30) (2026-12-16)
+
+### ✨ New Features
+
+* Allow six tabs in Reddit's navigation bar ([89424ab](https://github.com/kryptobolt07/tweakbox-patches/commit/89424ab8f30ea7d24590e1b8c3c5498be7d8b323))
+
 ## [1.1.0-dev.29](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.28...v1.1.0-dev.29) (2026-12-16)
 
 ### ✨ New Features
