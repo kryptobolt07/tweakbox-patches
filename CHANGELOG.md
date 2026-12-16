@@ -1,3 +1,9 @@
+## [1.1.0-dev.29](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.28...v1.1.0-dev.29) (2026-12-16)
+
+### ✨ New Features
+
+* Add Customize navigation bar patch for Reddit ([d09d43e](https://github.com/kryptobolt07/tweakbox-patches/commit/d09d43e0aa3dcf5599688c183da8a626b6ce8efd))
+
 ## [1.1.0-dev.28](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.27...v1.1.0-dev.28) (2026-12-16)
 
 ### 🐛 Bug Fixes

@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.1.0-dev.28** (`dev`) · **6 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.1.0-dev.29** (`dev`) · **7 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -10,6 +10,7 @@
 
 | Patch | Details |
 |---|---|
+| **Customize navigation bar** | Adds options to reorder, hide and add tabs in the bottom navigation bar, including Chat. |
 | **Hide app update prompts** | Stops Reddit from opening Google Play's full-screen update page when the app starts. |
 | **Open blocked profiles directly** | Adds a checkbox and a setting to open profiles you blocked without Reddit's warning screen. |
 | **Recover hidden and deleted content** | Finds public profile activity and optionally restores comments, accounts and community posts from Arctic Shift. |
