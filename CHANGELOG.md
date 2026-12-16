@@ -1,3 +1,9 @@
+## [1.1.0-dev.27](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.26...v1.1.0-dev.27) (2026-12-16)
+
+### ✨ New Features
+
+* Add Open blocked profiles directly patch for Reddit ([69e972f](https://github.com/kryptobolt07/tweakbox-patches/commit/69e972fa78f1f48e663a740ab77c9ea7686e216f))
+
 ## [1.1.0-dev.26](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.25...v1.1.0-dev.26) (2026-12-16)
 
 ### ✨ New Features
