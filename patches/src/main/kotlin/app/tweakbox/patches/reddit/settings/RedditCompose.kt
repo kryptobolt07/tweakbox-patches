@@ -64,6 +64,7 @@ internal fun wireRedditCompose() {
     }
     wireToggleRow(composer)
     wireEntryRow(composer)
+    wireCheckbox(composer)
     val androidView = ComposeAndroidViewFingerprint.originalMethod
     replaceBridge(COMPOSE, "renderAndroidView", 6) {
         """
@@ -146,6 +147,31 @@ private fun wireEntryRow(composer: String) {
             const/16 v11, 0x1cc
             :plain
             invoke-static/range {v0 .. v11}, $row
+            return-void
+        """
+    }
+}
+
+private fun wireCheckbox(composer: String) {
+    val checkbox = Fingerprint(
+        strings = listOf("Checkbox"),
+        parameters = listOf("Z", CALLBACK, "L", "Z", SLOT, "L", composer, "I", "I"),
+        returnType = "V",
+    ).originalMethod
+    // Checked state, change and label are given. Reddit's defaults for modifier, enabled and theme.
+    replaceBridge(COMPOSE, "renderCheckbox", 9) {
+        """
+            move/from16 v0, p0
+            move-object/from16 v1, p1
+            const/4 v2, 0
+            const/4 v3, 0
+            move-object/from16 v4, p2
+            const/4 v5, 0
+            move-object/from16 v6, p3
+            check-cast v6, $composer
+            const/4 v7, 0
+            const/16 v8, 0x2c
+            invoke-static/range {v0 .. v8}, $checkbox
             return-void
         """
     }

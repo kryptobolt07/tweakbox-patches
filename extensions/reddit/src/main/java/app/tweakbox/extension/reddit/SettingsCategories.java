@@ -11,6 +11,7 @@ final class SettingsCategories {
     private static final String CHAT = ChatSearchUi.PREFIX + "settings_section";
     private static final String RECOVERY = "tweakbox_reddit_recovery_settings_section";
     private static final String SIGNED_OUT = "tweakbox_reddit_signed_out_settings_section";
+    private static final String BLOCKED = "tweakbox_reddit_blocked_settings_section";
     private static final String UPDATES = "tweakbox_reddit_updates_settings_section";
 
     private SettingsCategories() {}
@@ -19,6 +20,7 @@ final class SettingsCategories {
         add(page, list, CHAT, "page_chats", "icon_chat", SettingsCategories::chats);
         add(page, list, RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery);
         add(page, list, SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut);
+        add(page, list, BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked);
         add(page, list, UPDATES, "page_updates", "icon_download", SettingsCategories::updates);
     }
 
@@ -52,6 +54,10 @@ final class SettingsCategories {
     private static void signedOut(SettingsPage page, LinearLayout list) {
         View row = SignedOutCompose.settingsRow(page.activity);
         list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private static void blocked(SettingsPage page, LinearLayout list) {
+        list.addView(page.toggle("open_blocked", ExtraFeatures.OPEN_BLOCKED));
     }
 
     private static void updates(SettingsPage page, LinearLayout list) {

@@ -4,6 +4,7 @@
     <string name="tweakbox_reddit_settings_page_chats">Chats</string>
     <string name="tweakbox_reddit_settings_page_recovery">Hidden and deleted content</string>
     <string name="tweakbox_reddit_settings_page_signed_out">Signed-out view</string>
+    <string name="tweakbox_reddit_settings_page_blocked">Blocked profiles</string>
     <string name="tweakbox_reddit_settings_page_updates">App updates</string>
     <string name="tweakbox_reddit_settings_back">Back</string>
     <string name="tweakbox_reddit_settings_chat_search">Search chat messages</string>

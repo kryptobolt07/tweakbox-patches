@@ -20,6 +20,9 @@ final class ExtraFeatures {
     /** Keeps Google Play's update page closed. */
     static final String HIDE_UPDATE_PROMPT = "hide_update_prompt";
 
+    /** Opens profiles the viewer blocked without Reddit's "You have blocked" screen. Starts off. */
+    static final String OPEN_BLOCKED = "open_blocked_profiles";
+
     private static volatile Context app;
     private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -60,7 +63,8 @@ final class ExtraFeatures {
 
     /** Applying a patch is the user's choice to have it, so features start on. The archive waits for consent. */
     static boolean startsOn(String key) {
-        return !COMMUNITIES.equals(key) && !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key);
+        return !COMMUNITIES.equals(key) && !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key)
+                && !OPEN_BLOCKED.equals(key);
     }
 
     private static SharedPreferences preferences() {

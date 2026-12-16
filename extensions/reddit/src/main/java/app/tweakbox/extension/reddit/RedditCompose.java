@@ -27,6 +27,10 @@ final class RedditCompose {
     static void renderToggle(Function2<Object, Integer, Object> title, boolean checked,
                              Function1<Boolean, Object> change, Object composer) { throw new AssertionError(); }
 
+    /** Reddit's checkbox with a label slot. */
+    static void renderCheckbox(boolean checked, Function1<Boolean, Object> change,
+                               Function2<Object, Integer, Object> label, Object composer) { throw new AssertionError(); }
+
     static void renderAndroidView(Function1<Context, View> factory, Function1<View, Object> update,
                                   Object composer) { throw new AssertionError(); }
 
