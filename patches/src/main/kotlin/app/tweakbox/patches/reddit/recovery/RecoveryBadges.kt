@@ -51,22 +51,7 @@ internal fun installRecoveryBadges() {
         insn.opcode == Opcode.SGET_OBJECT && (insn as OneRegisterInstruction).registerA == modReg
     }.let { (it as ReferenceInstruction).reference as FieldReference }
 
-    // Resolve LayoutWeightElement(float, boolean) directly from CreditBar Composable (which uses Modifier.weight(1.0f)),
-    // and Modifier.then(Modifier) directly from the Modifier interface.
     val barMatch = CreditBarComposableFingerprint.match()
-    val barInsns = barMatch.method.instructions.toList()
-    val weightCtorRef = barInsns.first { insn ->
-        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
-        insn.opcode == Opcode.INVOKE_DIRECT && ref != null && ref.name == "<init>" &&
-            ref.parameterTypes == listOf("F", "Z")
-    }.let { (it as ReferenceInstruction).reference as MethodReference }
-    val weightElementType = weightCtorRef.definingClass
-    val weightThenMethod = Fingerprint(
-        definingClass = modifierType,
-        parameters = listOf(modifierType),
-        returnType = modifierType,
-    ).originalMethod
-
     val tintMethod = CreditBarModerationTintFingerprint.match().originalMethod
 
     wireBadgeBridges(
@@ -77,8 +62,6 @@ internal fun installRecoveryBadges() {
         composerType = composerType,
         widthMethod = widthMethod,
         spacerMethod = spacerMethod,
-        weightElementType = weightElementType,
-        weightThenMethod = weightThenMethod,
         tintMethod = tintMethod,
     )
     hookCommentRowBadges(rowMatch.method, rowMatch.originalMethod, iconIdx, tintReg, modReg)
@@ -93,8 +76,6 @@ private fun wireBadgeBridges(
     composerType: String,
     widthMethod: MethodReference,
     spacerMethod: MethodReference,
-    weightElementType: String,
-    weightThenMethod: MethodReference,
     tintMethod: MethodReference,
 ) {
     replaceSignedOutBridge(BADGES, "newIconSpec", locals = 2) {
@@ -106,18 +87,15 @@ private fun wireBadgeBridges(
         """
     }
     // renderRightAlignedCommentIcon(long packedSizeDp [p0,p1], int resId [p2], String desc [p3], long tint [p4,p5], Object modifier [p6], Object composer [p7])
-    // Emits Spacer(Modifier.weight(1.0f)) followed by a crisp 14dp Icon aligned to the trailing right edge.
+    // Emits an 8dp spacer followed by a crisp 14dp Icon right after the comment score (avoids colliding with the subreddit name's weight(1f, fill=false)).
     replaceSignedOutBridge(BADGES, "renderRightAlignedCommentIcon", locals = 9) {
         """
             move-object/from16 v6, p7
             check-cast v6, $composerType
             move-object/from16 v2, p6
             check-cast v2, $modifierType
-            new-instance v0, $weightElementType
-            const/high16 v1, 0x3f800000
-            const/4 v3, 0x1
-            invoke-direct {v0, v1, v3}, $weightElementType-><init>(FZ)V
-            invoke-interface {v2, v0}, $weightThenMethod
+            const/high16 v0, 0x41000000
+            invoke-static {v2, v0}, $widthMethod
             move-result-object v0
             invoke-static {v6, v0}, $spacerMethod
             new-instance v0, $iconSpecType

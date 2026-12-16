@@ -32,4 +32,22 @@ public class ArchiveStoreTest {
         for (int i = 0; i < ArchiveStore.KEEP + 5; i++) store.write("https://example.test/" + i, new JSONArray());
         assertEquals(ArchiveStore.KEEP, temporary.getRoot().toPath().resolve("trim").toFile().list().length);
     }
+
+    @Test public void coldPostLookupSharesFeedDataOnlyWithSameOwner() throws Exception {
+        File folder = temporary.newFolder("pages");
+        String owner = ArchiveStore.digest("a") + "-";
+        ArchiveStore store = new ArchiveStore(folder, owner);
+        String address = "https://example.test/api/posts/search?limit=10";
+        store.write(address, new JSONArray().put(new JSONObject().put("id", "abc")));
+        long now = System.currentTimeMillis();
+        ArchiveStore cold = new ArchiveStore(folder, owner);
+        assertEquals("abc", cold.post("abc", now).getString("id"));
+        assertNull(cold.post("xyz", now));
+        ArchiveStore other = new ArchiveStore(folder, ArchiveStore.digest("b") + "-");
+        assertNull(other.post("abc", now));
+        assertNull(other.read(address, now));
+        assertNull(cold.post("abc", now + ArchiveStore.KEEP_MS + 60000));
+        store.clear();
+        assertNull(new ArchiveStore(folder, owner).post("abc", now));
+    }
 }

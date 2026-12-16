@@ -117,12 +117,18 @@ final class ProfileSearch {
             JSONObject row = new JSONObject().put("author", name).put("author_fullname", author.opt("id"))
                     .put("id", item.opt("id")).put("created_utc", created).put("subreddit", community)
                     .put("score", item.opt("score")).put("link_id", post.opt("id"))
+                    .put("subreddit_id", sub.opt("id")).put("over_18", post.optBoolean("isNsfw"))
+                    .put("spoiler", post.optBoolean("isSpoiler"))
                     .put(comments ? "link_title" : "title", post.opt(comments ? "title" : "postTitle"));
             if (content != null) {
                 row.put(comments ? "body" : "selftext", content.opt("markdown"));
                 if (!comments && !content.isNull("preview")) row.put("preview_text", content.optString("preview", ""));
             }
-            if (!comments) copyRichPostFields(row, post, sub);
+            if (!comments) {
+                copyRichPostFields(row, post, sub);
+                row.put("public_post", post);
+            }
+            else row.put("post_info", post).put("public_comment", item);
             result.records.add(row);
         }
         JSONObject info = page.optJSONObject("pageInfo");

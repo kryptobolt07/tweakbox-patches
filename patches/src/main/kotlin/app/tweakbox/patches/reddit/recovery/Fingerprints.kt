@@ -19,20 +19,6 @@ internal object SearchCommentsFingerprint : Fingerprint(
     strings = listOf("SearchComments"),
 )
 
-internal const val QUERY = "Lcom/reddit/domain/model/search/Query;"
-internal const val CORRELATION = "Lcom/reddit/domain/model/search/SearchCorrelation;"
-
-internal object ProfileSearchClickFingerprint : Fingerprint(
-    definingClass = "Lcom/reddit/profile/model/detailspage/handler/OnSearchClickEventHandler\$handleEvent\$2\$1;",
-    name = "invokeSuspend",
-    filters = listOf(
-        methodCall(
-            parameters = listOf("L", "Landroid/content/Context;", QUERY, CORRELATION),
-            returnType = "V",
-        ),
-    ),
-)
-
 internal const val MOD_STATUS = "Lcom/reddit/ui/compose/ds/CreditBarModerationStatus;"
 internal const val CREDIT_BAR_APPEARANCE = "Lcom/reddit/ui/compose/ds/CreditBarAppearance;"
 internal const val CREDIT_BAR_ACTION_PLACEMENT = "Lcom/reddit/ui/compose/ds/CreditBarActionPlacement;"

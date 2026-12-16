@@ -49,22 +49,30 @@ final class ActivityHeaders {
     }
 
     static JSONObject community(String name, String id, String label, long earliest) throws JSONException {
-        return community(name, id, label, earliest, null);
+        return community(name, id, label, earliest, null, false);
+    }
+
+    /** Whether most of a community's archived posts are marked NSFW, for communities with no record of their own. */
+    static boolean mostlyNsfw(java.util.List<JSONObject> posts) {
+        if (posts == null || posts.isEmpty()) return false;
+        int nsfw = 0;
+        for (JSONObject post : posts) if (post.optBoolean("over_18")) nsfw++;
+        return nsfw * 2 > posts.size();
     }
 
     /**
      * A closed community's header as Reddit sends a live one ({@code SubredditInfoByName}), from the archive's record
      * of it: its own title, description, icon, banner, colour, age and member count.
      */
-    static JSONObject community(String name, String id, String label, long earliest, JSONObject meta)
-            throws JSONException {
+    static JSONObject community(String name, String id, String label, long earliest, JSONObject meta,
+                                boolean flairs) throws JSONException {
         String displayName = name;
         String title = name;
         String description = "";
         String markdown = "";
         double subscribers = 0;
         long created = earliest;
-        boolean nsfw = false;
+        boolean mature = false;
         String icon = null, banner = null, mobileBanner = null, primaryColor = null;
         if (meta != null) {
             String metaName = meta.optString("display_name", "").trim();
@@ -76,7 +84,7 @@ final class ActivityHeaders {
             subscribers = Math.max(0, meta.optDouble("subscribers", 0));
             long metaCreated = meta.optLong("created_utc", 0);
             if (metaCreated > 0) created = metaCreated;
-            nsfw = meta.optBoolean("over18") || meta.optBoolean("over_18");
+            mature = meta.optBoolean("over18") || meta.optBoolean("over_18");
             icon = nonEmpty(ActivityCards.sanitizeRedditUrl(meta.optString("community_icon", "")));
             if (icon == null) icon = nonEmpty(ActivityCards.sanitizeRedditUrl(meta.optString("icon_img", "")));
             banner = nonEmpty(ActivityCards.sanitizeRedditUrl(meta.optString("banner_background_image", "")));
@@ -111,13 +119,15 @@ final class ActivityHeaders {
                 .put("featureVariants", new JSONArray())
                 .put("id", id)
                 .put("interstitialWarningMessage", JSONObject.NULL)
-                .put("isChannelsEnabled", false)
+                // With post flairs, Reddit shows its filter button and flair chips above the feed (post channels).
+                .put("isChannelsEnabled", flairs)
                 .put("isContributor", false)
                 .put("isCrosspostingAllowed", false)
                 .put("isFavorite", false)
                 .put("isMediaInCommentsSettingShown", false)
                 .put("isMuted", false)
-                .put("isNsfw", nsfw)
+                // Only the synthetic header controls the extra community interstitial.
+                .put("isNsfw", mature && NsfwPolicy.hidden())
                 .put("isPostingRestricted", true)
                 .put("isQuarantined", false)
                 .put("isSpoilerAvailable", false)
@@ -129,7 +139,7 @@ final class ActivityHeaders {
                 .put("notificationLevel", JSONObject.NULL)
                 .put("originalContentCategories", new JSONArray())
                 .put("path", "/r/" + displayName + "/")
-                .put("postFlairSettings", new JSONObject().put("isEnabled", false))
+                .put("postFlairSettings", new JSONObject().put("isEnabled", flairs))
                 .put("prefixedName", "r/" + displayName)
                 .put("publicDescriptionText", description)
                 .put("quarantineMessage", JSONObject.NULL)
@@ -137,7 +147,7 @@ final class ActivityHeaders {
                 .put("subscribersCount", subscribers)
                 .put("taxonomy", new JSONObject().put("taxonomyTopics", new JSONArray()))
                 .put("title", title)
-                .put("type", "ARCHIVED")
+                .put("type", "PUBLIC")
                 .put("welcomePage", JSONObject.NULL)
                 .put("whitelistStatus", JSONObject.NULL)
                 .put("wiki", JSONObject.NULL);

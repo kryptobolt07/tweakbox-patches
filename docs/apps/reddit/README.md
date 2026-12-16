@@ -1,7 +1,7 @@
 # Reddit
 
 - **App:** `com.reddit.frontpage`
-- **Updated:** `2026-12-15`
+- **Updated:** `2026-12-16`
 - **Verified:** `2026.49.0`
 - **Summary:** Reddit Android 2026.49.0 (APKM), with experimental chat search, six feature briefs and shared Matrix research.
 - **Compatibility:** `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
@@ -37,7 +37,9 @@ Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/
 
 `TweakboxNetwork` and `AppContext` are shared by recovery and Signed-Out View. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomMotion` supplies the two chat motion curves. `ChatRoomCapture` captures the exiting chat during results restoration.
 
-`ProfileSearch.kt` hooks the profile search click (planned to be retired in favor of projecting into Reddit's native Search screen). `ProfileSearch.java` uses Reddit’s own persisted operation IDs. `ActivityRecovery`, `ActivityHeaders`, `ActivityRows`, `ActivityCards`, `ActivityBadges` and `ActivityFilters` adapt profile/community replies, build native SDUI `CellGroup` cards, draw native Compose status icons, and augment the native `Feed Options` bottom sheet (`RecoveryBadges.kt`, `FeedOptionsPatch.kt`). `ActivityIndex` shares reads and merges rows.
+`NativeSearch` merges scoped `DynamicSearch` results in Reddit's original screen. `SearchRows` creates its list children and navigation behaviors. `ProfileSearch.java` uses Reddit’s own persisted operation IDs. `ActivityRecovery`, `ActivityHeaders`, `ActivityRows`, `ActivityCards`, `ActivityBadges` and `ActivityFilters` adapt profile/community replies, build native SDUI `CellGroup` cards, draw native Compose status icons, and augment the native `Feed Options` bottom sheet (`RecoveryBadges.kt`, `FeedOptionsPatch.kt`). `ActivityIndex` shares reads and merges rows.
+
+`ArchivePages`, `ArchiveModel`, `ArchiveMedia`, `ArchiveComments` and `RichText` supply native post details, media, reply trees and local More cursors. `ArchiveStore` indexes cached pages by post ID. `NsfwPolicy` observes account display preferences. `AuthorIcons` batches lookups and `CommunityPages` handles style and flair replies. `JoinButtons.kt` calls `ReadOnlyCommunities` on confirmed archive surfaces.
 
 ## Targets & packaging
 

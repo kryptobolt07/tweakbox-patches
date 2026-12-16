@@ -34,14 +34,18 @@ final class ActivityRecovery {
                 return t;
             });
 
-    ActivityIndex index(String name) {
+    ActivityIndex index(String name) { return index(name, false); }
+
+    ActivityIndex index(String name, boolean community) {
         synchronized (indexes) {
-            return indexes.computeIfAbsent(key(name, false), ignored -> new ActivityIndex());
+            return indexes.computeIfAbsent(key(name, community), ignored -> new ActivityIndex());
         }
     }
 
-    void invalidate() {
-        synchronized (indexes) { for (ActivityIndex index : indexes.values()) index.notifyChanged(); }
+    boolean hasSearchData() { return !indexes.isEmpty(); }
+
+    ActivityIndex existing(String name, boolean community) {
+        return indexes.get(key(name, community));
     }
 
     void markViewerBlocked(String name) {
@@ -58,7 +62,7 @@ final class ActivityRecovery {
         });
     }
 
-    private static final class Scope {
+    static final class Scope {
         final String id;
         final boolean archived;
         final boolean filtered;
@@ -66,6 +70,20 @@ final class ActivityRecovery {
         private List<JSONObject> first;
         private boolean comments;
         String communityIcon;
+        /** A closed community's record (Reddit's or the archive's) and the post flairs seen in its archived posts. */
+        volatile JSONObject meta;
+        volatile String name;
+        final Map<String, JSONObject> flairs = new java.util.concurrent.ConcurrentHashMap<>();
+
+        void learnFlairs(List<JSONObject> rows) {
+            if (rows == null) return;
+            for (JSONObject row : rows) {
+                String id = row.optString("link_flair_template_id", "");
+                String text = row.isNull("link_flair_text") ? "" : row.optString("link_flair_text", "").trim();
+                if (!id.matches("[A-Za-z0-9-]{8,64}") || text.isEmpty() || flairs.size() >= 40) continue;
+                flairs.putIfAbsent(id, row);
+            }
+        }
 
         Scope(String id, boolean archived, boolean filtered) {
             this.id = id;
@@ -84,14 +102,22 @@ final class ActivityRecovery {
         final String search;
         final long boundary;
         final boolean ascending;
+        /** Post flair template ids a community feed is limited to (Reddit's flair chips), or null for all. */
+        final java.util.Set<String> flairs;
 
         Cursor(String op, String name, Scope scope, String search, long boundary, boolean ascending) {
+            this(op, name, scope, search, boundary, ascending, null);
+        }
+
+        Cursor(String op, String name, Scope scope, String search, long boundary, boolean ascending,
+               java.util.Set<String> flairs) {
             this.op = op;
             this.name = name;
             this.scope = scope;
             this.search = search;
             this.boundary = boundary;
             this.ascending = ascending;
+            this.flairs = flairs;
         }
     }
 
@@ -100,6 +126,71 @@ final class ActivityRecovery {
         String nextCursor;
         boolean exhausted;
         final List<JSONObject> pending = new ArrayList<>();
+    }
+
+    /** A closed community shown from the archive this session, or null. */
+    Scope archivedCommunity(String name) {
+        if (name == null) return null;
+        Scope scope = scopes.get(key(name, true));
+        return scope != null && scope.archived ? scope : null;
+    }
+
+    /** Side replies can race the unavailable header. Never initiate a lookup or wait for live communities. */
+    Scope awaitArchivedCommunity(String name) {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(1200);
+        synchronized (scopes) {
+            while (archivedCommunity(name) == null) {
+                long left = deadline - System.nanoTime();
+                if (left <= 0) return null;
+                try {
+                    java.util.concurrent.TimeUnit.NANOSECONDS.timedWait(scopes, left);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            }
+            return archivedCommunity(name);
+        }
+    }
+
+    /** Whether a {@code t5_} id or community name belongs to a closed community shown from the archive. */
+    boolean isArchivedCommunity(String idOrName) {
+        if (idOrName == null || idOrName.isEmpty()) return false;
+        if (AuthorIcons.isClosedCommunity(idOrName)) return true;
+        String value = idOrName.startsWith("r/") ? idOrName.substring(2) : idOrName;
+        synchronized (scopes) {
+            for (Map.Entry<String, Scope> entry : scopes.entrySet()) {
+                Scope scope = entry.getValue();
+                if (!scope.archived || !entry.getKey().startsWith("r/")) continue;
+                if (value.equalsIgnoreCase(scope.id) || ("r/" + value).equalsIgnoreCase(entry.getKey())) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The name of the closed community with this {@code t5_} id shown from the archive, or null. */
+    String communityName(String id) {
+        synchronized (scopes) {
+            for (Map.Entry<String, Scope> entry : scopes.entrySet()) {
+                if (entry.getValue().archived && id.equalsIgnoreCase(entry.getValue().id)
+                        && entry.getKey().startsWith("r/")) return entry.getKey().substring(2);
+            }
+        }
+        return null;
+    }
+
+    /** The post flair template ids a community feed request is limited to, or null. */
+    static java.util.Set<String> flairFilter(JSONObject vars) {
+        JSONObject context = vars == null ? null : vars.optJSONObject("feedContextInput");
+        JSONObject filters = context == null ? null : context.optJSONObject("feedFilters");
+        JSONArray allow = filters == null ? null : filters.optJSONArray("flairAllowList");
+        if (allow == null || allow.length() == 0) return null;
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (int i = 0; i < allow.length(); i++) {
+            String id = allow.optString(i, "");
+            if (!id.isEmpty()) ids.add(id);
+        }
+        return ids.isEmpty() ? null : ids;
     }
 
     static boolean feed(String op) { return COMMENTS.equals(op) || POSTS.equals(op) || FEED.equals(op); }
@@ -153,9 +244,13 @@ final class ActivityRecovery {
                     preserved.put(orig.optJSONObject(0));
                 }
             }
+            if (community && archived && preserved.length() == 0) {
+                // Keep Feed Options reachable even when Reddit suppresses post channels.
+                preserved.put(new JSONObject().put("__typename", "FeedElementEdge").put("node", ActivityRows.sortGroup(name)));
+            }
             Scope useScope = scope != null ? scope : new Scope(null, archived, false);
             JSONObject replacement = new JSONObject().put("edges", preserved);
-            Cursor start = new Cursor(op, name, useScope, null, 0, oldestFirst);
+            Cursor start = new Cursor(op, name, useScope, null, 0, oldestFirst, community ? flairFilter(vars) : null);
             if (!archive.active() || !history(archive, start, replacement, filter)) return false;
             if (archived) {
                 data.put(parent(op), ActivityRows.page(op, useScope.id, replacement).get(parent(op)));
@@ -195,8 +290,7 @@ final class ActivityRecovery {
         if (!community && firstPage) {
             ActivityIndex index = index(name);
             filtered |= index.filtered;
-            index.hidden(COMMENTS.equals(op), empty && filtered);
-            index.notifyChanged();
+            if (filtered) index.filtered = true;
         }
         String streamKey = op + "/" + key;
         if (firstPage) streams.remove(streamKey);
@@ -350,7 +444,7 @@ final class ActivityRecovery {
         }
         Scope scope = new Scope(id, true, false);
         java.util.concurrent.Future<JSONObject> metaFuture = community
-                ? META_POOL.submit(() -> archive.community(name)) : null;
+                ? META_POOL.submit(() -> archive.community(name, id)) : null;
         scope.first = records(archive, new Cursor(community ? FEED : POSTS, name, scope, null, 0, false));
         if (scope.first.isEmpty() && !community && archive.active()) {
             scope.comments = true;
@@ -365,11 +459,17 @@ final class ActivityRecovery {
         JSONObject meta = null;
         if (metaFuture != null) {
             try {
-                meta = metaFuture.get(4000, java.util.concurrent.TimeUnit.MILLISECONDS);
-            } catch (Exception ignored) {
-                metaFuture.cancel(true);
+                meta = metaFuture.get(250, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.TimeoutException pending) {
+                // Optional art can finish for the style request or a later visit.
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return false;
+            } catch (java.util.concurrent.ExecutionException unavailable) {
+                // Keep the native default artwork.
             }
         }
+        if (community && meta == null) meta = AuthorIcons.community(name);
         if (meta != null) {
             String icon = ActivityCards.sanitizeRedditUrl(meta.optString("community_icon", ""));
             if (icon.isEmpty()) icon = ActivityCards.sanitizeRedditUrl(meta.optString("icon_img", ""));
@@ -379,30 +479,55 @@ final class ActivityRecovery {
                 ? "deleted_account" : "unavailable_account";
         String label = RecoveryInterceptor.label(status) + " · " + RecoveryInterceptor.label("archive_header");
         if (community && meta == null) meta = ActivityHeaders.fromPosts(scope.first);
-        data.put(field, community ? ActivityHeaders.community(name, id, null, earliest, meta)
+        if (community) {
+            scope.meta = meta;
+            scope.name = name;
+            scope.learnFlairs(scope.first);
+            if (meta != null && !meta.has("over18") && !meta.has("over_18")) meta.put("over18", ActivityHeaders.mostlyNsfw(scope.first));
+        }
+        data.put(field, community ? ActivityHeaders.community(name, id, null, earliest, meta, !scope.flairs.isEmpty())
                 : ActivityHeaders.account(name, id, label, earliest, scope.comments ? 0 : scope.first.size(),
                 scope.comments ? scope.first.size() : 0));
-        scopes.put(key, scope);
+        synchronized (scopes) {
+            scopes.put(key, scope);
+            scopes.notifyAll();
+        }
         return true;
     }
 
-    private static List<JSONObject> records(Archive archive, Cursor from) throws Exception {
+    /** Archive rows Reddit can show, plus the size and oldest time of the raw page, which decide paging. */
+    private static final class Batch extends ArrayList<JSONObject> {
+        int raw;
+        long last;
+        /** Whether the archive's page was full, so another may follow. */
+        boolean full;
+    }
+
+    private static Batch records(Archive archive, Cursor from) throws Exception {
         boolean community = FEED.equals(from.op);
         boolean comments = COMMENTS.equals(from.op);
+        Batch rows = new Batch();
         if (!community && !from.ascending) {
             ActivityIndex.Page page = archive.activity.index(from.name).load(archive, from.name, comments,
                     ActivityIndex.Source.ARCHIVE, from.boundary > 0 ? Long.toString(from.boundary) : null);
-            return page == null ? Collections.emptyList() : page.rows;
+            if (page == null) return rows;
+            rows.addAll(page.rows);
+            rows.raw = page.rows.size();
+            rows.full = page.next != null;
+            rows.last = page.rows.isEmpty() ? 0 : page.rows.get(page.rows.size() - 1).optLong("created_utc");
+            return rows;
         }
         List<JSONObject> raw = archive.page(comments ? Archive.Kind.COMMENT : Archive.Kind.POST,
                 community ? null : from.name, community ? from.name : null, from.boundary, from.ascending);
-        List<JSONObject> rows = new ArrayList<>();
         if (raw == null) return rows;
+        rows.raw = raw.size();
+        rows.full = raw instanceof Archive.Records ? ((Archive.Records) raw).full() : raw.size() >= Archive.PAGE;
         for (JSONObject row : raw) {
+            long created = row.optLong("created_utc");
+            if (created > 0) rows.last = created;
             if (!ActivityRows.eligible(row, from.name, community, from.scope.id)) continue;
             if (community && from.scope.id != null && !row.isNull("subreddit_id")
                     && !from.scope.id.equalsIgnoreCase(row.optString("subreddit_id"))) continue;
-            long created = row.optLong("created_utc");
             if (from.boundary > 0 && (from.ascending ? created <= from.boundary : created >= from.boundary)) continue;
             if (comments ? ProfileRecovery.node(row, null) != null : ActivityRows.post(row, "") != null) rows.add(row);
         }
@@ -416,24 +541,36 @@ final class ActivityRecovery {
         List<JSONObject> collected = new ArrayList<>();
         long boundary = from.boundary;
         boolean hasMore = false;
-        int maxPages = filter != null && filter.filtersItems() ? MAX_PAGES_PER_STEP : 1;
+        int maxPages = from.flairs != null ? MAX_PAGES_PER_STEP * 2 : MAX_PAGES_PER_STEP;
         for (int p = 0; p < maxPages && archive.active() && !Archive.coolingDown(); p++) {
-            List<JSONObject> rows = (p == 0 && boundary == 0 && !from.ascending) ? from.scope.peek(comments) : null;
-            if (rows == null) rows = records(archive, new Cursor(from.op, from.name, from.scope, null, boundary, from.ascending));
-            if (rows.isEmpty()) {
+            List<JSONObject> first = (p == 0 && boundary == 0 && !from.ascending) ? from.scope.peek(comments) : null;
+            Batch rows = first instanceof Batch ? (Batch) first
+                    : records(archive, new Cursor(from.op, from.name, from.scope, null, boundary, from.ascending));
+            if (rows.raw == 0 || rows.last <= 0) {
                 hasMore = false;
                 break;
             }
-            collected.addAll(rows);
-            long lastTime = rows.get(rows.size() - 1).getLong("created_utc");
-            hasMore = rows.size() >= Archive.PAGE && lastTime != boundary;
-            boundary = lastTime;
-            if (!hasMore || countMatching(collected, comments, filter, ActivityBadges.Kind.ARCHIVE) >= TARGET_ROWS_PER_STEP) {
+            if (community) from.scope.learnFlairs(rows);
+            if (from.flairs == null) {
+                collected.addAll(rows);
+            } else {
+                for (JSONObject row : rows) {
+                    if (from.flairs.contains(row.optString("link_flair_template_id"))) collected.add(row);
+                }
+            }
+            // Page on the archive's own page, not on the rows left after filtering, or a page of removed posts ends the feed.
+            hasMore = rows.full && rows.last != boundary;
+            boundary = rows.last;
+            if (!hasMore || (!collected.isEmpty() && countMatching(collected, comments, filter, ActivityBadges.Kind.ARCHIVE)
+                    >= (filter != null && filter.filtersItems() ? TARGET_ROWS_PER_STEP : 1))) {
                 break;
             }
         }
-        if (collected.isEmpty() || !archive.active()) return false;
-        String next = hasMore ? remember(new Cursor(from.op, from.name, from.scope, null, boundary, from.ascending)) : null;
+        if (!archive.active() || (collected.isEmpty() && (!hasMore || from.flairs == null))) return false;
+        String next = hasMore ? remember(new Cursor(from.op, from.name, from.scope, null, boundary, from.ascending,
+                from.flairs)) : null;
+        ActivityIndex historyIndex = index(from.name, community);
+        for (JSONObject row : collected) historyIndex.add(row, comments, ActivityIndex.Source.ARCHIVE);
         return ActivityRows.append(connection, collected, comments, community, from.scope.communityIcon,
                 ActivityBadges.Kind.ARCHIVE, next, filter);
     }

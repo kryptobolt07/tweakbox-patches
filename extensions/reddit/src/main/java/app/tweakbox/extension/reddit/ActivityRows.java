@@ -38,6 +38,7 @@ final class ActivityRows {
 
     static JSONObject post(JSONObject row, boolean communityFeed, String fallbackSubIcon, ActivityBadges.Kind badge)
             throws JSONException {
+        if (!NsfwPolicy.visible(row)) return null;
         ArchiveModel.Where where = ArchivePages.where(Archive.session(), row);
         if (where.icon == null && fallbackSubIcon != null) {
             where = new ArchiveModel.Where(where.id, where.name, fallbackSubIcon, where.color, where.nsfw);
@@ -94,6 +95,14 @@ final class ActivityRows {
             nativeEdges.add(edge);
             nativeTimes.add(edgeTime(node, comments));
         }
+        if (!comments && !communityFeed) {
+            java.util.Map<String, String> communities = new java.util.LinkedHashMap<>();
+            for (JSONObject row : rows) {
+                String subId = row.optString("subreddit_id", "");
+                if (subId.matches("t5_[a-z0-9]{1,13}")) communities.put(subId, row.optString("subreddit", ""));
+            }
+            AuthorIcons.prefetchCommunityIdsCurrent(communities);
+        }
         if (!comments && communityFeed) {
             java.util.Set<String> authors = new java.util.LinkedHashSet<>();
             for (JSONObject row : rows) authors.add(row.optString("author"));
@@ -117,7 +126,8 @@ final class ActivityRows {
             String group = node.optString("groupId", id);
             if (seen.contains(group) || !seen.add(id)) continue;
             seen.add(group);
-            if (effectiveBadge != null) ActivityBadges.mark(id, effectiveBadge);
+            // Reddit's header hooks look recovered posts up by their t3_ fullname (the group id), not the card id.
+            if (effectiveBadge != null) ActivityBadges.mark(group, effectiveBadge);
             JSONObject edge = new JSONObject().put("node", node);
             if (!comments) edge.put("__typename", "FeedElementEdge");
             addedEdges.add(edge);
@@ -149,6 +159,18 @@ final class ActivityRows {
         }
         if (!comments) connection.put("dist", edges.length());
         return true;
+    }
+
+    /** Reddit's sort bar row ({@code SortCell}) at the top of a community feed. */
+    static JSONObject sortGroup(String community) throws JSONException {
+        String key = "sort_" + community.toLowerCase(java.util.Locale.ROOT);
+        JSONObject cell = new JSONObject().put("__typename", "SortCell").put("id", ArchiveModel.cellId("SortCell", key))
+                .put("isModerator", false).put("layoutOptions", JSONObject.NULL);
+        return new JSONObject().put("__typename", "CellGroup").put("adPayload", JSONObject.NULL)
+                .put("aiDisclosure", JSONObject.NULL).put("cells", new JSONArray().put(cell))
+                .put("crosspostCells", new JSONArray().put(new JSONObject().put("__typename", "SortCell")))
+                .put("groupId", key).put("groupRecommendationContext", JSONObject.NULL)
+                .put("id", ArchiveModel.groupId(key)).put("payload", JSONObject.NULL);
     }
 
     static boolean isSortEdge(JSONObject node) {

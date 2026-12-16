@@ -99,7 +99,16 @@ public class ArchiveMediaTest {
         assertEquals(2000, second.getInt("height"));
         assertEquals("https://p/a108?x=1&y=2", second.getJSONObject("small").getString("url"));
 
+        assertNull(ArchiveMedia.cell(p, T3, true, null));
+        for (String id : Arrays.asList("aaa", "bbb")) {
+            p.getJSONObject("media_metadata").getJSONObject(id).put("o", new JSONArray()
+                    .put(new JSONObject().put("x", 216).put("y", 216).put("u", "https://p/blur-" + id)));
+        }
         JSONObject cell = ArchiveMedia.cell(p, T3, true, null);
+        assertEquals("https://p/blur-bbb", cell.getJSONArray("pages").getJSONObject(0)
+                .getJSONObject("image").getString("obfuscatedPath"));
+        assertEquals("https://p/blur-aaa", cell.getJSONArray("pages").getJSONObject(1)
+                .getJSONObject("image").getString("obfuscatedPath"));
         assertEquals("GalleryCell", cell.getString("__typename"));
         assertEquals(2, cell.getJSONArray("pages").length());
         assertEquals("https://p/b216", cell.getJSONArray("pages").getJSONObject(0).getJSONObject("image")

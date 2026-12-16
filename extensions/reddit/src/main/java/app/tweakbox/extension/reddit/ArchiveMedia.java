@@ -83,14 +83,22 @@ final class ArchiveMedia {
         final List<Image> sizes;
         /** The page's entry in {@code gallery_data}, or {@code null} outside galleries. */
         final JSONObject ref;
+        /** Reddit's blurred copies of the page (NSFW or spoiler), smallest first; empty when it has none. */
+        final List<Image> blurred;
 
         Page(String id, String mime, boolean animated, Image source, List<Image> sizes, JSONObject ref) {
+            this(id, mime, animated, source, sizes, ref, Collections.<Image>emptyList());
+        }
+
+        Page(String id, String mime, boolean animated, Image source, List<Image> sizes, JSONObject ref,
+             List<Image> blurred) {
             this.id = id;
             this.mime = mime;
             this.animated = animated;
             this.source = source;
             this.sizes = sizes;
             this.ref = ref;
+            this.blurred = blurred;
         }
     }
 
@@ -308,11 +316,37 @@ final class ArchiveMedia {
         return new Image(thumb, post.optInt("thumbnail_width", 140), post.optInt("thumbnail_height", 140));
     }
 
-    private static JSONObject cellMedia(Image image, boolean obfuscated) throws JSONException {
+    /**
+     * Reddit's own blurred copies of a post's preview ({@code variants.obfuscated}, older records
+     * {@code variants.nsfw}), smallest first. They are signed urls, so they cannot be made from the plain ones.
+     */
+    static List<Image> blurred(JSONObject post) {
+        JSONObject preview = firstPreview(effective(post));
+        JSONObject variants = preview == null ? null : preview.optJSONObject("variants");
+        if (variants == null) return Collections.emptyList();
+        JSONObject holder = variants.optJSONObject("obfuscated");
+        if (holder == null) holder = variants.optJSONObject("nsfw");
+        return sizes(holder);
+    }
+
+    /** The blurred copy closest in width to {@code image}, else no preview. */
+    private static String blurredPath(Image image, List<Image> blurred) {
+        Image best = null;
+        if (blurred != null) {
+            for (Image size : blurred) {
+                if (best == null || Math.abs(size.width - image.width) < Math.abs(best.width - image.width)) best = size;
+            }
+        }
+        return best != null ? best.url : null;
+    }
+
+    private static JSONObject cellMedia(Image image, List<Image> variants) throws JSONException {
+        boolean obfuscated = !variants.isEmpty();
+        // Reddit loads obfuscatedPath whenever isObfuscated is set: a null path is its "can't load" state.
         return new JSONObject()
                 .put("__typename", "CellMediaSource")
                 .put("isObfuscated", obfuscated)
-                .put("obfuscatedPath", JSONObject.NULL)
+                .put("obfuscatedPath", obfuscated ? blurredPath(image, variants) : JSONObject.NULL)
                 .put("path", image.url)
                 .put("size", new JSONObject().put("height", image.height).put("width", image.width));
     }
@@ -342,6 +376,16 @@ final class ArchiveMedia {
         } else {
             still.put("source", JSONObject.NULL);
         }
+        return still;
+    }
+
+    /**
+     * Reddit's {@code obfuscated_still}: the blurred copies the post page shows when the account blurs NSFW media or
+     * the post is a spoiler. Reddit has no blurred variant without a {@code source}.
+     */
+    static JSONObject obfuscatedStill(List<Image> blurred) throws JSONException {
+        JSONObject still = still(blurred, false);
+        if (!blurred.isEmpty()) still.put("source", mediaSource(blurred.get(blurred.size() - 1)));
         return still;
     }
 
@@ -525,7 +569,14 @@ final class ArchiveMedia {
         if (full == null) return null;
         int width = s != null && s.optInt("x") > 0 ? s.optInt("x") : last == null ? 1 : last.width;
         int height = s != null && s.optInt("y") > 0 ? s.optInt("y") : last == null ? 1 : last.height;
-        return new Page(id, mime, animated, new Image(full, width, height), sizes, ref);
+        List<Image> blurred = new ArrayList<>();
+        JSONArray obfuscated = entry.optJSONArray("o");
+        for (int i = 0; obfuscated != null && i < obfuscated.length(); i++) {
+            JSONObject size = obfuscated.optJSONObject(i);
+            String link = size == null ? null : url(size.optString("u"));
+            if (link != null) blurred.add(new Image(link, size.optInt("x"), size.optInt("y")));
+        }
+        return new Page(id, mime, animated, new Image(full, width, height), sizes, ref, blurred);
     }
 
     /** Reddit's own image url, {@code i.redd.it/<id>.<ext>}; only for plain uploaded ids with a known type. */
@@ -553,7 +604,8 @@ final class ArchiveMedia {
         for (String[] named : STILL_SIZES) {
             Image match = exact(page.sizes, Integer.parseInt(named[1]));
             asset.put(named[0], match == null ? JSONObject.NULL : mediaSource(match));
-            asset.put("obfuscated_" + named[0], JSONObject.NULL);
+            Image blurred = exact(page.blurred, Integer.parseInt(named[1]));
+            asset.put("obfuscated_" + named[0], blurred == null ? JSONObject.NULL : mediaSource(blurred));
         }
         return asset;
     }
@@ -599,7 +651,7 @@ final class ArchiveMedia {
                 .put("__typename", "Media")
                 .put("animated", JSONObject.NULL)
                 .put("download", JSONObject.NULL)
-                .put("obfuscated_still", still(Collections.<Image>emptyList(), false))
+                .put("obfuscated_still", obfuscatedStill(blurred(post)))
                 .put("packagedMedia", JSONObject.NULL)
                 .put("still", linkStill(kind, sizes))
                 .put("streaming", JSONObject.NULL)
@@ -658,6 +710,8 @@ final class ArchiveMedia {
      */
     static JSONObject cell(JSONObject post, String fullname, boolean obfuscated, String subredditId)
             throws JSONException {
+        List<Image> variants = obfuscated ? blurred(post) : Collections.<Image>emptyList();
+        if (obfuscated && variants.isEmpty() && kind(post) != Kind.GALLERY) return null;
         JSONObject shown = effective(post);
         switch (kindOf(shown)) {
             case GALLERY: {
@@ -666,8 +720,9 @@ final class ArchiveMedia {
                 for (Page page : pages(shown)) {
                     Image size = feedSize(page.sizes.isEmpty() ? Collections.singletonList(page.source) : page.sizes);
                     if (pages.length() == 0) height = Math.round(size.height * (FEED_WIDTH / (float) size.width));
+                    if (obfuscated && page.blurred.isEmpty()) return null;
                     pages.put(new JSONObject().put("__typename", "GalleryCellPage").put("image",
-                            cellMedia(size, obfuscated)));
+                            cellMedia(size, obfuscated ? page.blurred : variants)));
                 }
                 return new JSONObject()
                         .put("__typename", "GalleryCell")
@@ -677,13 +732,13 @@ final class ArchiveMedia {
             }
             case VIDEO: {
                 Video video = video(shown);
-                return videoCell(post, fullname, obfuscated, subredditId, "DASH",
+                return videoCell(post, fullname, variants, subredditId, "DASH",
                         new Image(video.dash, video.width, video.height), video.gif, shown);
             }
             case GIF: {
                 Animated animated = animated(shown);
-                if (!animated.hasMp4()) return imageCell(feedSize(animated.gif), fullname, obfuscated);
-                return videoCell(post, fullname, obfuscated, subredditId, "MP4", feedSize(animated.mp4), true,
+                if (!animated.hasMp4()) return imageCell(feedSize(animated.gif), fullname, variants);
+                return videoCell(post, fullname, variants, subredditId, "MP4", feedSize(animated.mp4), true,
                         shown);
             }
             case EMBED: {
@@ -691,19 +746,19 @@ final class ArchiveMedia {
                 JSONObject oembed = oembed(shown);
                 String link = ownOrShownLink(post, shown);
                 if (size == null || link == null) return null;
-                if (!youtube(shown)) return imageCell(size, fullname, obfuscated);
+                if (!youtube(shown)) return imageCell(size, fullname, variants);
                 return new JSONObject()
                         .put("__typename", "YoutubeCell")
                         .put("createdAt", iso(post.optLong("created_utc")))
                         .put("id", cellId("YoutubeCell", fullname))
                         .put("isAdPost", false)
-                        .put("preview", cellMedia(size, obfuscated))
+                        .put("preview", cellMedia(size, variants))
                         .put("title", post.optString("title"))
                         .put("video", cellMedia(new Image(link, oembed.optInt("width"), oembed.optInt("height")),
-                                obfuscated));
+                                variants));
             }
             case IMAGE:
-                return imageCell(feedSize(stills(shown)), fullname, obfuscated);
+                return imageCell(feedSize(stills(shown)), fullname, variants);
             case LINK: {
                 String link = url(shown.optString("url"));
                 List<Image> sizes = stills(shown);
@@ -716,7 +771,7 @@ final class ArchiveMedia {
                         .put("domain", domain != null ? domain : host(link))
                         .put("id", cellId("LinkCell", fullname))
                         .put("linkedComment", JSONObject.NULL)
-                        .put("media", shownImage == null ? JSONObject.NULL : cellMedia(shownImage, obfuscated))
+                        .put("media", shownImage == null ? JSONObject.NULL : cellMedia(shownImage, variants))
                         .put("path", link);
             }
             default:
@@ -730,14 +785,14 @@ final class ArchiveMedia {
         return own != null && shown == post ? own : url(shown.optString("url"));
     }
 
-    private static JSONObject imageCell(Image size, String fullname, boolean obfuscated) throws JSONException {
+    private static JSONObject imageCell(Image size, String fullname, List<Image> variants) throws JSONException {
         return new JSONObject()
                 .put("__typename", "ImageCell")
                 .put("id", cellId("ImageCell", fullname))
-                .put("media", cellMedia(size, obfuscated));
+                .put("media", cellMedia(size, variants));
     }
 
-    private static JSONObject videoCell(JSONObject post, String fullname, boolean obfuscated, String subredditId,
+    private static JSONObject videoCell(JSONObject post, String fullname, List<Image> variants, String subredditId,
                                         String type, Image stream, boolean gif, JSONObject shown)
             throws JSONException {
         Image preview = feedSize(stills(shown));
@@ -746,9 +801,9 @@ final class ArchiveMedia {
                 .put("callToAction", "")
                 .put("id", cellId("LegacyVideoCell", fullname))
                 .put("isGif", gif)
-                .put("media", cellMedia(stream, obfuscated))
+                .put("media", cellMedia(stream, variants))
                 .put("packagedMedia", JSONObject.NULL)
-                .put("preview", preview == null ? JSONObject.NULL : cellMedia(preview, obfuscated))
+                .put("preview", preview == null ? JSONObject.NULL : cellMedia(preview, variants))
                 .put("subredditId", orNull(subredditId))
                 .put("subredditVisualName", post.optString("subreddit"))
                 .put("title", post.optString("title"))

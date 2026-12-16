@@ -38,9 +38,11 @@ public final class SignedOutEntry {
         if (session == null) return;
         Object previous = FEED_SESSION.getAndSet(session);
         try {
-            if (TweakboxNetwork.recoveryInstalled() && previous != session
-                    && (previous == null || !java.util.Objects.equals(sessionId(previous), sessionId(session)))) {
-                Archive.clear();
+            if (TweakboxNetwork.recoveryInstalled() && previous != session) {
+                Object id = sessionId(session);
+                if (previous == null || !java.util.Objects.equals(sessionId(previous), id)) {
+                    Archive.bind(id, previous != null);
+                }
             }
             lastKnownLoggedOut = isSessionLoggedOut(session);
         } catch (Throwable ignored) {

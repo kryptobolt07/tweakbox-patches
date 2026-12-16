@@ -26,9 +26,9 @@ val recoveryPatch = patch(
 
     execute {
         enableInterceptor("recoveryInstalled")
-        installProfileSearch()
         installRecoveryBadges()
         installRecoveryIndicators()
+        installReadOnlyJoin()
         installFeedOptionsFilters()
         installQueryId(SearchPostsFingerprint, "postQuery")
         installQueryId(SearchCommentsFingerprint, "commentQuery")

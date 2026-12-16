@@ -9,10 +9,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 
-/** One profile, with shared first pages for its native tabs and the activity browser. */
+/** One profile or community, shared by its feed and native Search. */
 final class ActivityIndex {
     enum Source { NATIVE, PUBLIC, ARCHIVE }
     static final class Item {
@@ -39,24 +41,49 @@ final class ActivityIndex {
     }
 
     private final Map<String, Item> items = new LinkedHashMap<>();
+    private final Map<String, Set<String>> streams = new LinkedHashMap<String, Set<String>>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Set<String>> eldest) {
+            return size() > 4;
+        }
+    };
+    private final Map<String, Boolean> supplemented = new LinkedHashMap<String, Boolean>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+            return size() > 8;
+        }
+    };
+
+    synchronized boolean markSupplemented(String id) {
+        if (id == null || id.isEmpty()) return true;
+        return supplemented.put(id, Boolean.TRUE) == null;
+    }
+
+    synchronized boolean alreadySupplemented(String id) {
+        return id != null && !id.isEmpty() && supplemented.containsKey(id);
+    }
+
+    synchronized boolean lastSearchPage(String id, boolean previous, boolean next, Set<String> seen) {
+        if (previous) {
+            Set<String> earlier = streams.remove(id);
+            if (earlier == null) return false;
+            seen.addAll(earlier);
+        }
+        if (next && seen.size() <= MAX_ITEMS) streams.put(id, new HashSet<>(seen));
+        return !next;
+    }
+
     private final Map<String, FutureTask<Page>> requests = new LinkedHashMap<>();
-    private volatile Runnable watcher;
-    private volatile boolean hiddenPosts, hiddenComments;
+    // Retain references to recent source rows for building full native search cards.
+    private final Map<String, JSONObject> records = new LinkedHashMap<String, JSONObject>() {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, JSONObject> eldest) {
+            return size() > 150;
+        }
+    };
     volatile boolean filtered, unavailable;
+    synchronized JSONObject record(String id) { return records.get(id); }
 
-    void watch(Runnable callback) { watcher = callback; }
-    void stopWatching(Runnable callback) { if (watcher == callback) watcher = null; }
-    void notifyChanged() {
-        Runnable callback = watcher;
-        if (callback != null) callback.run();
+    synchronized void parents(Map<String, JSONObject> posts) {
+        for (Map.Entry<String, JSONObject> entry : posts.entrySet()) records.putIfAbsent(entry.getKey(), entry.getValue());
     }
-
-    void hidden(boolean comments, boolean value) {
-        if (comments) hiddenComments = value;
-        else hiddenPosts = value;
-    }
-
-    boolean hidden(boolean comments) { return comments ? hiddenComments : hiddenPosts; }
 
     volatile String accountId;
     private static final int MAX_ITEMS = 1200;
@@ -111,12 +138,12 @@ final class ActivityIndex {
                 if (!ActivityRows.eligible(row, name, false, accountId)) continue;
                 if (comments ? ProfileRecovery.node(row, null) != null : ActivityRows.post(row, "") != null) rows.add(row);
             }
-            String next = records.size() >= Archive.PAGE && oldest != Long.MAX_VALUE ? Long.toString(oldest) : null;
+            boolean full = records instanceof Archive.Records ? ((Archive.Records) records).full() : records.size() >= Archive.PAGE;
+            String next = full && oldest != Long.MAX_VALUE ? Long.toString(oldest) : null;
             return new Page(rows, next);
         });
         if (page != null && session == Archive.session()) {
             for (JSONObject row : page.rows) add(row, comments, source);
-            notifyChanged();
         }
         return page;
     }
@@ -134,14 +161,17 @@ final class ActivityIndex {
         items.put(item.id, item);
     }
 
-    void add(JSONObject row, boolean comment, Source source) {
+    synchronized void add(JSONObject row, boolean comment, Source source) {
         String raw = Archive.bare(row.optString("id", null), comment ? "t1_" : "t3_");
         String post = comment ? Archive.bare(row.optString("link_id", null), "t3_") : raw;
         String text = row.optString(comment ? "body" : "title", "");
         if (raw == null || post == null || row.isNull(comment ? "body" : "title") || !ThreadRecovery.usable(text)) return;
         String body = row.optString("selftext", "");
         if (!comment && !row.isNull("selftext") && ThreadRecovery.usable(body)) text += "\n" + body;
-        put(new Item((comment ? "t1_" : "t3_") + raw, post, text, row.optString("subreddit"),
+        String key = (comment ? "t1_" : "t3_") + raw;
+        JSONObject known = records.get(key);
+        if (known == null || source == Source.PUBLIC) records.put(key, row);
+        put(new Item(key, post, text, row.optString("subreddit"),
                 row.optLong("created_utc"), source, !row.isNull("removed_by_category") || row.optBoolean("is_removed")));
     }
 
@@ -169,7 +199,16 @@ final class ActivityIndex {
         JSONObject sub = post.optJSONObject("subreddit");
         put(new Item(key, id.substring(3), text, sub == null ? "" : sub.optString("prefixedName").replaceFirst("^r/", ""),
                 time, Source.NATIVE, false));
-        notifyChanged();
+    }
+
+    static boolean matchesQuery(String text, String query) {
+        if (query == null || query.isEmpty()) return true;
+        if (text == null || text.isEmpty()) return false;
+        String lower = text.toLowerCase(Locale.ROOT);
+        for (String token : query.toLowerCase(Locale.ROOT).trim().split("\\s+")) {
+            if (!token.isEmpty() && !lower.contains(token)) return false;
+        }
+        return true;
     }
 
     synchronized List<Item> select(int tab, String query) {
@@ -177,7 +216,7 @@ final class ActivityIndex {
         List<Item> result = new ArrayList<>();
         for (Item item : items.values()) {
             if (item.comment != (tab == 1)) continue;
-            if (term.isEmpty() || item.text.toLowerCase(Locale.ROOT).contains(term)
+            if (term.isEmpty() || matchesQuery(item.text, term)
                     || item.community.toLowerCase(Locale.ROOT).contains(term)) result.add(item);
         }
         result.sort(Comparator.comparingLong((Item item) -> item.time).reversed().thenComparing(item -> item.id));

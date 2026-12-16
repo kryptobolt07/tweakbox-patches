@@ -34,21 +34,6 @@ public class ActivityIndexTest {
         }
     }
 
-    @Test public void onlyNewestUnfinishedSourceAdvancesForSelectedTab() throws Exception {
-        ActivityStream posts = new ActivityStream(false, ActivityIndex.Source.PUBLIC);
-        ActivityStream archive = new ActivityStream(false, ActivityIndex.Source.ARCHIVE);
-        ActivityStream comments = new ActivityStream(true, ActivityIndex.Source.PUBLIC);
-        List<ActivityStream> streams = java.util.Arrays.asList(archive, comments, posts);
-        posts.finish(new ActivityIndex.Page(Collections.singletonList(post("a", "Newest")), "more"));
-        archive.finish(new ActivityIndex.Page(Collections.singletonList(post("b", "Older").put("created_utc", 100)), "100"));
-        assertSame(posts, ActivityStream.next(streams, false));
-        assertSame(comments, ActivityStream.next(streams, true));
-        posts.finish(new ActivityIndex.Page(Collections.emptyList(), "more"));
-        assertSame(archive, ActivityStream.next(streams, false));
-        archive.finish(new ActivityIndex.Page(Collections.emptyList(), null));
-        assertNull(ActivityStream.next(streams, false));
-    }
-
     @Test public void concurrentReadsShareOnePageAndFailuresCanRetry() throws Exception {
         ActivityIndex index = new ActivityIndex();
         AtomicInteger calls = new AtomicInteger();

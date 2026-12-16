@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -182,7 +183,7 @@ final class ArchiveModel {
         if (fullname == null || title == null || created <= 0) return null;
         boolean nsfw = post.optBoolean("over_18");
         boolean spoiler = post.optBoolean("spoiler");
-        boolean obfuscated = nsfw || spoiler;
+        boolean obfuscated = NsfwPolicy.obfuscate(nsfw, spoiler);
         JSONArray cells = new JSONArray();
         cells.put(metadataCell(post, fullname, created, where, inCommunity, icons));
         cells.put(new JSONObject()
@@ -570,13 +571,22 @@ final class ArchiveModel {
 
     /**
      * Reddit's {@code commentForest} for a thread: the archive's comments threaded by parent, best first at each
-     * level like Reddit's default sort, depth-first as Reddit lists them, at most {@code maxDepth} deep.
+     * level like Reddit's default sort, depth-first as Reddit lists them, at most {@code maxDepth} deep. Replies
+     * below that get a "continue this thread" row instead of vanishing.
      */
     static JSONObject forest(JSONObject post, List<JSONObject> records, int maxDepth, Icons icons)
             throws JSONException {
         String postFullname = fullname(post);
+        Map<String, List<JSONObject>> children = childrenOf(postFullname, records);
+        JSONArray trees = new JSONArray();
+        addTrees(trees, children, postFullname, null, 0, maxDepth, post, icons);
+        return forestOf(trees, trees.length(), false);
+    }
+
+    /** The records grouped by parent fullname; a comment whose parent is not among them hangs from {@code rootKey}. */
+    static Map<String, List<JSONObject>> childrenOf(String rootKey, List<JSONObject> records) {
         Map<String, List<JSONObject>> children = new HashMap<>();
-        Map<String, JSONObject> byId = new HashMap<>();
+        Map<String, JSONObject> byId = new LinkedHashMap<>();
         for (JSONObject record : records) {
             String id = Archive.bare(record.optString("id", null), "t1_");
             if (id == null || byId.containsKey("t1_" + id)) continue;
@@ -584,7 +594,7 @@ final class ArchiveModel {
         }
         for (JSONObject record : byId.values()) {
             String parent = record.optString("parent_id", "");
-            if (!parent.startsWith("t1_") || !byId.containsKey(parent)) parent = postFullname;
+            if (!parent.startsWith("t1_") || !byId.containsKey(parent)) parent = rootKey;
             children.computeIfAbsent(parent, ignored -> new ArrayList<>()).add(record);
         }
         for (List<JSONObject> list : children.values()) {
@@ -593,36 +603,59 @@ final class ArchiveModel {
                 return byScore != 0 ? byScore : Long.compare(a.optLong("created_utc"), b.optLong("created_utc"));
             });
         }
-        JSONArray trees = new JSONArray();
-        addTrees(trees, children, postFullname, null, 0, maxDepth, post, icons);
+        return children;
+    }
+
+    /** A {@code CommentForest} around finished trees. */
+    static JSONObject forestOf(JSONArray trees, int commentCount, boolean hasNextPage) throws JSONException {
         return new JSONObject()
                 .put("__typename", "CommentForest")
                 .put("adEligibility", new JSONObject().put("adEligibility", "INELIGIBLE")
                         .put("expiresAt", JSONObject.NULL))
                 .put("appliedSort", "CONFIDENCE")
-                .put("pageInfo", new JSONObject().put("commentCount", trees.length())
-                        .put("consistencyToken", JSONObject.NULL).put("hasNextPage", false))
+                .put("pageInfo", new JSONObject().put("commentCount", commentCount)
+                        .put("consistencyToken", JSONObject.NULL).put("hasNextPage", hasNextPage))
                 .put("trees", trees);
     }
 
-    private static void addTrees(JSONArray trees, Map<String, List<JSONObject>> children, String parentKey,
-                                 String parentId, int depth, int maxDepth, JSONObject post, Icons icons)
+    /** Reddit's "more" row: a tap loads {@code cursor}, or opens the parent's own page when {@code tooDeep}. */
+    static JSONObject moreTree(int count, int depth, String cursor, String parentId, boolean tooDeep)
+            throws JSONException {
+        return new JSONObject()
+                .put("childCount", count)
+                .put("depth", depth)
+                .put("more", new JSONObject().put("count", count).put("cursor", cursor)
+                        .put("isTooDeepForCount", tooDeep))
+                .put("node", JSONObject.NULL)
+                .put("parentId", orNull(parentId));
+    }
+
+    static void addTrees(JSONArray trees, Map<String, List<JSONObject>> children, String parentKey,
+                         String parentId, int depth, int maxDepth, JSONObject post, Icons icons)
             throws JSONException {
         List<JSONObject> list = children.get(parentKey);
-        if (list == null || depth > maxDepth) return;
-        for (JSONObject record : list) {
-            JSONObject node = comment(record, post, icons);
-            if (node == null) continue;
-            String id = node.getString("id");
-            List<JSONObject> below = children.get(id);
-            trees.put(new JSONObject()
-                    .put("childCount", below == null ? 0 : below.size())
-                    .put("depth", depth)
-                    .put("more", JSONObject.NULL)
-                    .put("node", node)
-                    .put("parentId", orNull(parentId)));
-            addTrees(trees, children, id, id, depth + 1, maxDepth, post, icons);
+        if (list == null) return;
+        if (depth > maxDepth) {
+            trees.put(moreTree(list.size(), depth, "tbx_deep:" + parentKey, parentId, true));
+            return;
         }
+        for (JSONObject record : list) addTree(trees, children, record, parentId, depth, maxDepth, post, icons);
+    }
+
+    /** One comment and, depth-first, its replies. */
+    static void addTree(JSONArray trees, Map<String, List<JSONObject>> children, JSONObject record, String parentId,
+                        int depth, int maxDepth, JSONObject post, Icons icons) throws JSONException {
+        JSONObject node = comment(record, post, icons);
+        if (node == null) return;
+        String id = node.getString("id");
+        List<JSONObject> below = children.get(id);
+        trees.put(new JSONObject()
+                .put("childCount", below == null ? 0 : below.size())
+                .put("depth", depth)
+                .put("more", JSONObject.NULL)
+                .put("node", node)
+                .put("parentId", orNull(parentId)));
+        addTrees(trees, children, id, id, depth + 1, maxDepth, post, icons);
     }
 
     /** {@code PostComments}' post wrapper around a forest. */

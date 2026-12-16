@@ -1,6 +1,7 @@
 package app.tweakbox.patches.reddit.recovery
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import com.android.tools.smali.dexlib2.Opcode
@@ -26,11 +27,10 @@ internal fun installRecoveryIndicators() {
         val constructors = Fingerprint(
             definingClass = model,
             name = "<init>",
-            custom = { method, _ -> indicatorList(method.parameterTypes.map { it.toString() }) > 0 },
+            filters = listOf(fieldAccess(definingClass = model, opcode = Opcode.IPUT_OBJECT, type = LIST)),
         ).matchAll()
-        check(constructors.isNotEmpty()) { "No header constructor in $model" }
-        // A constructor that only forwards to another stores nothing itself; the one it calls is hooked.
-        check(constructors.count { hook(it.method) } > 0) { "No header constructor stores its indicators in $model" }
+        val primary = constructors.single { indicatorList(it.originalMethod.parameterTypes.map { type -> type.toString() }) > 0 }
+        check(hook(primary.method)) { "No header constructor stores its indicators in $model" }
     }
 }
 

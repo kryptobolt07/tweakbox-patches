@@ -21,13 +21,14 @@ import java.util.Set;
 final class ArchivePages {
     private ArchivePages() {}
 
-    static final String POSTS = "PostsByIds", HOME_POSTS = "HomeFeedPostsByIds";
+    static final String POSTS = "PostsByIds";
     static final String PAGE = "AdaptivePDP", COMMENTS = "PostComments";
+    /**
+     * Home's post lookups ({@code HomeFeedPostsByIds}) stay Reddit's: Home leaves out posts on purpose (blocked,
+     * hidden, muted), and waiting on the archive there made Reddit drop whole chunks of Home.
+     */
     static final Set<String> OPERATIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
-            POSTS, HOME_POSTS, PAGE, COMMENTS)));
-    /** How deep a recovered comment list goes, as Reddit's own first page. */
-    private static final int MAX_DEPTH = 8;
-    private static final int THREAD_PAGES = 3;
+            POSTS, PAGE, COMMENTS)));
 
     static boolean enabled() {
         return ExtraFeatures.archive() && (ExtraFeatures.read(ExtraFeatures.COMMUNITIES)
@@ -40,7 +41,6 @@ final class ArchivePages {
         if (variables == null || data == null || !archive.active()) return false;
         switch (op) {
             case POSTS:
-            case HOME_POSTS:
                 return posts(archive, variables, data, icons);
             case PAGE:
                 return page(archive, variables, data);
@@ -55,11 +55,15 @@ final class ArchivePages {
     private static JSONObject record(Archive archive, String fullname) {
         Map<String, JSONObject> found = archive.byIds(Archive.Kind.POST, Collections.singletonList(fullname));
         JSONObject record = found.get(fullname);
-        return record != null && ThreadRecovery.allowed(record) ? record : null;
+        return record != null && NsfwPolicy.visible(record) && ThreadRecovery.allowed(record) ? record : null;
     }
 
     static ArchiveModel.Where where(Archive archive, JSONObject record) {
-        JSONObject meta = archive.knownCommunity(record.optString("subreddit"));
+        String subId = record.optString("subreddit_id", "");
+        String subName = record.optString("subreddit", "");
+        JSONObject meta = AuthorIcons.community(subId);
+        if (meta == null) meta = AuthorIcons.community(subName);
+        if (meta == null) meta = archive.knownCommunity(subName);
         String icon = null, color = null;
         if (meta != null) {
             icon = ActivityCards.sanitizeRedditUrl(meta.optString("community_icon", ""));
@@ -87,11 +91,20 @@ final class ArchivePages {
         Set<String> authors = new LinkedHashSet<>();
         for (JSONObject record : found.values()) authors.add(record.optString("author"));
         icons.prefetch(authors);
+        java.util.Map<String, String> communities = new java.util.LinkedHashMap<>();
+        for (JSONObject record : found.values()) {
+            String subId = record.optString("subreddit_id", "");
+            String name = record.optString("subreddit", "");
+            if (subId.matches("t5_[a-z0-9]{1,13}") && archive.activity.archivedCommunity(name) == null) {
+                communities.put(subId, name);
+            }
+        }
+        icons.prefetchCommunityIds(communities);
         boolean changed = false;
         for (int i = 0; i < ids.length(); i++) {
             if (!posts.isNull(i)) continue;
             JSONObject record = found.get(ids.optString(i));
-            if (record == null || !ThreadRecovery.allowed(record)) continue;
+            if (record == null || !NsfwPolicy.visible(record) || !ThreadRecovery.allowed(record)) continue;
             JSONObject post = ArchiveModel.post(record, where(archive, record), icons);
             if (post == null) continue;
             posts.put(i, post);
@@ -118,23 +131,92 @@ final class ArchivePages {
                 || !variables.isNull("after") && !variables.optString("after").isEmpty()) return false;
         JSONObject record = record(archive, fullname);
         if (record == null) return false;
-        List<JSONObject> comments = archive.thread(fullname, THREAD_PAGES);
-        if (comments == null || !archive.active()) return false;
-        List<JSONObject> shown = new ArrayList<>();
-        Set<String> authors = new LinkedHashSet<>();
-        for (JSONObject comment : comments) {
-            if (!ThreadRecovery.allowed(comment)) continue;
-            shown.add(comment);
-            authors.add(comment.optString("author"));
+        ArchiveModel.Where where = where(archive, record);
+        ArchiveComments.Held held = ArchiveComments.begin(fullname, record, where);
+        JSONObject forest = held.page(source(archive), 0, ArchiveComments.depth(variables), icons);
+        if (!archive.active()) return false;
+        if (forest == null) {
+            // A temporary comment outage must not invalidate an already recovered detail page.
+            int count = Math.max(0, record.optInt("num_comments"));
+            JSONArray rows = new JSONArray();
+            if (count > 0) rows.put(ArchiveModel.moreTree(count, 0, ArchiveComments.cursor(fullname, 0), null, false));
+            forest = ArchiveModel.forestOf(rows, count, count > 0);
         }
-        icons.prefetch(authors);
-        JSONObject forest = ArchiveModel.forest(record, shown, MAX_DEPTH, icons);
+        mark(forest);
+        data.put("postInfoById", ArchiveModel.commentsPage(record, where, forest));
+        return true;
+    }
+
+    private static ArchiveComments.Source source(Archive archive) {
+        return (post, from) -> archive.threadFrom(post, from, ArchiveComments.CHUNK_PAGES);
+    }
+
+    private static void mark(JSONObject forest) throws JSONException {
         JSONArray trees = forest.getJSONArray("trees");
         for (int i = 0; i < trees.length(); i++) {
             JSONObject node = trees.getJSONObject(i).optJSONObject("node");
             if (node != null) ActivityBadges.mark(node.getString("id"), ActivityBadges.Kind.ARCHIVE);
         }
-        data.put("postInfoById", ArchiveModel.commentsPage(record, where(archive, record), forest));
-        return true;
+    }
+
+    // ---- Paging answered here --------------------------------------------------------------------------------------
+
+    /** The op that opens "Continue this thread". */
+    static final String THREAD = "GetCommentByIdWithChildren";
+
+    /**
+     * True when this request is answered here and never reaches Reddit: a comment page behind one of our cursors, or
+     * "Continue this thread" for a comment of an archived thread we showed.
+     */
+    static boolean local(String op, JSONObject variables) {
+        if (variables == null) return false;
+        if (COMMENTS.equals(op)) return ArchiveComments.isLocal(variables.optString("after", null));
+        return THREAD.equals(op) && enabled() && variables.optString("id").startsWith("t1_")
+                && ArchiveComments.owner(variables.optString("id")) != null;
+    }
+
+    /** The {@code data} for a request {@link #local} accepted. Blocks: never on the main thread. Never null. */
+    static JSONObject answer(Archive archive, String op, JSONObject variables, AuthorIcons icons)
+            throws JSONException {
+        String id = variables.optString("id");
+        int depth = ArchiveComments.depth(variables);
+        if (THREAD.equals(op)) {
+            ArchiveComments.Held held = ArchiveComments.owner(id);
+            JSONObject forest = held == null ? null : held.subtree(id, true, depth, icons);
+            if (forest == null) {
+                return new JSONObject().put("commentById", JSONObject.NULL);
+            }
+            mark(forest);
+            JSONObject info = ArchiveModel.commentsPage(held.post, held.where, forest);
+            info.remove("commentForest");
+            info.remove("commentCount");
+            return new JSONObject().put("commentById", new JSONObject().put("__typename", "Comment").put("id", id)
+                    .put("postInfo", info).put("children", forest));
+        }
+        String after = variables.optString("after");
+        JSONObject forest = null;
+        ArchiveComments.Held held = null;
+        if (enabled() && archive != null && archive.active() && id.matches("t3_[a-z0-9]{1,13}")) {
+            held = ArchiveComments.cached(id);
+            if (held == null) {
+                JSONObject record = record(archive, id);
+                if (record != null) held = ArchiveComments.begin(id, record, where(archive, record));
+            }
+        }
+        if (held != null && after.startsWith(ArchiveComments.CURSOR)) {
+            int offset = ArchiveComments.cursorOffset(after);
+            if (id.equals(ArchiveComments.cursorPost(after)) && offset >= 0) {
+                forest = held.page(source(archive), offset, depth, icons);
+            }
+        } else if (held != null && after.startsWith(ArchiveComments.DEEP)) {
+            forest = held.subtree(after.substring(ArchiveComments.DEEP.length()), false, depth, icons);
+        }
+        if (forest == null) {
+            JSONObject post = held != null ? held.post : new JSONObject().put("id", id.startsWith("t3_") ? id.substring(3) : "0");
+            return new JSONObject().put("postInfoById", ArchiveModel.commentsPage(post, held == null ? null
+                    : held.where, ArchiveModel.forestOf(new JSONArray(), 0, false)));
+        }
+        mark(forest);
+        return new JSONObject().put("postInfoById", ArchiveModel.commentsPage(held.post, held.where, forest));
     }
 }

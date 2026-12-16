@@ -1,6 +1,7 @@
 package app.tweakbox.extension.reddit;
 
 import android.util.Log;
+import okhttp3.HttpUrl;
 import okhttp3.Interceptor;
 import okhttp3.MediaType;
 import okhttp3.Request;
@@ -27,6 +28,8 @@ final class AuthorIcons implements ArchiveModel.Icons {
     private static final String LOG_TAG = "TweakboxRecover";
     private static final String OPERATION = "ProfileDetailsByNames";
     private static final String HASH = "d873db407c1e599ee5ffea7462bc82e53993c3fd9932baafd465d2c0c48fe671";
+    private static final String SUB_OPERATION = "GetSubredditListByIds";
+    private static final String SUB_HASH = "87a35a37b589730fc6c34e462b60996ec928e6d6b75e0498bb4e2107f73efdd1";
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
     private static final int BATCH = 25;
     private static final int MAX_LOOKUPS = 75;
@@ -76,6 +79,129 @@ final class AuthorIcons implements ArchiveModel.Icons {
 
     static void clear() {
         KNOWN.clear();
+        COMMUNITIES.clear();
+        CLOSED_COMMUNITIES.clear();
+    }
+
+    private static final Map<String, JSONObject> COMMUNITIES = Collections.synchronizedMap(
+            new LinkedHashMap<String, JSONObject>(64, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, JSONObject> eldest) {
+                    return size() > 600;
+                }
+            });
+    /** Confirmed unavailable communities (t5_ ids and lower-case names) returned by GetSubredditListByIds. */
+    private static final Map<String, Boolean> CLOSED_COMMUNITIES = Collections.synchronizedMap(
+            new LinkedHashMap<String, Boolean>(64, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > 256;
+                }
+            });
+    private static final int COMMUNITY_BATCH = 50;
+
+    static JSONObject community(String nameOrId) {
+        if (nameOrId == null || nameOrId.isEmpty()) return null;
+        JSONObject found = COMMUNITIES.get(nameOrId.toLowerCase(Locale.ROOT));
+        return found == null || found.length() == 0 ? null : found;
+    }
+
+    static boolean isClosedCommunity(String idOrName) {
+        if (idOrName == null || idOrName.isEmpty()) return false;
+        String value = idOrName.startsWith("r/") ? idOrName.substring(2) : idOrName;
+        return Boolean.TRUE.equals(CLOSED_COMMUNITIES.get(value.toLowerCase(Locale.ROOT)));
+    }
+
+    /** Looks up communities by t5_ id (and optional display name map) using Reddit's native GraphQL query. */
+    static void prefetchCommunityIdsCurrent(Map<String, String> idToName) {
+        ArchiveModel.Icons icons = CURRENT.get();
+        if (icons instanceof AuthorIcons) ((AuthorIcons) icons).prefetchCommunityIds(idToName);
+    }
+
+    void prefetchCommunityIds(Map<String, String> idToName) {
+        if (idToName == null || idToName.isEmpty()) return;
+        List<String> wanted = new ArrayList<>();
+        for (Map.Entry<String, String> entry : idToName.entrySet()) {
+            String id = entry.getKey();
+            if (id == null || !id.matches("t5_[a-z0-9]{1,13}")) continue;
+            String lowerId = id.toLowerCase(Locale.ROOT);
+            if (!COMMUNITIES.containsKey(lowerId) && !CLOSED_COMMUNITIES.containsKey(lowerId)
+                    && !wanted.contains(lowerId)) {
+                wanted.add(lowerId);
+            }
+        }
+        for (List<String> batch : Archive.batches(wanted, COMMUNITY_BATCH)) {
+            if (!lookupCommunities(batch, idToName)) break;
+        }
+    }
+
+    private boolean lookupCommunities(List<String> ids, Map<String, String> idToName) {
+        try {
+            JSONObject body = new JSONObject()
+                    .put("operationName", SUB_OPERATION)
+                    .put("variables", new JSONObject().put("subredditIds", new JSONArray(ids)))
+                    .put("extensions", new JSONObject().put("persistedQuery",
+                            new JSONObject().put("version", 1).put("sha256Hash", SUB_HASH)));
+            Request request = template.newBuilder()
+                    .header("X-APOLLO-OPERATION-NAME", SUB_OPERATION)
+                    .header("X-APOLLO-OPERATION-ID", SUB_HASH)
+                    .removeHeader("Content-Encoding")
+                    .removeHeader("Content-Length")
+                    .post(RequestBody.create(body.toString(), JSON))
+                    .build();
+            JSONArray list;
+            try (Response response = chain.proceed(request)) {
+                ResponseBody reply = response.body();
+                if (response.code() != 200 || reply == null) return false;
+                JSONObject data = new JSONObject(TweakboxNetwork.readBoundedUtf8(reply, 2L * 1024 * 1024)).optJSONObject("data");
+                list = data == null ? null : data.optJSONArray("subredditsInfoByIds");
+            }
+            if (list == null) return false;
+            for (int i = 0; i < ids.size(); i++) {
+                String id = ids.get(i);
+                JSONObject item = i < list.length() ? list.optJSONObject(i) : null;
+                String name = idToName.get(id);
+                if (item != null && "Subreddit".equals(item.optString("__typename"))) {
+                    JSONObject normalized = normalizeCommunity(item);
+                    COMMUNITIES.put(id, normalized);
+                    String resolvedName = normalized.optString("display_name", "");
+                    if (!resolvedName.isEmpty()) COMMUNITIES.put(resolvedName.toLowerCase(Locale.ROOT), normalized);
+                    if (name != null && !name.isEmpty()) COMMUNITIES.putIfAbsent(name.toLowerCase(Locale.ROOT), normalized);
+                } else {
+                    COMMUNITIES.putIfAbsent(id, new JSONObject());
+                    if (item != null && "UnavailableSubreddit".equals(item.optString("__typename"))) {
+                        CLOSED_COMMUNITIES.put(id, Boolean.TRUE);
+                        if (name != null && !name.isEmpty()) {
+                            CLOSED_COMMUNITIES.put(name.toLowerCase(Locale.ROOT), Boolean.TRUE);
+                        }
+                    }
+                }
+            }
+            return true;
+        } catch (Exception failed) {
+            Log.w(LOG_TAG, "Community icons unavailable (" + failed.getClass().getSimpleName() + ")");
+            return false;
+        }
+    }
+
+    private static JSONObject normalizeCommunity(JSONObject sub) throws org.json.JSONException {
+        JSONObject out = new JSONObject();
+        String name = sub.optString("name", "");
+        if (!name.isEmpty()) out.put("display_name", name);
+        String title = sub.optString("title", "");
+        if (!title.isEmpty()) out.put("title", title);
+        String desc = sub.optString("publicDescriptionText", "");
+        if (!desc.isEmpty()) out.put("public_description", desc);
+        if (!sub.isNull("subscribersCount")) out.put("subscribers", sub.optDouble("subscribersCount", 0));
+        JSONObject styles = sub.optJSONObject("styles");
+        if (styles != null) {
+            String icon = ArchiveModel.url(styles.optString("icon"));
+            if (icon == null && styles.optJSONObject("legacyIcon") != null) {
+                icon = ArchiveModel.url(styles.optJSONObject("legacyIcon").optString("url"));
+            }
+            if (icon != null) out.put("community_icon", icon);
+            String primary = ActivityCards.validHex(styles.optString("primaryColor", ""));
+            if (primary != null) out.put("primary_color", primary);
+        }
+        return out;
     }
 
     private static String cached(String lowerName) {

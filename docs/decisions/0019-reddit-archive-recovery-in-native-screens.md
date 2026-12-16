@@ -42,9 +42,9 @@ Option B, in this order of sources:
 - **Not recovered:** content Reddit removed for legal reasons or on the author's request to erase it, where Reddit's reply says so (to confirm per reply type). Votes, replies, awards and joins stay with Reddit: a recovered item that Reddit no longer has is read-only.
 - **Storage:** recovered records live in memory for the session only, per account, and are dropped on account switch.
 
-## Profile search update · 2026-12-15
+## Profile search update · 2026-12-16
 
-Keep Reddit’s ordinary search signed in when the user is signed in. Scope public queries to profile activity. The user authorized a profile search replacement, so the search action opens a Reddit-themed Android view with Posts and Comments and a separate button for the original search. Native profile feeds, community pages and thread comments continue to use option B. Each selected tab can run one Reddit and one archive read concurrently. It shares identical work with native feed recovery.
+Leave the profile magnifier and navigator untouched. Reddit handles the query, ranking, tabs and Back. Supplement recognized scoped `DynamicSearch` lists with exact-author public activity and optional archive records. Prefer the native child for an existing fullname. Share author pages with the profile feeds and match the text locally. Never send search terms to Arctic Shift. Keep ordinary global searches and unsupported layouts intact.
 
 ## Consequences
 

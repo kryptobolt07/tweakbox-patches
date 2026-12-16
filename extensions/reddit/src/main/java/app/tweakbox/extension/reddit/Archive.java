@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Reads the public Arctic Shift archive of Reddit (ADR 0019). Off until the user switches on the archive, and then
  * only ids, a username or a community name are sent: never Reddit credentials, the reader's account or cookies.
- * Records stay in memory for this run of the app.
+ * Public pages are cached privately for a day, scoped to the active account.
  */
 final class Archive {
     private static final String LOG_TAG = "TweakboxArchive";
@@ -60,13 +60,24 @@ final class Archive {
         Kind(String path, String prefix) { this.path = path; this.prefix = prefix; }
     }
 
+    private static volatile String owner;
+
+    static synchronized void bind(Object id, boolean switched) {
+        if (switched) clear();
+        String digest = id == null ? null : ArchiveStore.digest(id.toString());
+        owner = digest == null ? null : digest + "-";
+        store = null;
+    }
+
     /** Forgets everything, as on an account switch. */
-    static void clear() {
-        Archive previous = current;
+    static synchronized void clear() {
         current = new Archive();
-        previous.activity.invalidate();
-        ArchiveStore kept = store();
+        ArchiveStore kept = ArchiveStore.app("");
         if (kept != null) kept.clear();
+        store = null;
+        ArchiveComments.clear();
+        NsfwPolicy.reset();
+        AuthorIcons.clear();
         ActivityBadges.clear();
         ActivityFilters.clear();
     }
@@ -89,6 +100,18 @@ final class Archive {
                 } else if (!wanted.contains(id)) {
                     wanted.add(id);
                 }
+            }
+        }
+        ArchiveStore disk = kind == Kind.POST && !wanted.isEmpty() ? store() : null;
+        if (disk != null) {
+            long now = System.currentTimeMillis();
+            for (java.util.Iterator<String> it = wanted.iterator(); it.hasNext();) {
+                String id = it.next();
+                JSONObject saved = disk.post(id, now);
+                if (saved == null) continue;
+                found.put(kind.prefix + id, saved);
+                synchronized (LOCK) { cache.put(kind.prefix + id, saved); }
+                it.remove();
             }
         }
         for (List<String> batch : batches(wanted, MAX_IDS)) {
@@ -122,9 +145,10 @@ final class Archive {
 
     /** One page of archived activity in newest-first ({@code ascending=false}) or oldest-first order. */
     List<JSONObject> page(Kind kind, String author, String subreddit, long boundary, boolean ascending) {
-        JSONArray data = pageRaw(kind, author, subreddit, boundary, ascending, PAGE);
+        int[] limit = {PAGE};
+        JSONArray data = pageRaw(kind, author, subreddit, boundary, ascending, limit);
         if (data == null) return null;
-        List<JSONObject> records = new ArrayList<>();
+        Records records = new Records(limit[0]);
         synchronized (LOCK) {
             for (int i = 0; i < data.length(); i++) {
                 JSONObject record = data.optJSONObject(i);
@@ -140,7 +164,22 @@ final class Archive {
         return records;
     }
 
-    private JSONArray pageRaw(Kind kind, String author, String subreddit, long boundary, boolean ascending, int limit) {
+    /** One archive page and the page size it was asked for: a full page means more may follow. */
+    static final class Records extends ArrayList<JSONObject> {
+        final int limit;
+
+        Records(int limit) {
+            this.limit = limit;
+        }
+
+        boolean full() {
+            return size() >= limit;
+        }
+    }
+
+    private JSONArray pageRaw(Kind kind, String author, String subreddit, long boundary, boolean ascending,
+                              int[] asked) {
+        int limit = asked[0];
         HttpUrl.Builder url = HttpUrl.parse(BASE + kind.path + "/search").newBuilder()
                 .addQueryParameter("sort", ascending ? "asc" : "desc")
                 .addQueryParameter("limit", String.valueOf(limit));
@@ -153,7 +192,9 @@ final class Archive {
                 Thread.currentThread().interrupt();
                 return null;
             }
-            return pageRaw(kind, author, subreddit, boundary, ascending, 10);
+            // A busy archive answers smaller pages; the caller pages on, judging fullness against this size.
+            asked[0] = 10;
+            return pageRaw(kind, author, subreddit, boundary, ascending, asked);
         }
         return data;
     }
@@ -202,19 +243,51 @@ final class Archive {
     }
 
     private List<JSONObject> thread(String postId, int pages, int size) {
+        return threadFrom(postId, 0, pages, size, size == 100 ? 0 : RETRIES);
+    }
+
+    /** One stretch of an archived thread's comments, plus whether the archive genuinely reached its end. */
+    static final class ThreadRecords extends ArrayList<JSONObject> {
+        final boolean complete;
+
+        ThreadRecords(boolean complete) {
+            this.complete = complete;
+        }
+    }
+
+    /**
+     * The next stretch of a thread for comment paging: up to {@code pages} pages of 100, oldest first, starting at
+     * {@code fromUtc} (epoch seconds; 0 for the start). Records of the boundary second come again, callers match by
+     * id. Stops after a soft wall-clock budget once at least one page has loaded, so long threads return a first page
+     * plus a native More row instead of timing out. Null when the archive cannot answer now.
+     */
+    List<JSONObject> threadFrom(String postId, long fromUtc, int pages) {
+        List<JSONObject> records = threadFrom(postId, fromUtc, pages, 100, 0);
+        return records != null ? records : threadFrom(postId, fromUtc, pages * 4, PAGE, RETRIES);
+    }
+
+    private static final long THREAD_BUDGET_MS = 5500L;
+
+    private List<JSONObject> threadFrom(String postId, long fromUtc, int pages, int size, int retries) {
         String id = bare(postId, Kind.POST.prefix);
         if (id == null) return null;
         List<JSONObject> records = new ArrayList<>();
-        long from = 0;
+        long from = Math.max(0, fromUtc);
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(THREAD_BUDGET_MS);
+        boolean complete = false;
         for (int page = 0; page < pages; page++) {
+            if (page > 0 && System.nanoTime() >= deadline) break;
             HttpUrl.Builder url = HttpUrl.parse(BASE + "comments/search").newBuilder()
                     .addQueryParameter("link_id", id)
                     .addQueryParameter("sort", "asc")
                     .addQueryParameter("limit", String.valueOf(size))
                     .addQueryParameter("md2html", "false");
             if (from > 0) url.addQueryParameter("after", String.valueOf(from - 1));
-            JSONArray data = get(url.build());
-            if (data == null) return page == 0 ? null : records;
+            JSONArray data = get(url.build(), page == 0 ? retries : 0);
+            if (data == null) {
+                if (page == 0) return null;
+                break;
+            }
             long last = from;
             for (int i = 0; i < data.length(); i++) {
                 JSONObject record = data.optJSONObject(i);
@@ -222,22 +295,27 @@ final class Archive {
                 records.add(record);
                 last = Math.max(last, record.optLong("created_utc", last));
             }
-            if (data.length() < size || last <= from) break;
+            if (data.length() < size || last <= from) {
+                complete = true;
+                break;
+            }
             from = last;
         }
-        return records;
+        ThreadRecords out = new ThreadRecords(complete);
+        out.addAll(records);
+        return out;
     }
 
     private final Map<String, JSONObject> communities = new HashMap<>();
 
     /** The archive's record of a community (matched case-insensitively on {@code display_name}), or null. */
-    JSONObject community(String name) {
+    JSONObject community(String name, String id) {
         if (name == null || name.isEmpty()) return null;
         String lower = name.toLowerCase(java.util.Locale.ROOT);
         synchronized (communities) {
             if (communities.containsKey(lower)) return communities.get(lower);
         }
-        JSONObject found = lookupCommunity(lower);
+        JSONObject found = lookupCommunity(lower, id);
         if (found != null) {
             synchronized (communities) { communities.put(lower, found); }
         }
@@ -250,24 +328,25 @@ final class Archive {
         synchronized (communities) { return communities.get(name.toLowerCase(java.util.Locale.ROOT)); }
     }
 
-    private JSONObject lookupCommunity(String lower) {
-        HttpUrl url = HttpUrl.parse(BASE + "subreddits/search").newBuilder()
-                .addQueryParameter("subreddit", lower)
-                .build();
-        JSONArray data = get(url);
-        if (data == null && active() && !coolingDown()) {
-            try { Thread.sleep(600); } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return null;
-            }
-            data = get(url);
+    private JSONObject lookupCommunity(String lower, String id) {
+        String bare = bare(id, "t5_");
+        if (bare == null) return null;
+        JSONArray data = get(HttpUrl.parse(BASE + "subreddits/search").newBuilder()
+                .addQueryParameter("subreddit", lower).build(), 0);
+        if (data != null && data.length() == 0) {
+            data = get(HttpUrl.parse(BASE + "subreddits/ids").newBuilder()
+                    .addQueryParameter("ids", bare).build(), 0);
         }
-        if (data == null) return null;
-        for (int i = 0; i < data.length(); i++) {
+        return matchingCommunity(data, lower, bare);
+    }
+
+    static JSONObject matchingCommunity(JSONArray data, String name, String id) {
+        for (int i = 0; data != null && i < data.length(); i++) {
             JSONObject item = data.optJSONObject(i);
-            if (item != null && lower.equalsIgnoreCase(item.optString("display_name", ""))) return item;
+            if (item != null && name.equalsIgnoreCase(item.optString("display_name"))
+                    && id.equals(bare(item.optString("id"), "t5_"))) return item;
         }
-        return data.length() > 0 ? data.optJSONObject(0) : null;
+        return null;
     }
 
     /** True while the archive asked us to wait. */
@@ -289,15 +368,24 @@ final class Archive {
     };
 
     private JSONArray get(HttpUrl url) {
+        return get(url, RETRIES);
+    }
+
+    private JSONArray get(HttpUrl url, int retries) {
         synchronized (answers) {
             Object[] kept = answers.get(url);
             if (kept != null && System.currentTimeMillis() - (Long) kept[0] < KEEP_MS) return (JSONArray) kept[1];
         }
+        return share(url, retries);
+    }
+
+    private JSONArray load(HttpUrl url, int retries) {
+        if (!active()) return null;
         ArchiveStore store = store();
         JSONArray data = store == null ? null : store.read(url.toString(), System.currentTimeMillis());
         if (data == null) {
-            data = share(url);
-            if (data != null && store != null) store.write(url.toString(), data);
+            data = fetch(url, retries);
+            if (data != null && store != null && active()) store.write(url.toString(), data);
         }
         if (data != null) {
             synchronized (answers) { answers.put(url, new Object[]{System.currentTimeMillis(), data}); }
@@ -307,18 +395,19 @@ final class Archive {
 
     private static volatile ArchiveStore store;
 
-    private static ArchiveStore store() {
+    private static synchronized ArchiveStore store() {
+        if (owner == null) return null;
         ArchiveStore kept = store;
-        if (kept == null) kept = store = ArchiveStore.app();
+        if (kept == null) kept = store = ArchiveStore.app(owner);
         return kept;
     }
 
-    private JSONArray share(HttpUrl url) {
+    private JSONArray share(HttpUrl url, int retries) {
         java.util.concurrent.FutureTask<JSONArray> job;
         synchronized (inFlight) {
             job = inFlight.get(url);
             if (job == null) {
-                job = new java.util.concurrent.FutureTask<>(() -> fetch(url));
+                job = new java.util.concurrent.FutureTask<>(() -> load(url, retries));
                 inFlight.put(url, job);
             }
         }
@@ -338,11 +427,11 @@ final class Archive {
         }
     }
 
-    private JSONArray fetch(HttpUrl url) {
+    private JSONArray fetch(HttpUrl url, int retries) {
         int[] status = new int[1];
         JSONArray data = fetchOnce(url, status);
         // The archive answers 422 when a query runs past its time limit under load; a later try often succeeds.
-        for (int attempt = 1; data == null && status[0] == 422 && attempt <= RETRIES; attempt++) {
+        for (int attempt = 1; data == null && status[0] == 422 && attempt <= retries; attempt++) {
             try { Thread.sleep(RETRY_MS * attempt); } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return null;

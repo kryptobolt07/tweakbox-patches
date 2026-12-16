@@ -29,7 +29,8 @@ final class RecoveryInterceptor implements Interceptor {
     private static final String LOG_TAG = "TweakboxRecover";
     /** Replies whose structure is logged once, to build the next recovery surfaces. */
     private static final Set<String> SHAPES = new HashSet<>(Arrays.asList(
-            "UserProfileDetails", "SubredditInfoByName", "SubredditFeedSdui", "SubmittedPostsFeedSdui", "PostsByIds"));
+            "UserProfileDetails", "SubredditInfoByName", "SubredditFeedSdui", "SubmittedPostsFeedSdui", "PostsByIds",
+            "GetSubredditSettings"));
     /** How long a thread waits for the archive before Reddit's own placeholders are shown. */
     private static final long THREAD_WAIT_MS = 2500;
     private static final long PROFILE_WAIT_MS = 12000;
@@ -58,12 +59,32 @@ final class RecoveryInterceptor implements Interceptor {
                 || (!"gql-fed.reddit.com".equals(host) && !"cf.gql-fed.reddit.com".equals(host))) {
             return chain.proceed(request);
         }
-        return interceptRecovering(chain, request, op);
-    }
-
-    private Response interceptRecovering(Chain chain, Request request, String op) throws IOException {
+        if ("DynamicSearch".equals(op)) {
+            if (!ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES) && !CommunityPages.enabled()) return chain.proceed(request);
+            return search(chain, request);
+        }
+        if (ArchivePages.COMMENTS.equals(op) || ArchivePages.THREAD.equals(op)) {
+            Object[] read = readVariables(request, op);
+            request = (Request) read[0];
+            if (ArchivePages.local(op, (JSONObject) read[1])) return localComments(chain, request, op, (JSONObject) read[1]);
+        }
+        if (NsfwPolicy.OPERATION.equals(op) && ExtraFeatures.archive()) {
+            Archive owner = Archive.session();
+            Response response = chain.proceed(request);
+            try {
+                JSONObject preferences = readJson(response);
+                if (owner.active()) NsfwPolicy.read(preferences);
+            } catch (Exception unreadable) {
+                // Keep Reddit's default of blurring NSFW media.
+            }
+            return response;
+        }
         if (ArchivePages.OPERATIONS.contains(op)) {
-            return ArchivePages.enabled() && !Archive.coolingDown() ? archivePage(chain, request, op)
+            return ArchivePages.enabled() ? archivePage(chain, request, op)
+                    : chain.proceed(request);
+        }
+        if (CommunityPages.OPERATIONS.contains(op)) {
+            return CommunityPages.enabled() && Archive.session().active() ? communityPage(chain, request, op)
                     : chain.proceed(request);
         }
         boolean activity = ActivityRecovery.handles(op);
@@ -170,6 +191,31 @@ final class RecoveryInterceptor implements Interceptor {
         }
     }
 
+    private static Response search(Chain chain, Request request) throws IOException {
+        Archive owner = Archive.session();
+        Response original = chain.proceed(request);
+        if (owner != Archive.session() || !owner.activity.hasSearchData()) return original;
+        try {
+            JSONObject reply = readJson(original);
+            NativeSearch search = NativeSearch.parse(reply);
+            if (on(ExtraFeatures.SHAPES)) Log.i(LOG_TAG, "DynamicSearch HTTP " + original.code()
+                    + (search == null ? " unchanged" : search.comments ? " comments" : search.media ? " media" : " posts"));
+            if (search == null || !search.enabled()) return original;
+            AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+            boolean supplemented = icons.run(() -> search.project(owner, WORK));
+            if (supplemented && owner == Archive.session() && search.enabled()) {
+                if (on(ExtraFeatures.SHAPES)) Log.i(LOG_TAG, "DynamicSearch supplemented");
+                return withBody(original, reply.toString());
+            } else if (on(ExtraFeatures.SHAPES) && search.media) {
+                Log.i(LOG_TAG, "DynamicSearch media unchanged " + ReplyShape.of(reply.optJSONObject("data")));
+            }
+        } catch (Exception failed) {
+            if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
+            Log.w(LOG_TAG, "Search supplement skipped (" + failed.getClass().getSimpleName() + ")");
+        }
+        return original;
+    }
+
     /** Posts Reddit no longer serves: its post lookups, page header and comments, filled from the archive. */
     private static Response archivePage(Chain chain, Request request, String op) throws IOException {
         Object[] read = readVariables(request, op);
@@ -186,6 +232,68 @@ final class RecoveryInterceptor implements Interceptor {
             Future<Boolean> work = WORK.submit(() -> icons.run(() -> ArchivePages.apply(archive, op, variables,
                     data, icons)));
             if (!work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS) || !archive.active()) return original;
+            reply.remove("errors");
+            return withBody(original, reply.toString());
+        } catch (Exception failed) {
+            if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
+            Log.w(LOG_TAG, "Recovery skipped for " + op + " (" + failed.getClass().getSimpleName() + ")");
+            return original;
+        }
+    }
+
+    /**
+     * Comment paging of an archived post: a cursor of ours (or a comment of an archived thread) never reaches Reddit.
+     * Answered even when the archive is off or fails, then with an empty forest.
+     */
+    private static Response localComments(Chain chain, Request request, String op, JSONObject variables)
+            throws IOException {
+        JSONObject data = null;
+        try {
+            Archive archive = Archive.session();
+            AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+            Future<JSONObject> work = WORK.submit(() -> icons.run(() -> ArchivePages.answer(archive, op, variables,
+                    icons)));
+            data = work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS);
+        } catch (Exception failed) {
+            if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
+            Log.w(LOG_TAG, "Comment page unavailable for " + op + " (" + failed.getClass().getSimpleName() + ")");
+        }
+        try {
+            if (data == null) {
+                JSONObject post = new JSONObject().put("id", variables.optString("id", "t3_0").replaceFirst("^t3_", ""));
+                data = new JSONObject().put("postInfoById", ArchiveModel.commentsPage(post, null,
+                        ArchiveModel.forestOf(new org.json.JSONArray(), 0, false)));
+                if (ArchivePages.THREAD.equals(op)) data = new JSONObject().put("commentById", JSONObject.NULL);
+            }
+            JSONObject reply = new JSONObject().put("data", data);
+            return new Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                    .header("Cache-Control", "no-store").body(ResponseBody.create(reply.toString(), JSON)).build();
+        } catch (org.json.JSONException invalid) {
+            throw new IOException("Cannot build comment page", invalid);
+        }
+    }
+
+    /** A closed community's side reads (styles, post channels), answered for the community the archive shows. */
+    private static Response communityPage(Chain chain, Request request, String op) throws IOException {
+        Object[] read = readVariables(request, op);
+        request = (Request) read[0];
+        JSONObject variables = (JSONObject) read[1];
+        Response original = chain.proceed(request);
+        if (variables == null) return original;
+        try {
+            JSONObject reply = readJson(original);
+            if (reply == null) return original;
+            JSONObject existingData = reply.optJSONObject("data");
+            JSONObject data = existingData != null ? existingData : new JSONObject();
+            Archive archive = Archive.session();
+            AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+            if (on(ExtraFeatures.SHAPES) && SHAPED.add(op)) {
+                Log.i(LOG_TAG, "Shape " + op + " " + ReplyShape.of(variables) + " -> "
+                        + (existingData == null ? "null-data" : ReplyShape.of(existingData)));
+            }
+            Future<Boolean> work = WORK.submit(() -> icons.run(() -> CommunityPages.apply(archive, op, variables, data)));
+            if (!work.get(THREAD_WAIT_MS * 2, TimeUnit.MILLISECONDS) || !archive.active()) return original;
+            if (existingData == null) reply.put("data", data);
             reply.remove("errors");
             return withBody(original, reply.toString());
         } catch (Exception failed) {
