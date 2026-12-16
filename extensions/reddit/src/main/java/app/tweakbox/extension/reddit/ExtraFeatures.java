@@ -17,6 +17,8 @@ final class ExtraFeatures {
     static final String RECOVER_PROFILES = "recover_profiles";
     static final String COMMUNITIES = "recover_communities";
     static final String SHAPES = "recovery_shapes";
+    /** Keeps Google Play's update page closed. */
+    static final String HIDE_UPDATE_PROMPT = "hide_update_prompt";
 
     private static volatile Context app;
     private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();

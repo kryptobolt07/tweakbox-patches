@@ -32,6 +32,7 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 7 | P4 | Reverse image search (quick win) | 3 / S | brief | [reddit-reverse-image-search](../../specs/reddit-reverse-image-search.md) | — |
 | 8 | C3 | Expanded chat details | 3 / M | retired | [reddit-chat-details](../../specs/reddit-chat-details.md) | — |
 | 9 | P7 | Signed-out view (automatic) | 4 / M | in-progress (POC) | [reddit-signed-out-view](../../specs/reddit-signed-out-view.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/*.kt`, `patches/src/main/resources/reddit/signedout/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/SignedOut*.java` |
+| 10 | U1 | Hide update prompts | 3 / S | in-progress | [reddit-update-prompt](../../specs/reddit-update-prompt.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/updates/*.kt`, `patches/src/main/resources/reddit/updates/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/AppUpdates.java` |
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 

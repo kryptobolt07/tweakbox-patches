@@ -33,6 +33,7 @@ final class SettingsPage {
     private static final String CHAT = ChatSearchUi.PREFIX + "settings_section";
     private static final String RECOVERY = "tweakbox_reddit_recovery_settings_section";
     private static final String SIGNED_OUT = "tweakbox_reddit_signed_out_settings_section";
+    private static final String UPDATES = "tweakbox_reddit_updates_settings_section";
 
     private static WeakReference<SettingsPage> open = new WeakReference<>(null);
 
@@ -166,6 +167,10 @@ final class SettingsPage {
             section(list, ChatSearchUi.resource(activity, "string", SIGNED_OUT));
             View row = SignedOutCompose.settingsRow(activity);
             list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (installed(activity, UPDATES)) {
+            section(list, ChatSearchUi.resource(activity, "string", UPDATES));
+            list.addView(toggle("hide_update_prompt", ExtraFeatures.HIDE_UPDATE_PROMPT));
         }
     }
 

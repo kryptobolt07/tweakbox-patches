@@ -18,4 +18,5 @@ One living spec per feature, `docs/specs/<app>-<feature>.md` (or split into `doc
 | [Reddit — Reverse Image Search](reddit-reverse-image-search.md) | com.reddit.frontpage | brief | Quick-win media-menu action opening image posts and gallery slides in Google Lens, Bing, Yandex, or TinEye via Custom Tab. |
 | [Reddit — Search Saved & Lists](reddit-saved-search.md) | com.reddit.frontpage | brief | Search inside your Saved, Upvoted, Downvoted, Hidden, and History lists on-device, starting with Saved. |
 | [Reddit — Signed-Out View](reddit-signed-out-view.md) | com.reddit.frontpage | in-progress | Show mature posts the account cannot open by replacing Reddit's withheld reply with the public signed-out one, inside the normal Post Detail screen and limited to that post. |
+| [Reddit — Hide Update Prompts](reddit-update-prompt.md) | com.reddit.frontpage | in-progress | Keep Google Play's full-screen "Update available" page from opening every time a patched Reddit starts, with a switch to allow it again. |
 <!-- index:end -->
