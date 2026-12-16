@@ -60,7 +60,6 @@ final class RecoveryInterceptor implements Interceptor {
             return chain.proceed(request);
         }
         if ("DynamicSearch".equals(op)) {
-            if (!ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES) && !CommunityPages.enabled()) return chain.proceed(request);
             return search(chain, request);
         }
         if (ArchivePages.COMMENTS.equals(op) || ArchivePages.THREAD.equals(op)) {
@@ -193,18 +192,69 @@ final class RecoveryInterceptor implements Interceptor {
 
     private static Response search(Chain chain, Request request) throws IOException {
         Archive owner = Archive.session();
+        boolean profilesOn = ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES);
+        boolean communitiesOn = CommunityPages.enabled();
+        Object[] read = readPayload(request, "DynamicSearch");
+        request = (Request) read[0];
+        NativeSearchReplay.RequestSpec spec = NativeSearchReplay.parseRequest((JSONObject) read[1]);
+        if (spec != null && spec.isReplayCursor()) {
+            return searchContinuation(chain, request, owner, spec, profilesOn);
+        }
+        if (!profilesOn && !communitiesOn) return chain.proceed(request);
         Response original = chain.proceed(request);
         if (owner != Archive.session() || !owner.activity.hasSearchData()) return original;
         try {
             JSONObject reply = readJson(original);
             NativeSearch search = NativeSearch.parse(reply);
             if (on(ExtraFeatures.SHAPES)) Log.i(LOG_TAG, "DynamicSearch HTTP " + original.code()
-                    + (search == null ? " unchanged" : search.comments ? " comments" : search.media ? " media" : " posts"));
+                    + (search == null ? " unchanged" : search.comments ? " comments" : search.media ? " media" : " posts")
+                    + " spec=" + (spec != null) + (spec == null && read[1] != null
+                    ? " keys=" + NativeSearchReplay.filterKeys((JSONObject) read[1]) : ""));
             if (search == null || !search.enabled()) return original;
+            boolean replayed = false;
+            if (profilesOn && spec != null && !spec.hasOtherScope && (spec.supportedPane() || spec.unknownPane())
+                    && spec.querySupported() && (spec.after == null || spec.after.isEmpty()) && !search.community) {
+                NativeSearchReplay.RequestSpec resolved = spec.unknownPane()
+                        ? spec.withPane(search.comments ? "comments" : search.media ? "media" : "posts") : spec;
+                ActivityIndex index = owner.activity.existing(resolved.author, false);
+                boolean blocked = owner.activity.isViewerBlocked(resolved.author);
+                if (index != null && !index.unavailable && (index.filtered || blocked)) {
+                    original = withBody(original, reply.toString());
+                    Request unscopedReq = jsonRequest(request,
+                            NativeSearchReplay.buildUnscopedPayload(resolved, null).toString());
+                    Response unscopedResp = blocked ? SignedOutInterceptor.anonymous(chain, unscopedReq)
+                            : chain.proceed(unscopedReq);
+                    if (unscopedResp != null) {
+                        try {
+                            JSONObject unscopedReply = readJson(unscopedResp);
+                            Set<String> seen = new HashSet<>();
+                            Set<String> hidden = new HashSet<>();
+                            if (unscopedReply != null && NativeSearchReplay.spliceIntoScoped(
+                                    reply, unscopedReply, resolved, seen, hidden)) {
+                                NativeSearchReplay.saveShell(owner, resolved, reply);
+                                for (String id : hidden) ActivityBadges.mark(id, ActivityBadges.Kind.HIDDEN);
+                                replayed = true;
+                                if (on(ExtraFeatures.SHAPES)) {
+                                    Log.i(LOG_TAG, "DynamicSearch replay " + resolved.pane + " count=" + seen.size()
+                                            + " next=" + NativeSearchReplay.hasNextPage(reply));
+                                }
+                            } else if (on(ExtraFeatures.SHAPES)) {
+                                Log.i(LOG_TAG, "DynamicSearch replay-miss HTTP=" + unscopedResp.code()
+                                        + " diag=" + NativeSearchReplay.diagnose(unscopedReply, resolved));
+                            }
+                        } finally {
+                            unscopedResp.close();
+                        }
+                    }
+                }
+            }
+            final boolean liveHandled = replayed;
+            NativeSearch target = liveHandled ? NativeSearch.parse(reply) : search;
             AuthorIcons icons = AuthorIcons.forRequest(chain, request);
-            boolean supplemented = icons.run(() -> search.project(owner, WORK));
-            if (supplemented && owner == Archive.session() && search.enabled()) {
-                if (on(ExtraFeatures.SHAPES)) Log.i(LOG_TAG, "DynamicSearch supplemented");
+            boolean supplemented = target != null && target.enabled()
+                    && icons.run(() -> target.project(owner, WORK, liveHandled));
+            if ((replayed || supplemented) && owner == Archive.session() && search.enabled()) {
+                if (on(ExtraFeatures.SHAPES) && supplemented) Log.i(LOG_TAG, "DynamicSearch supplemented");
                 return withBody(original, reply.toString());
             } else if (on(ExtraFeatures.SHAPES) && search.media) {
                 Log.i(LOG_TAG, "DynamicSearch media unchanged " + ReplyShape.of(reply.optJSONObject("data")));
@@ -214,6 +264,60 @@ final class RecoveryInterceptor implements Interceptor {
             Log.w(LOG_TAG, "Search supplement skipped (" + failed.getClass().getSimpleName() + ")");
         }
         return original;
+    }
+
+    /** Page-2+ continuation for a replayed unscoped DynamicSearch stream. Never sends tbx_ds: to scoped search. */
+    private static Response searchContinuation(Chain chain, Request request, Archive owner,
+                                               NativeSearchReplay.RequestSpec spec, boolean profilesOn)
+            throws IOException {
+        String cursorPane = spec.cursorPane();
+        NativeSearchReplay.RequestSpec resolved = !cursorPane.isEmpty() && spec.unknownPane()
+                ? spec.withPane(cursorPane) : spec;
+        JSONObject shell = NativeSearchReplay.loadShell(owner, resolved);
+        if (profilesOn && !resolved.hasOtherScope && resolved.supportedPane() && resolved.querySupported()
+                && owner == Archive.session()) {
+            Response unscopedResp = null;
+            try {
+                boolean blocked = owner.activity.isViewerBlocked(resolved.author);
+                Request unscopedReq = jsonRequest(request,
+                        NativeSearchReplay.buildUnscopedPayload(resolved, resolved.realAfter()).toString());
+                unscopedResp = blocked ? SignedOutInterceptor.anonymous(chain, unscopedReq)
+                        : chain.proceed(unscopedReq);
+                JSONObject reply = unscopedResp == null ? null : readJson(unscopedResp);
+                Set<String> seen = new HashSet<>();
+                if (reply != null && NativeSearchReplay.rewriteContinuation(reply, shell, resolved, seen)) {
+                    NativeSearch target = NativeSearch.parse(reply);
+                    if (target != null && target.enabled()) {
+                        AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+                        icons.run(() -> target.project(owner, WORK, true));
+                    }
+                    if (on(ExtraFeatures.SHAPES)) {
+                        Log.i(LOG_TAG, "DynamicSearch replay-next " + resolved.pane + " count=" + seen.size()
+                                + " next=" + NativeSearchReplay.hasNextPage(reply));
+                    }
+                    return withBody(unscopedResp, reply.toString());
+                }
+            } catch (Exception failed) {
+                if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
+                Log.w(LOG_TAG, "Search continuation skipped (" + failed.getClass().getSimpleName() + ")");
+            }
+            if (unscopedResp != null) unscopedResp.close();
+        }
+        try {
+            JSONObject terminal = NativeSearchReplay.emptyTerminal(shell, resolved);
+            return new Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                    .header("Cache-Control", "no-store").body(ResponseBody.create(terminal.toString(), JSON)).build();
+        } catch (org.json.JSONException invalid) {
+            throw new IOException("Cannot build empty search page", invalid);
+        }
+    }
+
+    private static Request jsonRequest(Request base, String json) {
+        return base.newBuilder()
+                .removeHeader("Content-Encoding")
+                .removeHeader("Content-Length")
+                .method(base.method(), RequestBody.create(json, JSON))
+                .build();
     }
 
     /** Posts Reddit no longer serves: its post lookups, page header and comments, filled from the archive. */
@@ -305,6 +409,13 @@ final class RecoveryInterceptor implements Interceptor {
 
     /** The request, rebuilt so its body can be sent after reading it, and its GraphQL variables (or null). */
     private static Object[] readVariables(Request request, String op) {
+        Object[] read = readPayload(request, op);
+        JSONObject payload = (JSONObject) read[1];
+        return new Object[]{read[0], payload == null ? null : payload.optJSONObject("variables")};
+    }
+
+    /** The request, rebuilt so its body can be sent after reading it, and its full GraphQL JSON payload (or null). */
+    private static Object[] readPayload(Request request, String op) {
         RequestBody body = request.body();
         if (body == null || body.isOneShot() || body.isDuplex()) return new Object[]{request, null};
         try {
@@ -313,8 +424,7 @@ final class RecoveryInterceptor implements Interceptor {
             Request copy = request.newBuilder()
                     .method(request.method(), RequestBody.create(raw, body.contentType()))
                     .build();
-            JSONObject payload = parseJsonBytes(raw);
-            return new Object[]{copy, payload == null ? null : payload.optJSONObject("variables")};
+            return new Object[]{copy, parseJsonBytes(raw)};
         } catch (Exception unreadable) {
             Log.w(LOG_TAG, "Request body unreadable for " + op + " (" + unreadable.getClass().getSimpleName() + ")");
             return new Object[]{request, null};

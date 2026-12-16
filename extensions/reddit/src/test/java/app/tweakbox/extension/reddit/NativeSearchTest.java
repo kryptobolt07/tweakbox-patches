@@ -221,6 +221,19 @@ public class NativeSearchTest {
         assertTrue(last.contains("t3_a"));
     }
 
+    @Test public void liveHandledReplayMergesArchiveOnly() throws Exception {
+        ActivityIndex index = new ActivityIndex();
+        index.add(row("pub1").put("public_post", new JSONObject()), false, ActivityIndex.Source.PUBLIC);
+        index.add(row("arch1"), false, ActivityIndex.Source.ARCHIVE);
+        JSONObject layout = layout("/user/example/", "posts");
+        assertFalse(parse(layout).merge(index, false, true));
+        assertTrue(parse(layout).merge(index, true, true));
+        JSONArray children = layout.getJSONObject("main").getJSONArray("edges").getJSONObject(0)
+                .getJSONObject("node").getJSONArray("children");
+        assertEquals(1, children.length());
+        assertEquals("t3_arch1", children.getJSONObject(0).getJSONObject("post").getString("id"));
+    }
+
     @Test public void metadataMustMatchBothNameAndId() throws Exception {
         JSONObject exact = new JSONObject().put("display_name", "News").put("id", "b");
         JSONArray records = new JSONArray().put(exact);

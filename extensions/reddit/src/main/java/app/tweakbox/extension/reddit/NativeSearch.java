@@ -130,6 +130,10 @@ final class NativeSearch {
     }
 
     boolean project(Archive owner, ExecutorService workers) throws Exception {
+        return project(owner, workers, false);
+    }
+
+    boolean project(Archive owner, ExecutorService workers, boolean liveHandled) throws Exception {
         ActivityIndex index = owner.activity.existing(name, community);
         if (index == null || !enabled() || owner != Archive.session()) return false;
         if (community && (comments || owner.activity.archivedCommunity(name) == null)) return false;
@@ -138,7 +142,7 @@ final class NativeSearch {
             // Optional reads share the exact same per-author pages as the feed. A slow source cannot
             // block an available match, and completing late warms the next search without changing this reply.
             List<Future<?>> pending = new ArrayList<>();
-            if (!index.unavailable && (index.filtered || owner.activity.isViewerBlocked(name))) {
+            if (!liveHandled && !index.unavailable && (index.filtered || owner.activity.isViewerBlocked(name))) {
                 pending.add(workers.submit(() -> index.load(owner, name, comments, ActivityIndex.Source.PUBLIC, null)));
             }
             if (owner.active()) pending.add(workers.submit(() -> {
@@ -157,7 +161,7 @@ final class NativeSearch {
             }
         }
         if (owner != Archive.session() || !enabled()) return false;
-        if (merge(index, owner.active())) return true;
+        if (merge(index, owner.active(), liveHandled)) return true;
         // A viewer-blocked or filtered profile may return only navigation edges (or empty edges with hasNextPage),
         // which otherwise spins forever. Show Reddit's empty state and end pagination.
         if (!community && (index.filtered || owner.activity.isViewerBlocked(name)) && !hasResults() && !hasError()) {
@@ -219,6 +223,11 @@ final class NativeSearch {
     }
 
     boolean merge(ActivityIndex index, boolean archive) throws JSONException {
+        return merge(index, archive, false);
+    }
+
+    boolean merge(ActivityIndex index, boolean archive, boolean liveHandled) throws JSONException {
+        if (liveHandled && !archive) return false;
         boolean nativeChildren = false;
         JSONObject container = null;
         String containerType = media ? "SearchGridComponent" : "SearchListComponent";
@@ -243,7 +252,8 @@ final class NativeSearch {
         long minTime = minEpochSeconds(range);
         List<ActivityIndex.Item> matched = new ArrayList<>();
         for (ActivityIndex.Item item : index.select(comments ? 1 : 0, term)) {
-            if (seen.contains(item.id) || (minTime > 0 && item.time < minTime)
+            if ((liveHandled && item.source != ActivityIndex.Source.ARCHIVE)
+                    || seen.contains(item.id) || (minTime > 0 && item.time < minTime)
                     || (!term.isEmpty() && !ActivityIndex.matchesQuery(item.text, term))) continue;
             JSONObject row = index.record(item.id);
             if (row == null || (!archive && !row.has(comments ? "post_info" : "public_post"))

@@ -44,7 +44,7 @@ Option B, in this order of sources:
 
 ## Profile search update · 2026-12-16
 
-Leave the profile magnifier and navigator untouched. Reddit handles the query, ranking, tabs and Back. Supplement recognized scoped `DynamicSearch` lists with exact-author public activity and optional archive records. Prefer the native child for an existing fullname. Share author pages with the profile feeds and match the text locally. Never send search terms to Arctic Shift. Keep ordinary global searches and unsupported layouts intact.
+Leave the profile magnifier and navigator untouched. Reddit handles the query, ranking, tabs and Back. For live hidden, curated, or viewer-blocked profiles (`Posts`, `Media`, and `Comments`), replay a cloned `DynamicSearch` request unscoped (`author_names` removed, `author:"<name>"` prepended to `query`, signed-in auth for curated profiles or anonymous signed-out auth when viewer-blocked), splice the exact-author results and pane-prefixed `tbx_ds:` cursor into the original scoped shell, and supplement the final page with opted-in archive records only. Unavailable/deleted accounts and archived communities use archive records directly. Never send search terms to Arctic Shift or leak `tbx_ds:` cursors to scoped Reddit search. Keep ordinary global searches and unsupported layouts intact.
 
 ## Consequences
 
