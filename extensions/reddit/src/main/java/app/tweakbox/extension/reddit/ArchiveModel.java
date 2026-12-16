@@ -148,7 +148,7 @@ final class ArchiveModel {
                 .put("snoovatarIcon", JSONObject.NULL);
     }
 
-    private static Object flair(JSONObject record, String prefix, boolean author) throws JSONException {
+    static Object flair(JSONObject record, String prefix, boolean author) throws JSONException {
         String text = text(record, prefix + "_text");
         if (text == null) return JSONObject.NULL;
         String background = ActivityCards.validHex(record.optString(prefix + "_background_color", ""));
@@ -159,7 +159,10 @@ final class ArchiveModel {
                 .put("id", orNull(text(record, prefix + "_template_id")));
         if (!author) template.put("textColor", textColor);
         JSONObject flair = new JSONObject();
-        if (author) flair.put("__typename", "AuthorFlair");
+        // Reddit's post query reads post flair through a fragment, which needs the type name, and requires the flair's
+        // kind; without either the post page shows its error screen.
+        flair.put("__typename", author ? "AuthorFlair" : "PostFlair");
+        if (!author) flair.put("type", "richtext".equals(record.optString(prefix + "_type")) ? "richtext" : "text");
         return flair.put("richtext", rich.toString()).put("template", template).put("text", text)
                 .put("textColor", textColor);
     }
@@ -190,8 +193,8 @@ final class ArchiveModel {
         Object flair = flair(post, "link_flair", false);
         if (flair != JSONObject.NULL) {
             JSONObject value = (JSONObject) flair;
-            value.put("type", "text");
-            value.getJSONObject("template").put("isEditable", false).put("type", "text");
+            value.remove("__typename");
+            value.getJSONObject("template").put("isEditable", false).put("type", value.getString("type"));
             cells.put(new JSONObject()
                     .put("__typename", "FlairCell")
                     .put("flair", value)
