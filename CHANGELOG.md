@@ -1,3 +1,9 @@
+## [1.1.0-dev.31](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.30...v1.1.0-dev.31) (2026-12-17)
+
+### 🐛 Bug Fixes
+
+* Recover banned-community history on Reddit profiles and in profile search ([2b82741](https://github.com/kryptobolt07/tweakbox-patches/commit/2b82741778583a9251e586778daa1da2d270b712))
+
 ## [1.1.0-dev.30](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.29...v1.1.0-dev.30) (2026-12-16)
 
 ### ✨ New Features
