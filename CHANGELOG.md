@@ -1,3 +1,14 @@
+## [1.1.0-dev.35](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.34...v1.1.0-dev.35) (2026-12-17)
+
+### ✨ New Features
+
+* Restore deleted comments in live threads and find comments Reddit leaves out ([5251ed5](https://github.com/kryptobolt07/tweakbox-patches/commit/5251ed581f4175c7a1a19e06f1b871b02064a609))
+* Search Extra features and start only core switches on ([e81f547](https://github.com/kryptobolt07/tweakbox-patches/commit/e81f547fad0fa6bc63bc12fa9f0d208aea3cf2a5))
+
+### 🐛 Bug Fixes
+
+* Open suspended and deleted Reddit profiles and mark recovered pages quietly ([af16940](https://github.com/kryptobolt07/tweakbox-patches/commit/af169408670caf568e3ccb16c676727eed380634))
+
 ## [1.1.0-dev.34](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.33...v1.1.0-dev.34) (2026-12-17)
 
 ### 🐛 Bug Fixes
