@@ -83,12 +83,25 @@ public class ActivityRecoveryTest {
         JSONObject account = ActivityHeaders.account("alex", "t2_a", "Archive", 500, 1, 0);
         assertFalse(account.getBoolean("isAcceptingChats"));
         assertFalse(account.getBoolean("isAcceptingFollowers"));
+        String profileId = account.getJSONObject("profileInfo").getString("id");
+        assertFalse("Apollo caches by id: a shared id merges the profile into the account record",
+                "t2_a".equals(profileId));
+        assertFalse("Never a real community id", profileId.startsWith("t5_"));
+        assertEquals("The username is the title; the state is one quiet line", "alex",
+                account.getJSONObject("profileInfo").getString("title"));
+        assertEquals("", account.getJSONObject("profileInfo").getString("publicDescriptionText"));
+        assertEquals("Archive", account.getString("sublineText"));
         JSONObject sub = new JSONObject().put("__typename", "UnavailableSubreddit").put("id", "t5_b");
         for (String reason : new String[]{"BANNED", "PRIVATE"}) assertTrue(ActivityHeaders.closed(sub.put("forbiddenReason", reason)));
         for (String reason : new String[]{"QUARANTINED", "LEGAL_BLOCK", "AGE_RESTRICTED", "GATED", "UNKNOWN"}) {
             assertFalse(ActivityHeaders.closed(sub.put("forbiddenReason", reason)));
         }
         assertTrue(ActivityHeaders.community("news", "t5_b", "Archive", 500).getBoolean("isPostingRestricted"));
+        assertEquals("Archive", ActivityHeaders.community("news", "t5_b", "Archive", 500).getString("publicDescriptionText"));
+        assertEquals("Archive\nAbout news", ActivityHeaders.community("news", "t5_b", "Archive", 500,
+                new JSONObject().put("public_description", "About news"), false).getString("publicDescriptionText"));
+        assertTrue("Reddit's status row needs a hosted emoji",
+                ActivityHeaders.community("news", "t5_b", "Archive", 500).isNull("communityStatus"));
     }
 
     @Test public void searchChecksAuthorAndPostType() throws Exception {

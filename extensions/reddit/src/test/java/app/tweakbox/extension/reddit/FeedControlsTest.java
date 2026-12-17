@@ -89,12 +89,20 @@ public class FeedControlsTest {
         JSONObject error = new JSONObject().put("path", new JSONArray().put("subredditV3").put("elements"));
         JSONObject reply = new JSONObject().put("errors", new JSONArray().put(error)).put("data",
                 new JSONObject().put("subredditV3", new JSONObject().put("elements", JSONObject.NULL)));
-        assertTrue(RecoveryInterceptor.missingElements(reply));
+        assertTrue(RecoveryInterceptor.missingElements(reply, "subredditV3"));
         error.put("code", "LEGAL_BLOCK");
-        assertFalse(RecoveryInterceptor.missingElements(reply));
+        assertFalse(RecoveryInterceptor.missingElements(reply, "subredditV3"));
         error.remove("code");
         error.put("path", new JSONArray().put("profileFeed"));
-        assertFalse(RecoveryInterceptor.missingElements(reply));
+        assertFalse(RecoveryInterceptor.missingElements(reply, "subredditV3"));
+        // A suspended account's Posts feed, as Reddit answers it.
+        JSONObject forbidden = new JSONObject().put("message", "Permission denied")
+                .put("path", new JSONArray().put("profileFeed").put("elements"))
+                .put("extensions", new JSONObject().put("code", "FORBIDDEN"));
+        JSONObject profile = new JSONObject().put("errors", new JSONArray().put(forbidden)).put("data",
+                new JSONObject().put("profileFeed", new JSONObject().put("__typename", "SDProfileFeed").put("elements", JSONObject.NULL)));
+        assertTrue(RecoveryInterceptor.missingElements(profile, "profileFeed"));
+        assertFalse(RecoveryInterceptor.missingElements(profile, "subredditV3"));
     }
 
     private enum Feed { HOME, SUBMITTED_POSTS }

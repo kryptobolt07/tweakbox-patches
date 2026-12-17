@@ -142,6 +142,13 @@ final class ActivityRecovery {
         return scope != null && scope.archived ? scope : null;
     }
 
+    /** The recovered scope of a deleted or suspended account whose header came from the archive, or null. */
+    Scope archivedAccount(String name) {
+        if (name == null) return null;
+        Scope scope = scopes.get(key(name, false));
+        return scope != null && scope.archived ? scope : null;
+    }
+
     /** Side replies can race the unavailable header. Never initiate a lookup or wait for live communities. */
     Scope awaitArchivedCommunity(String name) {
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(1200);
@@ -420,9 +427,9 @@ final class ActivityRecovery {
             if (icon.isEmpty()) icon = ActivityCards.sanitizeRedditUrl(meta.optString("icon_img", ""));
             if (!icon.isEmpty()) scope.communityIcon = icon;
         }
-        String status = community ? "unavailable_community" : "DeletedRedditor".equals(node.optString("__typename"))
-                ? "deleted_account" : "unavailable_account";
-        String label = RecoveryInterceptor.label(status) + " · " + RecoveryInterceptor.label("archive_header");
+        String label = ActivityHeaders.stateLabel(community ? "PRIVATE".equals(node.optString("forbiddenReason"))
+                ? "private_community" : "banned_community"
+                : "DeletedRedditor".equals(node.optString("__typename")) ? "deleted_account" : "suspended_account");
         if (community && meta == null) meta = ActivityHeaders.fromPosts(scope.first);
         if (community) {
             scope.meta = meta;
@@ -430,7 +437,7 @@ final class ActivityRecovery {
             scope.learnFlairs(scope.first);
             if (meta != null && !meta.has("over18") && !meta.has("over_18")) meta.put("over18", ActivityHeaders.mostlyNsfw(scope.first));
         }
-        data.put(field, community ? ActivityHeaders.community(name, id, null, earliest, meta, !scope.flairs.isEmpty())
+        data.put(field, community ? ActivityHeaders.community(name, id, label, earliest, meta, !scope.flairs.isEmpty())
                 : ActivityHeaders.account(name, id, label, earliest, scope.comments ? 0 : scope.first.size(),
                 scope.comments ? scope.first.size() : 0));
         synchronized (scopes) {

@@ -32,11 +32,25 @@ final class ActivityHeaders {
                 && "VIEWER_BLOCKED".equals(info.optString("unavailableReason"));
     }
 
+    /**
+     * The one quiet line that marks a recovered account or community, in the slot Reddit uses for its own secondary
+     * text: "Suspended account · archived activity", "Banned community · archived posts".
+     */
+    static String stateLabel(String state) {
+        return RecoveryInterceptor.label(state) + " · "
+                + RecoveryInterceptor.label(state.endsWith("community") ? "archive_posts" : "archive_activity");
+    }
+
+    /** An id no real Reddit object has, unique to the account. */
+    static String profileId(String accountId) { return "tweakbox_profile_" + accountId; }
+
     static JSONObject account(String name, String id, String label, long earliest, int posts, int comments)
             throws JSONException {
-        // Profile is required by Reddit's profile mapper. Keep the original account id, never borrow a subreddit id.
-        JSONObject profile = new JSONObject().put("__typename", "Profile").put("id", id)
-                .put("title", label).put("publicDescriptionText", label).put("isSubscribed", false)
+        // Profile is required by Reddit's profile mapper. Apollo's cache stores objects by id, so the profile needs an id
+        // of its own: the account's would merge it into the account record and the screen would fail to read it back.
+        // Never borrow a real community id either.
+        JSONObject profile = new JSONObject().put("__typename", "Profile").put("id", profileId(id))
+                .put("title", name).put("publicDescriptionText", "").put("isSubscribed", false)
                 .put("createdAt", Instant.ofEpochSecond(earliest).toString()).put("subscribersCount", 0)
                 .put("isNsfw", false).put("allowedPostCapabilities", new JSONArray())
                 .put("postFlairTemplates", new JSONArray()).put("socialLinks", new JSONArray());
@@ -93,7 +107,8 @@ final class ActivityHeaders {
             primaryColor = ActivityCards.validHex(meta.optString("primary_color", ""));
             if (primaryColor == null) primaryColor = ActivityCards.validHex(meta.optString("key_color", ""));
         }
-        if (description.isEmpty() && label != null) description = label;
+        // One quiet state line first, in the header's description slot. Reddit's status row would need a hosted emoji.
+        String header = label == null ? description : description.isEmpty() ? label : label + "\n" + description;
         JSONObject styles = new JSONObject()
                 .put("bannerBackgroundImage", orNull(banner))
                 .put("icon", orNull(icon))
@@ -141,7 +156,7 @@ final class ActivityHeaders {
                 .put("path", "/r/" + displayName + "/")
                 .put("postFlairSettings", new JSONObject().put("isEnabled", flairs))
                 .put("prefixedName", "r/" + displayName)
-                .put("publicDescriptionText", description)
+                .put("publicDescriptionText", header)
                 .put("quarantineMessage", JSONObject.NULL)
                 .put("styles", styles)
                 .put("subscribersCount", subscribers)

@@ -55,6 +55,8 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **Segmented controls and tab strips** either fill the width evenly or are deliberately left-aligned. Leftover space must not suggest a missing item.
 - **No duplicate controls.** When extending a host screen, either own the whole surface or add only what is new. The same action must never appear twice.
 - Only add sections that have content the product actually supports. Remove placeholders for features the host does not have.
+- **A built object needs an id of its own.** Hosts that cache by id (Apollo) merge objects that share one, and the screen then reads back the wrong type. Give each nested object you build its own id, never its parent's or a real object's. Test it.
+- **Mark recovered state quietly.** Keep the plain name as the title and add one short line in the host's own secondary-text slot (bio, description). No banners, repeated disclaimers or new rows.
 - **Stay inside the host's comfortable capacity.** When the user can add items to a host control (tabs, chips, actions), cap them at what the control shows in its normal look. Do not lean on the host's crowded fallback (icons without labels, shrunk text). Say the limit where the choice is made, and refuse the extra item with a reason.
 - Touch targets are at least 48 dp (or the platform's equivalent). No focus rings or keyboard-only highlights appear on touch input.
 

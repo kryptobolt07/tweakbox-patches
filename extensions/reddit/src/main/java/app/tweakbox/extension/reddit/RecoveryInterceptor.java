@@ -171,10 +171,14 @@ final class RecoveryInterceptor implements Interceptor {
             }
             if (!recover || !reply.has("data") || Archive.session() != archive) return original;
             if (reply.has("errors")) {
-                // Only replace a failed elements field for an already confirmed archived community.
-                if (!ActivityRecovery.FEED.equals(op) || variables == null || !archive.active()
-                        || archive.activity.archivedCommunity(ActivityRecovery.name(op, variables)) == null
-                        || !missingElements(reply)) return original;
+                // Only replace a failed elements field for an already confirmed archived community or account. Reddit
+                // refuses a suspended account's Posts feed with FORBIDDEN, which the archive page replaces.
+                String target = variables == null ? null : ActivityRecovery.name(op, variables);
+                boolean community = ActivityRecovery.FEED.equals(op)
+                        && archive.activity.archivedCommunity(target) != null && missingElements(reply, "subredditV3");
+                boolean account = ActivityRecovery.POSTS.equals(op)
+                        && archive.activity.archivedAccount(target) != null && missingElements(reply, "profileFeed");
+                if (!archive.active() || !(community || account)) return original;
                 reply.remove("errors");
             }
             if (activity) {
@@ -229,16 +233,17 @@ final class RecoveryInterceptor implements Interceptor {
         }
     }
 
-    static boolean missingElements(JSONObject reply) {
+    /** Whether every error is Reddit refusing {@code parent.elements} for a reason other than age or legal limits. */
+    static boolean missingElements(JSONObject reply, String parent) {
         JSONObject data = reply.optJSONObject("data");
-        JSONObject scope = data == null ? null : data.optJSONObject("subredditV3");
+        JSONObject scope = data == null ? null : data.optJSONObject(parent);
         if (scope == null || !scope.has("elements") || !scope.isNull("elements")) return false;
         org.json.JSONArray errors = reply.optJSONArray("errors");
         if (errors == null || errors.length() == 0) return false;
         for (int i = 0; i < errors.length(); i++) {
             JSONObject error = errors.optJSONObject(i);
             org.json.JSONArray path = error == null ? null : error.optJSONArray("path");
-            if (path == null || !"subredditV3".equals(path.optString(0))
+            if (path == null || !parent.equals(path.optString(0))
                     || !"elements".equals(path.optString(1))) return false;
             String reason = error.toString().toLowerCase(java.util.Locale.ROOT);
             if (reason.contains("legal") || reason.contains("age_restricted") || reason.contains("quarantin")

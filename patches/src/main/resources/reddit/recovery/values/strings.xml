@@ -14,8 +14,9 @@
     <string name="tweakbox_reddit_settings_recover_communities_summary">With the archive on, send banned or private community names to Arctic Shift to find historical public posts.</string>
     <string name="tweakbox_reddit_public_marker">From Reddit search</string>
     <string name="tweakbox_reddit_deleted_account">Deleted account</string>
-    <string name="tweakbox_reddit_unavailable_account">Unavailable account</string>
-    <string name="tweakbox_reddit_unavailable_community">Unavailable community</string>
+    <string name="tweakbox_reddit_suspended_account">Suspended account</string>
+    <string name="tweakbox_reddit_banned_community">Banned community</string>
+    <string name="tweakbox_reddit_private_community">Private community</string>
 
     <string name="tweakbox_reddit_search_no_matches">No matches in available activity</string>
     <string name="tweakbox_reddit_search_try_again">Try a different word or phrase.</string>
@@ -24,7 +25,8 @@
     <string name="tweakbox_reddit_search_busy">The archive is busy. Try again in a moment.</string>
     <string name="tweakbox_reddit_hidden">Hidden on profile · Reddit search</string>
     <string name="tweakbox_reddit_removed">Deleted or removed · Archive</string>
-    <string name="tweakbox_reddit_archive_header">Archive preview. Dates and counts refer to loaded copies only.</string>
+    <string name="tweakbox_reddit_archive_activity">archived activity</string>
+    <string name="tweakbox_reddit_archive_posts">archived posts</string>
 
     <string name="tweakbox_reddit_filter_group_title">Filter</string>
     <string name="tweakbox_reddit_filter_activity">Show</string>
