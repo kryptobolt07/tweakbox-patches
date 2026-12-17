@@ -222,11 +222,11 @@ final class SignedOutScope {
         }
     }
 
-    private static boolean isAccountWrite(String name) {
+    static boolean isAccountWrite(String name) {
         return ACCOUNT_WRITES.contains(name.substring(0, name.length() - MUTATION.length()));
     }
 
-    private static boolean isTracking(String name) {
+    static boolean isTracking(String name) {
         return name.startsWith("record") || name.startsWith("track") || name.startsWith("log")
             || name.contains("impression") || name.contains("recenthistory")
             || name.contains("visited") || name.contains("viewed");

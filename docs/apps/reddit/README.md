@@ -1,7 +1,7 @@
 # Reddit
 
 - **App:** `com.reddit.frontpage`
-- **Updated:** `2026-12-16`
+- **Updated:** `2026-12-17`
 - **Verified:** `2026.49.0`
 - **Summary:** Reddit Android 2026.49.0 (APKM), with experimental chat search, six feature briefs and shared Matrix research.
 - **Compatibility:** `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
@@ -35,10 +35,11 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 10 | U1 | Hide update prompts | 3 / S | in-progress | [reddit-update-prompt](../../specs/reddit-update-prompt.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/updates/*.kt`, `patches/src/main/resources/reddit/updates/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/AppUpdates.java` |
 | 11 | B1 | Open blocked profiles directly | 2 / S | in-progress | [reddit-blocked-profiles](../../specs/reddit-blocked-profiles.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/blocked/*.kt`, `patches/src/main/resources/reddit/blocked/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/BlockedProfiles.java` |
 | 12 | N1 | Customize navigation bar | 3 / M | in-progress | [reddit-navigation-bar](../../specs/reddit-navigation-bar.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/*.kt`, `patches/src/main/resources/reddit/dock/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/Dock*.java` |
+| 13 | C4 | Faster chats | 3 / M | in-progress | [reddit-chat-speed](../../specs/reddit-chat-speed.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/*.kt`, `patches/src/main/resources/reddit/speed/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/ChatSpeed*.java`, `ChatWake.java`, `ChatPins.java` |
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 
-`TweakboxNetwork` and `AppContext` are shared by recovery and Signed-Out View. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomMotion` supplies the two chat motion curves. `ChatRoomCapture` captures the exiting chat during results restoration.
+`TweakboxNetwork` and `AppContext` are shared by recovery, Faster chats and Signed-Out View. `CommunityRoute` and `SignedOutCommunity` handle public community reads. `SignedOutSearch` scopes blank searches to the same public pager. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomMotion` supplies the two chat motion curves. `ChatRoomCapture` captures the exiting chat during results restoration.
 
 `NativeSearch` merges scoped `DynamicSearch` results in Reddit's original screen. `SearchRows` creates its list children and navigation behaviors. `ProfileSearch.java` uses Reddit’s own persisted operation IDs. `ActivityRecovery`, `ActivityHeaders`, `ActivityRows`, `ActivityCards`, `ActivityBadges` and `ActivityFilters` adapt profile/community replies, build native SDUI `CellGroup` cards, draw native Compose status icons, and augment the native `Feed Options` bottom sheet (`RecoveryBadges.kt`, `FeedOptionsPatch.kt`). `ActivityIndex` shares reads and merges rows. `ProfilePages` tracks public and archive continuations against native pages. `FeedOrder` owns layout and local ranking. `ArchiveModel`, `CompactCard` and `Crossposts` supply native card data. `FeedCalendar` hosts DateSheet and `SubredditPicker` searches indexed names with Reddit artwork via the shared `RedditImages.kt` bridge. See the [recovery handoff](../../specs/reddit-restore-deleted.md#recovery-handoff).
 

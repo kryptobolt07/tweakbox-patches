@@ -4,7 +4,7 @@
 - **Updated:** `2026-12-17`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
-- **Summary:** Show mature posts the account cannot open by replacing Reddit's withheld reply with the public signed-out one, inside the normal Post Detail screen and limited to that post.
+- **Summary:** Use public read-only replies for eligible withheld posts and communities inside their native screens.
 - **Patch(es):** `View posts signed out` (`patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/`, `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/`)
 - **Extension:** `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/`
 - **Compatibility:** `COMPATIBILITY_REDDIT`
@@ -20,9 +20,9 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 
 ## Behaviour
 
-### When it acts
+### When it acts on a post
 
-- **Must:** Act only with *Open mature posts signed out* enabled, the account signed in, and Post Detail open.
+- **Must:** Act only with *Open mature posts and communities signed out* enabled, the account signed in, and Post Detail open.
 - **Must:** Replace a reply only when Reddit withheld the requested post for `UNAVAILABLE_AGE`, `UNVERIFIED_AGE` or `UNAVAILABLE_UNVERIFIED_AGE`, and the public reply contains it.
 - **Must not:** Replace `UNDERAGE` or `UNDER_VERIFIED_AGE`, where Reddit has decided that the account belongs to a minor, or any reason unrelated to age.
 - **Must:** Keep Reddit's own error when the public view withholds the post too, or the anonymous request fails.
@@ -46,8 +46,15 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 | I02 | Tap reply, vote, join or award on that post | Nothing is sent. A short notice says *"Signed-out view is read-only"* | — | The post as shown | Notice within one frame | X5 |
 | I03 | Press Back from that post | The feed returns signed in. The next post opens signed in | Signed-out routing for that post | Feed scroll | Reddit's own Back | X3, X5 |
 | I04 | Open a post the account can open | It stays signed in and fully usable, only the mature banner hidden | — | Everything | No extra request | X4 |
-| I05 | Turn *Open mature posts signed out* off in Reddit's Settings › Extra features › Signed-out view | Withheld posts show Reddit's own error again. No request goes signed out | Saved choice | Every other setting | Applies to the next post opened | X6, X7 |
+| I05 | Turn *Open mature posts and communities signed out* off in Reddit's Settings › Extra features › Signed-out view | Withheld posts show Reddit's own error again. No request goes signed out | Saved choice | Every other setting | Applies to the next post opened | X6, X7 |
 | I06 | Reopen Extra features after a restart | The toggle shows the saved choice | — | The choice | — | X7 |
+| I07 | Open an eligible withheld community with the option on | Only an explicit eligible age reason and a readable matching public reply allow a read-only community. Keep NSFW display preferences | Prior scope | Account | One fallback request per withheld lookup | Fixture + emulator |
+| I08 | Open an ordinary, private, banned, underage, quarantined, blocked or unknown case | Keep the live reply, no fallback. A failed public read also preserves the original error | Prior scope | Native restrictions | No retries | Reason fixtures |
+| I09 | Use a public community then leave | Its feed stays isolated. Mutations blocked while active. Back restores signed-in navigation | Community routing | Post detail scopes | Native Back | Emulator + route tests |
+| I10 | Open a public fallback community with Reddit’s Show mature content enabled | Skip the community first-visit confirmation for that pager only. Keep the signed-out pill, mature labels, media blur and separate access checks | Nothing written to visits | Account settings | No new request | CommunityRouteTest + device |
+| I11 | Show mature content off, unrelated community or no public reply | Reddit chooses its native settings or warning UI. Never accept a prompt or alter a preference | — | Native decision | No new request | CommunityRouteTest |
+| I12 | Choose Best of or New in on a public community, switch Posts, Media and Comments or page down | Native scoped Search carries over the public read, pill and write guard for this community. The badge leaves the pane labels tappable. Background history sync stays silent. Back restores the feed without another notice. Use Reddit’s options and cursor. Do not send two searches | Search view | Scope and safety options | One request per page | Community search tests + emulator |
+| I13 | Search a normal community, a profile, multiple scopes, or with typed text | Leave Reddit’s normal search and profile recovery alone. Never carry public routing across an account change | Public authorization at account change | Search settings | No extra request | Fixtures + normal community control |
 
 ## Native integration
 
@@ -97,6 +104,13 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 | `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:48` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
 | `RequestBodyWriteToFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:55` | `class(Lokhttp3/RequestBody;)`, `name(writeTo)`; returns `V` |
 | `ResponseBodyCreateStringFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:63` | `class(Lokhttp3/ResponseBody$Companion;)`, `name(create)`, `call(okhttp3.ResponseBody$Companion.create)`; returns `Lokhttp3/ResponseBody;` |
+| `CommunityPagerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:18` | `class(Lcom/reddit/screens/pager/v2/SubredditPagerV2Screen;)`, `name(<init>)` |
+| `CommunityNameFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:22` | `class(Lcom/reddit/screens/pager/v2/SubredditPagerV2Screen;)`, `string("subreddit_name")`; returns `Ljava/lang/String;` |
+| `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:27` | `class(Lcom/reddit/screens/pager/v2/SubredditPagerViewModel;)`, `string("nsfwAlertDelegate")`, `call(com.reddit.domain.model.Subreddit.getOver18)`, `call(com.reddit.domain.model.Subreddit.getHasBeenVisited)` |
+| `ResultsQueryFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunitySearch.kt:13` | `class(Lcom/reddit/search/combined/ui/CombinedSearchResultsScreen;)`; returns `Lcom/reddit/domain/model/search/Query;` |
+| `CommunitySearchFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunitySearch.kt:17` | `name(toString)`, `string("DynamicSearchQuery(includeRepostInnerPostType=")`, `string(", filters=")`, `string(", options=")`, `field(Ljava/lang/String;)`, `field(Ljava/util/List;)` |
+| `SearchFilterInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunitySearch.kt:28` | `name(toString)`, `string("FilterInput(key=")`, `string(", value=")` |
+| `unwrap` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunitySearch.kt:80` | returns `Ljava/lang/Object;` |
 | `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:20` | `op(NEW_INSTANCE)`; returns `Ljava/lang/Object;` |
 | `PostDetailPagerInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:31` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `name(<init>)`; returns `V` |
 | `PostDetailPagerAttachFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:39` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerScreen;)`, `string("achievementsNotificationsProxy")`, `literal(0x7f0b010b)`; returns `V` |
@@ -105,19 +119,22 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 | `PostDetailScreenArgumentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:74` | `name(toString)`, `string("PostDetailScreenArguments(analyticsScreenData=")`, `string(", linkKindWithId=")` |
 | `CommentComposerUiStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:80` | `name(toString)`, `string("CommentComposerElementUiState(isLocked=")`, `string(", promotedComposerDisabled=")` |
 | `CommentComposerParamsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:86` | `name(toString)`, `string("CommentComposerParams(subredditId=")`, `string(", postId=")` |
-| `paramsField` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:165` | `class(Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;)`, `name(<init>)` |
-| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:176` | `call(<init>)` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:212` | — |
+| `paramsField` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:166` | `class(Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;)`, `name(<init>)` |
+| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:177` | `call(<init>)` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:213` | — |
 
 ### Hooks & extension bridges (from Kotlin)
 
 | Fingerprint | Source | Extension calls |
 |---|---|---|
-| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:70` | `SignedOutSession.skipsCache(Ljava/lang/Object;)Z` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:96` | `SignedOutSession.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:101` | `SignedOutSession.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:148` | `SignedOutSession.hidesMatureBanner(Ljava/lang/Object;)Z` |
-| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:190` | `SignedOutSession.replyBarNotice(Ljava/lang/Object;)Ljava/lang/String` |
+| `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:45` | `SignedOutCommunity.created(Ljava/lang/Object;Landroid/os/Bundle;)V` |
+| `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:69` | — |
+| `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:70` | `SignedOutCommunity.skipVisitNotice(Ljava/lang/Object;Ljava/lang/Object;Z)Z` |
+| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:71` | `SignedOutSession.skipsCache(Ljava/lang/Object;)Z` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:97` | `SignedOutSession.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:102` | `SignedOutSession.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:149` | `SignedOutSession.hidesMatureBanner(Ljava/lang/Object;)Z` |
+| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:191` | `SignedOutSession.replyBarNotice(Ljava/lang/Object;)Ljava/lang/String` |
 <!-- code-ref:end -->
 
 ## Expectations
@@ -135,6 +152,12 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 
 ## Dead ends
 
+- @v2026.49.0 Limiting reads to the attached pager lost the public route when Search replaced it. Bind blank DynamicSearch requests to the originating pager by exact single-community filter and a session-local generation. Keep the same query, cursor, sort, range and safe-search options. The result screen uses the same read-only guard.
+
+- @v2026.49.0 The native community alert checks both the current mature-content preference and visit history. A public reply does not reliably carry the account’s visits. Consult Reddit’s live preference at the entry decision, without changing the community classification or recording a visit.
+
+- @v2026.49.0 Post-only routing left an eligible community on a connection error. Scope the public header, style and feed by pager generation and name, isolate Apollo reads and keep the native maturity prompt.
+
 - **Second signed-out Post Detail screen (`@v2026.49.0`)** — Needed a cover, shimmer, timers and request routing by screen. The outgoing screen kept drawing its error for up to 1.3 s. Findings: [journal](../journal/2026-12-13-reddit-signed-out-screen-swap.md).
 - **One active-screen flag for all traffic (`@v2026.49.0`)** — Anonymized and blocked unrelated requests, including the next screen's. Decide per operation and post id.
 - **Reading a private app field from a bridge (`@v2026.49.0`)** — Patches and validates, then fails with `IllegalAccessError` when it runs. Check the field's access in the patch.
@@ -144,6 +167,12 @@ Reddit answers some signed-in requests for a mature post with "unavailable". Whe
 - **Calling `RedditAccessTokenOrchestrator.getLoIdAccessToken` via custom `ContinuationImpl` (`@v2026.49.0`):** Hooking `RedditAccessTokenOrchestrator.<init>` at `lastIndex` hit R8's `p0` reuse (`const/4 p0, 0x1`) causing ART `VerifyError` app-wide; even after fixing the hook and extending `ContinuationImpl`, invoking the orchestrator from a raw Java thread timed out after 15s waiting on coroutine/attestation machinery. Calling Reddit's own `POST https://www.reddit.com/auth/v2/oauth/access-token/loid` directly with `R.string.oauth_client_id` returns a fresh 24-hour `loid` JWT in ~180ms with zero session or coroutine side effects.
 
 ## Verification record
+
+- **2026-12-18** API 35, build 2649050, run `20261218-012042-5HibvU`. After the temporary rate limit cleared, I10 and I12 passed on the public fallback. Best of and New in returned five visible native post cards each, Media populated the staggered grid, Comments showed native rows, scrolling loaded more, and Back restored the community without another warning. History sync now stays silent and the search badge sits at the end of the tab row. I13 ordinary New in control showed five cards. Account settings were left untouched.
+
+- **2026-12-18** I10 opened directly with the signed-out badge and native NSFW markers when Show mature content was on (2649050, API 35). Back could trigger another notice before attach. Bind the decision to the original pager. I11 covered by fixtures only, with no device preference changes. I12–I13 baseline: New in returned five visible post cards on an ordinary community and an empty state on the public fallback. Subsequent header calls hit HTTP 429.
+
+- **2026-12-18** I07 on API 35 reached the native mature-community prompt. Public header and feed HTTP 200, with feed edges. I08 restriction and I09 routing fixtures passed. No account confirmation, mutation or post-confirmation UI test.
 
 - **2026-12-14 (`20261214-033515-6GnRYL`)** — Adds the disabled reply bar. Built together with "Search chat messages". `--validate` passed and the injected code was read back from the patched app. X8 waits for the device pass.
 - **2026-12-14 (`20261214-032701-Tvrp3R`)** — First build with the reply swap. `--validate` passed, all 50 app members the extension calls are present and public, and a throwaway check of the scope and reply rules passed. Installed on `emulator-5554`. The user then opened withheld posts and confirmed X2: three opens logged `Withheld post … reply=AGE` followed by the public post and comments.

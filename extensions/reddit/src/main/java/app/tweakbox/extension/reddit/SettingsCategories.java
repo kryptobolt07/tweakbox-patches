@@ -18,7 +18,7 @@ final class SettingsCategories {
     private SettingsCategories() {}
 
     static void fillMain(SettingsPage page, LinearLayout list) {
-        add(page, list, CHAT, "page_chats", "icon_chat", SettingsCategories::chats);
+        add(page, list, SettingsPage.installed(page.activity, CHAT) ? CHAT : ChatSpeedSettings.MARKER, "page_chats", "icon_chat", SettingsCategories::chats);
         add(page, list, RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery);
         add(page, list, SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut);
         add(page, list, BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked);
@@ -34,6 +34,9 @@ final class SettingsCategories {
     }
 
     private static void chats(SettingsPage page, LinearLayout list) {
+        if (SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)) ChatSpeedSettings.fill(page, list);
+        if (!SettingsPage.installed(page.activity, CHAT)) return;
+        if (SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)) page.section(list, SettingsPage.string(page.activity, "chat_search"));
         list.addView(page.toggle("chat_search", ExtraFeatures.SEARCH));
         list.addView(page.toggle("reddit_slide", ExtraFeatures.REDDIT_SLIDE));
         page.section(list, SettingsPage.string(page.activity, "history_section"));

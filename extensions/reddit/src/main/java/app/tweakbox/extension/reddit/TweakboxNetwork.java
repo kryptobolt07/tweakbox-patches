@@ -18,6 +18,7 @@ import java.util.List;
 public final class TweakboxNetwork {
     private static final Interceptor RECOVERY = new RecoveryInterceptor();
     private static final Interceptor SIGNED_OUT = new SignedOutInterceptor();
+    private static final Interceptor SPEED = new ChatSpeed();
 
     private TweakboxNetwork() {}
 
@@ -45,6 +46,7 @@ public final class TweakboxNetwork {
         List<Interceptor> list = builder.interceptors();
         list.remove(RECOVERY);
         list.remove(SIGNED_OUT);
+        if (speedInstalled()) list.remove(SPEED);
         int insertAt = list.size();
         for (int i = 0; i < list.size(); i++) {
             if (isCronetInterceptor(list.get(i))) {
@@ -52,6 +54,7 @@ public final class TweakboxNetwork {
                 break;
             }
         }
+        if (speedInstalled()) list.add(insertAt, SPEED);
         if (signedOutInstalled()) list.add(insertAt, SIGNED_OUT);
         if (recoveryInstalled()) list.add(insertAt, RECOVERY);
     }
@@ -86,4 +89,5 @@ public final class TweakboxNetwork {
     static boolean signedOutInstalled() { return false; }
     /** Replaced with {@code true} by "Recover hidden and deleted content". */
     static boolean recoveryInstalled() { return false; }
+    static boolean speedInstalled() { return false; }
 }

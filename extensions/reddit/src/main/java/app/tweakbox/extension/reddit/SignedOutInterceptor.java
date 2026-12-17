@@ -32,6 +32,17 @@ final class SignedOutInterceptor implements Interceptor {
         int colon = route.indexOf(':');
         String postId = route.substring(colon + 1);
         switch (route.substring(0, colon)) {
+            case CommunityRoute.SEARCH:
+                if (!"DynamicSearch".equals(operation(request))
+                        || SignedOutCommunity.searchScope(null, postId) == null) return chain.proceed(request);
+                return publicRead(chain, request);
+            case CommunityRoute.INFO:
+            case CommunityRoute.READ:
+                CommunityRoute scope = SignedOutCommunity.lookup(postId);
+                if (scope == null) return chain.proceed(request);
+                if (CommunityRoute.INFO.equals(route.substring(0, colon))) return community(chain, request, scope);
+                if (scope.publicId == null) return chain.proceed(request);
+                return publicRead(chain, request);
             case SignedOutScope.CHECK:
                 return checked(chain, request, postId);
             case SignedOutScope.TRACK:
@@ -41,10 +52,41 @@ final class SignedOutInterceptor implements Interceptor {
                 SignedOutSession.notifyReadOnlyBlocked();
                 return json(request, 403, "{\"errors\":[{\"message\":\"Signed-out view is read-only\"}]}");
             default:
-                Response response = anonymous(chain, request);
-                return response != null ? response
-                    : json(request, 503, "{\"errors\":[{\"message\":\"Anonymous token unavailable\"}]}");
+                return publicRead(chain, request);
         }
+    }
+
+    private static Response community(Chain chain, Request request, CommunityRoute scope) throws IOException {
+        Response live = chain.proceed(request);
+        if (live.code() != 200 || !"SubredditInfoByName".equals(operation(request))) return live;
+        org.json.JSONObject header = CommunityRoute.header(live.peekBody(SignedOutReply.PEEK_BYTES).string());
+        if (!CommunityRoute.eligible(header)) {
+            SignedOutCommunity.revoke(scope);
+            if (header != null && "UnavailableSubreddit".equals(header.optString("__typename")))
+                Log.i(LOG_TAG, "Community withheld, reason ineligible");
+            return live;
+        }
+        Response saved = buffered(live);
+        Response fallback = null;
+        try {
+            fallback = anonymous(chain, request);
+            org.json.JSONObject result = fallback != null && fallback.code() == 200
+                    ? CommunityRoute.header(fallback.peekBody(SignedOutReply.PEEK_BYTES).string()) : null;
+            if (scope.readable(result) && SignedOutCommunity.activate(scope, result.optString("id"))) {
+                saved.close();
+                return fallback;
+            }
+        } catch (IOException | RuntimeException failure) {
+            Log.w(LOG_TAG, "Community public read unavailable");
+        }
+        if (fallback != null) fallback.close();
+        return saved;
+    }
+
+    private static Response publicRead(Chain chain, Request request) throws IOException {
+        Response response = anonymous(chain, request);
+        return response != null ? response
+                    : json(request, 503, "{\"errors\":[{\"message\":\"Anonymous token unavailable\"}]}");
     }
 
     /** Keeps the signed-in reply unless Reddit withheld the post and the public view has it. */

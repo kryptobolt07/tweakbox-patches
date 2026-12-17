@@ -38,6 +38,8 @@ public final class SignedOutEntry {
         if (session == null) return;
         Object previous = FEED_SESSION.getAndSet(session);
         try {
+            if (previous != null && previous != session && TweakboxNetwork.signedOutInstalled()
+                    && !java.util.Objects.equals(sessionId(previous), sessionId(session))) SignedOutCommunity.clear();
             if (TweakboxNetwork.recoveryInstalled() && previous != session) {
                 Object id = sessionId(session);
                 if (previous == null || !java.util.Objects.equals(sessionId(previous), id)) {
@@ -67,6 +69,10 @@ public final class SignedOutEntry {
 
     /** Attaches a compact, dismissible native-themed "Signed-out view" pill onto the Activity content root. */
     static void attachBadge(View screenRoot) {
+        attachBadge(screenRoot, false);
+    }
+
+    static void attachBadge(View screenRoot, boolean search) {
         if (screenRoot == null) return;
         Activity activity = findActivity(screenRoot.getContext());
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
@@ -83,8 +89,9 @@ public final class SignedOutEntry {
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP | Gravity.CENTER_HORIZONTAL
+            Gravity.TOP | (search ? Gravity.END : Gravity.CENTER_HORIZONTAL)
         );
+        if (search) lp.setMarginEnd(ChatSearchUi.dp(activity, 16));
         lp.topMargin = statusBarHeight(activity) + ChatSearchUi.dp(activity, 56);
         try {
             content.addView(pill, lp);

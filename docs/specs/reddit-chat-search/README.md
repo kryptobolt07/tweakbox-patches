@@ -1,7 +1,7 @@
 # Reddit — Chat Search
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-16`
+- **Updated:** `2026-12-17`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Discover chats and search available messages from Chats home or browse and search one conversation from its header. Each entry keeps its scope, filters and return path.
@@ -15,6 +15,8 @@
 **Build `20261215-232056-VBibhh`, 15 Dec 2026.** Planned against its [interaction contract](contract.md): a new question or filter starts at the top, transitions take about half as long, the section underline follows a gentler curve, a thin loading bar runs along the top edge of the search header, media rows keep each item's aspect ratio, sections that fit share the whole width, the chat slides off on the way back with the sticky date already in place, background work waits until Reddit's chat list has loaded, Snoovatars show whole as in Reddit's chat list, and search can be switched off in Reddit's Settings › Extra features ([ADR 0018](../../decisions/0018-reddit-settings-home.md)). Ready for phone validation. See [sketches](screens.md), [plan](implementation.md#execution-plan), [verification](verification.md).
 
 **Settings › Extra features › Chats › Use Reddit-style transitions** selects the ChatScreen centre zoom and fade. Reddit’s route at @v2026.49.0 scales the incoming chat from 90% while results reach 110%. Back reverses the change. The overlay sits outside NavStack, so `ChatRoomMotion` samples the same critically damped spring for both pages. Default motion keeps the results stationary. In-room search still collapses to its match bar.
+
+[Faster chats](../reddit-chat-speed.md) shares this Chats settings page when installed. Its page size, pin loading and sync controls operate independently of search and its history store.
 
 ## Parts
 

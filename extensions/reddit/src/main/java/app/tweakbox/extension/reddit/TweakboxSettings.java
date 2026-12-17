@@ -31,6 +31,7 @@ public final class TweakboxSettings {
         try {
             SignedOutSession.bindContext(view.getContext());
             ExtraFeatures.bind(view.getContext());
+            if (TweakboxNetwork.signedOutInstalled()) SignedOutCommunity.attach(screen, view);
             if (TweakboxNetwork.recoveryInstalled() && (ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES)
                     || CommunityPages.enabled())) FeedCalendar.bind(view);
             if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) {
@@ -45,6 +46,7 @@ public final class TweakboxSettings {
     public static void onScreenDetached(Object screen, View view) {
         if (screen == null) return;
         try {
+            if (TweakboxNetwork.signedOutInstalled()) SignedOutCommunity.detach(screen);
             if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) SettingsPage.dismiss();
         } catch (RuntimeException | LinkageError unavailable) {
             Log.w(LOG_TAG, "Could not close extra features", unavailable);

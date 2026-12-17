@@ -27,7 +27,11 @@ enum SignedOutReply {
         if (!withheld.find()) return OPEN;
         Matcher reason = REASON.matcher(body);
         if (!reason.find(withheld.end())) return UNEXPLAINED;
-        switch (reason.group(1)) {
+        return reason(reason.group(1));
+    }
+
+    static SignedOutReply reason(String reason) {
+        switch (reason) {
             case "UNAVAILABLE_AGE":
             case "UNVERIFIED_AGE":
             case "UNAVAILABLE_UNVERIFIED_AGE":

@@ -46,7 +46,7 @@ public final class SignedOutSession {
         return SystemClock.elapsedRealtime();
     }
 
-    private static boolean isEnabled() {
+    static boolean isEnabled() {
         return SignedOutSettings.isAutoOpenMatureEnabled(appContext) && !SignedOutEntry.isLoggedOut();
     }
 
@@ -93,6 +93,8 @@ public final class SignedOutSession {
     /** Called by the GraphQL call factory. Null keeps Reddit's own call as it is. */
     public static String routeFor(Object operation) {
         try {
+            String community = SignedOutCommunity.route(operation);
+            if (community != null) return community;
             String route = SCOPE.classify(operation, now());
             return route != null && isEnabled() ? route : null;
         } catch (RuntimeException failure) {

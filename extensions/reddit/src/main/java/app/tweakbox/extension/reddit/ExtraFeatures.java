@@ -66,7 +66,7 @@ final class ExtraFeatures {
 
     /** Applying a patch is the user's choice to have it, so features start on. The archive waits for consent. */
     static boolean startsOn(String key) {
-        return !COMMUNITIES.equals(key) && !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key)
+        return !ChatSpeed.LOG.equals(key) && !COMMUNITIES.equals(key) && !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key)
                 && !OPEN_BLOCKED.equals(key) && !DOCK.equals(key);
     }
 
