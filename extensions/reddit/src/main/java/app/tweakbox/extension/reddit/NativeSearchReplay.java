@@ -53,6 +53,9 @@ final class NativeSearchReplay {
         RequestSpec withPane(String resolved) {
             return new RequestSpec(author, resolved, rawQuery, after, queryId, hasOtherScope, payload);
         }
+        RequestSpec withAfter(String cursor) {
+            return new RequestSpec(author, pane, rawQuery, cursor, queryId, hasOtherScope, payload);
+        }
         boolean isReplayCursor() { return after != null && after.startsWith(CURSOR_PREFIX); }
         String cursorPane() {
             if (!isReplayCursor()) return "";

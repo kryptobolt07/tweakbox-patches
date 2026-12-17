@@ -41,36 +41,6 @@ final class ActivityIndex {
     }
 
     private final Map<String, Item> items = new LinkedHashMap<>();
-    private final Map<String, Set<String>> streams = new LinkedHashMap<String, Set<String>>() {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Set<String>> eldest) {
-            return size() > 4;
-        }
-    };
-    private final Map<String, Boolean> supplemented = new LinkedHashMap<String, Boolean>() {
-        @Override protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
-            return size() > 8;
-        }
-    };
-
-    synchronized boolean markSupplemented(String id) {
-        if (id == null || id.isEmpty()) return true;
-        return supplemented.put(id, Boolean.TRUE) == null;
-    }
-
-    synchronized boolean alreadySupplemented(String id) {
-        return id != null && !id.isEmpty() && supplemented.containsKey(id);
-    }
-
-    synchronized boolean lastSearchPage(String id, boolean previous, boolean next, Set<String> seen) {
-        if (previous) {
-            Set<String> earlier = streams.remove(id);
-            if (earlier == null) return false;
-            seen.addAll(earlier);
-        }
-        if (next && seen.size() <= MAX_ITEMS) streams.put(id, new HashSet<>(seen));
-        return !next;
-    }
-
     private final Map<String, FutureTask<Page>> requests = new LinkedHashMap<>();
     // Retain references to recent source rows for building full native search cards.
     private final Map<String, JSONObject> records = new LinkedHashMap<String, JSONObject>() {

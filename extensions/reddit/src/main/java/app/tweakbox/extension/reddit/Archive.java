@@ -155,7 +155,21 @@ final class Archive {
     List<JSONObject> page(Kind kind, String author, String subreddit, long boundary, boolean ascending) {
         // A small first read helps cold profiles. Later author pages cost about the same at 100 rows as at 10, and
         // skipping long runs of ineligible rows (a quarantined community, say) would otherwise take ten times the calls.
-        int[] limit = {author == null && kind == Kind.POST ? PAGE : boundary > 0 && author != null ? AUTHOR_PAGE : 10};
+        return page(kind, author, subreddit, boundary, ascending,
+                author == null && kind == Kind.POST ? PAGE : boundary > 0 && author != null ? AUTHOR_PAGE : 10);
+    }
+
+    /**
+     * A newest-first page sized for a search scan, which matches terms on the device: the largest page the archive
+     * serves, since most rows will not match. Null when the archive cannot answer now.
+     */
+    List<JSONObject> scan(Kind kind, String author, String subreddit, long before) {
+        return page(kind, author, subreddit, before, false, AUTHOR_PAGE);
+    }
+
+    private List<JSONObject> page(Kind kind, String author, String subreddit, long boundary, boolean ascending,
+                                  int size) {
+        int[] limit = {size};
         JSONArray data = pageRaw(kind, author, subreddit, boundary, ascending, limit);
         if (data == null) return null;
         Records records = new Records(limit[0]);

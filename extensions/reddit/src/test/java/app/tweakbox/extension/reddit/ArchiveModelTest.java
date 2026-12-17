@@ -46,6 +46,11 @@ public class ArchiveModelTest {
         JSONObject meta = card.getJSONArray("cells").getJSONObject(0);
         assertEquals("u/alex", meta.getString("detailsString"));
         assertFalse(meta.getString("iconPath").isEmpty());
+        JSONObject sub = ArchiveModel.post(new JSONObject().put("id", "abc").put("title", "Hello")
+                .put("author", "alex").put("subreddit", "u_alex").put("created_utc", 1594905519L)
+                .put("is_self", true), null, name -> "https://example.com/alex.png").getJSONObject("subreddit");
+        assertEquals("u/alex", sub.getString("prefixedName"));
+        assertEquals("https://example.com/alex.png", sub.getJSONObject("styles").getString("icon"));
     }
 
     @Test

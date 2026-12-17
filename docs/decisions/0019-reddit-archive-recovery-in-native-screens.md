@@ -44,7 +44,20 @@ Option B, in this order of sources:
 
 ## Profile search update · 2026-12-16
 
-Leave the profile magnifier and navigator untouched. Reddit handles the query, ranking, tabs and Back. For live hidden, curated, or viewer-blocked profiles (`Posts`, `Media`, and `Comments`), replay a cloned `DynamicSearch` request unscoped (`author_names` removed, `author:"<name>"` prepended to `query`, signed-in auth for curated profiles or anonymous signed-out auth when viewer-blocked), splice the exact-author results and pane-prefixed `tbx_ds:` cursor into the original scoped shell, and supplement the final page with opted-in archive records only. Unavailable/deleted accounts and archived communities use archive records directly. Never send search terms to Arctic Shift or leak `tbx_ds:` cursors to scoped Reddit search. Keep ordinary global searches and unsupported layouts intact.
+Leave the profile magnifier and navigator untouched. Reddit handles the query, ranking, tabs and Back. For live hidden, curated, or viewer-blocked profiles (`Posts`, `Media`, and `Comments`), replay a cloned `DynamicSearch` request unscoped (`author_names` removed, `author:"<name>"` prepended to `query`, signed-in auth for curated profiles or anonymous signed-out auth when viewer-blocked), splice the exact-author results and pane-prefixed `tbx_ds:` cursor into the original scoped shell, and merge opted-in archive records as described in the search merge update below. Unavailable/deleted accounts and archived communities use archive records directly. Never send search terms to Arctic Shift or leak `tbx_ds:` cursors to scoped Reddit search. Keep ordinary global searches and unsupported layouts intact.
+
+## Search merge update
+
+Added 2026-12-17. Replaces "supplement the final page" above. A scoped profile or archived-community search pages Reddit's results and the archive together, with no overall cap:
+
+- **Two sources, one cursor.** Each page continues Reddit's search and the archive scan from where they stopped. The page goes out under a local `tbx_sm:` cursor naming a stored snapshot of both positions. It never reaches Reddit. A retry of the same cursor replays the same snapshot, so a failed page neither skips nor repeats rows. Search ends only when both sources are exhausted.
+- **One row per fullname.** Reddit's copy wins over the archive's.
+- **Order follows the chosen sort.**
+  - *New:* an exact merge by creation time. A row is held until the slower source has read past it.
+  - *Top* and *Most comments:* ranked among the rows read so far, using Reddit's live numbers where Reddit has the item. A later archive page can hold a higher-ranked item than one already shown. That is the accepted limit: ranking the whole archive first would read it all before the first page.
+  - *Relevance*, *Hot* and *Best:* Reddit's rows in Reddit's order, then archive matches newest first, paged without a cap.
+- **Time range** applies to both sources.
+- **Terms stay on the device.** The archive is read by author or community and time only, and the term is matched locally, so a rare term in a large community can take many reads. A page reads for about 6.5 s, or up to 15 s while it has nothing to show. A page that finds nothing in that time fails with Reddit's own retry. Its progress is kept under the same cursor, so the retry continues the scan instead of starting over, and an empty page never ends the results early.
 
 ## Consequences
 

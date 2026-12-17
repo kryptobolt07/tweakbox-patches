@@ -473,7 +473,7 @@ final class ArchiveModel {
                 .put("postTitle", title)
                 .put("removedByCategory", JSONObject.NULL)
                 .put("score", post.optInt("score", 1))
-                .put("subreddit", subreddit(post, where))
+                .put("subreddit", subreddit(post, where, icons))
                 .put("suggestedCommentSort", JSONObject.NULL)
                 .put("thumbnail", ArchiveMedia.thumbnail(post))
                 .put("translatedLanguage", JSONObject.NULL)
@@ -490,11 +490,16 @@ final class ArchiveModel {
                 ? "u/" + community.substring(2) : "r/" + community;
     }
 
-    private static JSONObject subreddit(JSONObject post, Where where) throws JSONException {
+    private static JSONObject subreddit(JSONObject post, Where where, Icons icons) throws JSONException {
         String name = where != null && where.name != null && !where.name.isEmpty() ? where.name
                 : post.optString("subreddit");
         String id = where != null && where.id != null ? where.id : post.optString("subreddit_id", "t5_0");
         String icon = where != null ? where.icon : null;
+        // A profile's own community carries the profile's avatar, as Reddit shows it.
+        String author = post.optString("author", "");
+        if ((icon == null || icon.isEmpty()) && !author.isEmpty() && name.equalsIgnoreCase("u_" + author)) {
+            icon = avatar(author, icons);
+        }
         String color = where != null ? ActivityCards.validHex(where.color) : null;
         return new JSONObject()
                 .put("__typename", "Subreddit")
