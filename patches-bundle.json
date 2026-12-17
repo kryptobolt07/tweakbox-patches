@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-17T20:26:19",
-  "description": "## [1.1.0-dev.34](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.33...v1.1.0-dev.34) (2026-12-17)\n\n### 🐛 Bug Fixes\n\n* Open recovered Reddit card headers whose post Reddit reports as deleted ([be38435](https://github.com/kryptobolt07/tweakbox-patches/commit/be38435dcbe57a2d3efcd6f6201642a24374d3b8))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.34/patches-1.1.0-dev.34.mpp",
+  "created_at": "2026-12-17T21:37:51",
+  "description": "## [1.1.0-dev.35](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.34...v1.1.0-dev.35) (2026-12-17)\n\n### ✨ New Features\n\n* Restore deleted comments in live threads and find comments Reddit leaves out ([5251ed5](https://github.com/kryptobolt07/tweakbox-patches/commit/5251ed581f4175c7a1a19e06f1b871b02064a609))\n* Search Extra features and start only core switches on ([e81f547](https://github.com/kryptobolt07/tweakbox-patches/commit/e81f547fad0fa6bc63bc12fa9f0d208aea3cf2a5))\n\n### 🐛 Bug Fixes\n\n* Open suspended and deleted Reddit profiles and mark recovered pages quietly ([af16940](https://github.com/kryptobolt07/tweakbox-patches/commit/af169408670caf568e3ccb16c676727eed380634))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.35/patches-1.1.0-dev.35.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.34"
+  "version": "1.1.0-dev.35"
 }
