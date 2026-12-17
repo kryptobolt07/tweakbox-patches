@@ -1,3 +1,9 @@
+## [1.1.0-dev.34](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.33...v1.1.0-dev.34) (2026-12-17)
+
+### 🐛 Bug Fixes
+
+* Open recovered Reddit card headers whose post Reddit reports as deleted ([be38435](https://github.com/kryptobolt07/tweakbox-patches/commit/be38435dcbe57a2d3efcd6f6201642a24374d3b8))
+
 ## [1.1.0-dev.33](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.32...v1.1.0-dev.33) (2026-12-17)
 
 ### ✨ New Features
