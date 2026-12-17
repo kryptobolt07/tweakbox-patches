@@ -113,7 +113,7 @@ final class NativeSearch {
                 || "day".equals(value) || "week".equals(value) || "month".equals(value) || "year".equals(value);
     }
 
-    private static long minEpochSeconds(String range) {
+    static long minEpochSeconds(String range) {
         long now = System.currentTimeMillis() / 1000L;
         switch (range) {
             case "hour": return now - 3600L;
@@ -136,21 +136,27 @@ final class NativeSearch {
     boolean project(Archive owner, ExecutorService workers, boolean liveHandled) throws Exception {
         ActivityIndex index = owner.activity.existing(name, community);
         if (index == null || !enabled() || owner != Archive.session()) return false;
-        if (community && (comments || owner.activity.archivedCommunity(name) == null)) return false;
-        if (!ready(index)) return false;
-        if (!community) {
+        if (community && owner.activity.archivedCommunity(name) == null) return false;
+        if (!ready(index)) return removeEmptyPanel();
+        if (owner.active() || !liveHandled) {
             // Optional reads share the exact same per-author pages as the feed. A slow source cannot
             // block an available match, and completing late warms the next search without changing this reply.
             List<Future<?>> pending = new ArrayList<>();
-            if (!liveHandled && !index.unavailable && (index.filtered || owner.activity.searchesSignedOut(name))) {
+            if (!community && !liveHandled && !index.unavailable && (index.filtered || owner.activity.searchesSignedOut(name))) {
                 pending.add(workers.submit(() -> index.load(owner, name, comments, ActivityIndex.Source.PUBLIC, null)));
             }
+            final ArchiveModel.Icons lookups = AuthorIcons.current();
             if (owner.active()) pending.add(workers.submit(() -> {
-                index.load(owner, name, comments, ActivityIndex.Source.ARCHIVE, null);
-                if (comments && owner.active()) loadParents(owner, index);
-                return null;
+                java.util.concurrent.Callable<Object> read = () -> {
+                    if (community) loadCommunity(owner, index);
+                    else loadProfile(owner, index);
+                    if (comments && owner.active()) loadParents(owner, index);
+                    return null;
+                };
+                // The reply's own Reddit lookups, so this thread can tell a banned community from a quarantined one.
+                return lookups instanceof AuthorIcons ? ((AuthorIcons) lookups).run(read) : read.call();
             }));
-            long waitMs = hasResults() || !index.select(comments ? 1 : 0, term).isEmpty() ? 350 : 1900;
+            long waitMs = hasResults() ? 350 : comments ? 7400 : 3400;
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs);
             for (Future<?> read : pending) {
                 try {
@@ -161,11 +167,12 @@ final class NativeSearch {
             }
         }
         if (owner != Archive.session() || !enabled()) return false;
-        if (merge(index, owner.active(), liveHandled)) return true;
+        boolean changed = merge(index, owner.active(), liveHandled);
+        if (removeEmptyPanel() || changed) return true;
         // A viewer-blocked or filtered profile may return only navigation edges (or empty edges with hasNextPage),
         // which otherwise spins forever. Show Reddit's empty state and end pagination.
-        if (!community && (index.filtered || owner.activity.searchesSignedOut(name)) && !hasResults() && !hasError()) {
-            edges.put(SearchRows.empty(telemetry));
+        if (!previous && !hasResults() && !hasError()) {
+            edges.put(SearchRows.empty(telemetry, archiveFailed));
             main.getJSONObject("pageInfo").put("hasNextPage", false).put("endCursor", JSONObject.NULL);
             index.markSupplemented(searchId);
             return true;
@@ -190,7 +197,63 @@ final class NativeSearch {
         return index.lastSearchPage(searchId, previous, next, seen);
     }
 
-    private boolean hasResults() throws JSONException {
+    /** The profile's archived pages, shared with its feed, until a few matches turn up. */
+    private void loadProfile(Archive owner, ActivityIndex index) throws Exception {
+        String after = null;
+        for (int page = 0; page < 3 && owner.active(); page++) {
+            ActivityIndex.Page read = index.load(owner, name, comments, ActivityIndex.Source.ARCHIVE, after);
+            if (read == null) {
+                archiveFailed = true;
+                return;
+            }
+            if (read.next == null || read.next.equals(after)
+                    || index.select(comments ? 1 : 0, term).size() >= (term.isEmpty() ? 1 : 5)) return;
+            after = read.next;
+        }
+    }
+
+    private volatile boolean archiveFailed;
+
+    private void loadCommunity(Archive owner, ActivityIndex index) throws JSONException {
+        ActivityRecovery.Scope scope = owner.activity.archivedCommunity(name);
+        if (scope == null) return;
+        long before = 0;
+        for (int page = 0; page < 3 && owner.active() && CommunityPages.enabled(); page++) {
+            List<JSONObject> rows = owner.page(comments ? Archive.Kind.COMMENT : Archive.Kind.POST,
+                    null, name, before);
+            if (rows == null || rows.isEmpty()) break;
+            long oldest = Long.MAX_VALUE;
+            for (JSONObject row : rows) {
+                long time = row.optLong("created_utc");
+                if (time > 0) oldest = Math.min(oldest, time);
+                if (!ActivityRows.eligible(row, name, true, scope.id) || !NsfwPolicy.visible(row)
+                        || (scope.id != null && !row.isNull("subreddit_id")
+                        && !scope.id.equalsIgnoreCase(row.optString("subreddit_id")))) continue;
+                index.add(row, comments, ActivityIndex.Source.ARCHIVE);
+            }
+            if (oldest == Long.MAX_VALUE || (before > 0 && oldest >= before)
+                    || !(rows instanceof Archive.Records) || !((Archive.Records) rows).full()
+                    || index.select(comments ? 1 : 0, term).size() >= (term.isEmpty() ? 1 : 5)) break;
+            before = oldest;
+        }
+    }
+
+    /** A native empty component can be a sibling of an initially empty grid or appear on a later page. */
+    boolean removeEmptyPanel() throws JSONException {
+        if ((!previous && !hasResults()) || !hasError()) return false;
+        boolean changed = false;
+        for (int i = edges.length() - 1; i >= 0; i--) {
+            JSONObject node = edges.getJSONObject(i).getJSONObject("node");
+            if (!"SearchErrorMessage".equals(node.optString("__typename"))) continue;
+            JSONObject presentation = node.optJSONObject("presentation");
+            if (presentation != null && !"EMPTY".equals(presentation.optString("icon", "EMPTY"))) continue;
+            edges.remove(i);
+            changed = true;
+        }
+        return changed;
+    }
+
+    boolean hasResults() throws JSONException {
         for (int i = 0; i < edges.length(); i++) {
             JSONObject node = edges.getJSONObject(i).getJSONObject("node");
             String type = node.optString("__typename");
@@ -220,6 +283,11 @@ final class NativeSearch {
             if (ids.size() >= MAX_RESULTS) break;
         }
         if (!ids.isEmpty() && owner.active()) index.parents(owner.byIds(Archive.Kind.POST, ids));
+        for (String id : ids) {
+            if (index.record(id) == null && !owner.answered(Archive.Kind.POST, id)) archiveFailed = true;
+        }
+        if (ExtraFeatures.read(ExtraFeatures.SHAPES)) android.util.Log.i("TweakboxRecover",
+                "Comment candidates=" + index.select(1, term).size() + " missingParents=" + ids.size());
     }
 
     boolean merge(ActivityIndex index, boolean archive) throws JSONException {
@@ -314,6 +382,7 @@ final class NativeSearch {
             main.put("edges", result);
             main.getJSONObject("pageInfo").put("hasNextPage", false).put("endCursor", JSONObject.NULL);
         }
+        removeEmptyPanel();
         index.markSupplemented(searchId);
         return true;
     }

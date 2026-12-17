@@ -29,6 +29,7 @@ final class Archive {
     /** Arctic Shift accepts more, but replies stay bounded. */
     static final int MAX_IDS = 100;
     static final int PAGE = 25;
+    private static final int AUTHOR_PAGE = 100;
     private static final long TIMEOUT_S = 12;
     /** Largest reply read, so a broken or hostile reply cannot fill memory. */
     private static final long MAX_BYTES = 4L * 1024 * 1024;
@@ -134,6 +135,13 @@ final class Archive {
         return found;
     }
 
+    /** Whether the archive already answered for this record, even if only to say it has none. */
+    boolean answered(Kind kind, String fullname) {
+        String id = bare(fullname, kind.prefix);
+        if (id == null) return false;
+        synchronized (LOCK) { return cache.containsKey(kind.prefix + id); }
+    }
+
     /**
      * One page of a user's or a community's archived activity, newest first. {@code before} is the
      * {@code created_utc} of the last record on the previous page, or 0 for the first page. Null when the archive
@@ -145,7 +153,9 @@ final class Archive {
 
     /** One page of archived activity in newest-first ({@code ascending=false}) or oldest-first order. */
     List<JSONObject> page(Kind kind, String author, String subreddit, long boundary, boolean ascending) {
-        int[] limit = {PAGE};
+        // A small first read helps cold profiles. Later author pages cost about the same at 100 rows as at 10, and
+        // skipping long runs of ineligible rows (a quarantined community, say) would otherwise take ten times the calls.
+        int[] limit = {author == null && kind == Kind.POST ? PAGE : boundary > 0 && author != null ? AUTHOR_PAGE : 10};
         JSONArray data = pageRaw(kind, author, subreddit, boundary, ascending, limit);
         if (data == null) return null;
         Records records = new Records(limit[0]);
@@ -183,10 +193,10 @@ final class Archive {
         HttpUrl.Builder url = HttpUrl.parse(BASE + kind.path + "/search").newBuilder()
                 .addQueryParameter("sort", ascending ? "asc" : "desc")
                 .addQueryParameter("limit", String.valueOf(limit));
-        if (author != null) url.addQueryParameter("author", author);
+        if (author != null) url.addQueryParameter("author", author.toLowerCase(java.util.Locale.ROOT));
         if (subreddit != null) url.addQueryParameter("subreddit", subreddit);
         if (boundary > 0) url.addQueryParameter(ascending ? "after" : "before", String.valueOf(boundary));
-        JSONArray data = get(url.build());
+        JSONArray data = get(url.build(), limit > 10 ? 0 : 1);
         if (data == null && limit > 10 && active() && !coolingDown()) {
             try { Thread.sleep(600); } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();

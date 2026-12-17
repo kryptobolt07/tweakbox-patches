@@ -21,6 +21,11 @@ public class ProfileRecoveryTest {
         assertTrue(node.getJSONObject("content").getString("preview").startsWith("Source"));
         assertEquals("t3_123", node.getJSONObject("postInfo").getString("id"));
         assertNull(ProfileRecovery.node(row(1).put("body", "[removed]"), "Source"));
+        JSONObject profile = ProfileRecovery.node(row(2).put("subreddit", "u_author")
+                .put("body", "**Hello** [world](https://example.org)"), null);
+        assertEquals("Hello world", profile.getJSONObject("content").getString("preview"));
+        assertEquals("ProfilePost", profile.getJSONObject("postInfo").getString("__typename"));
+        assertFalse(profile.getJSONObject("postInfo").has("subreddit"));
     }
 
     @Test public void unrelatedOrRestrictedRecordsAndStaleSessions() throws Exception {

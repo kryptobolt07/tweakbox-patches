@@ -37,3 +37,23 @@ jobs:
 
       - name: Tooling tests
         run: npm run test:tooling
+
+  behavior:
+    name: Android behavior and build
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm run verify:behavior
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

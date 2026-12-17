@@ -98,6 +98,7 @@ internal fun installFeedOptionsFilters() {
             }
     }
     val vmReg = (tapInsns[callbackFieldLoadIdx] as TwoRegisterInstruction).registerB
+    val callbackField = (tapInsns[callbackFieldLoadIdx] as ReferenceInstruction).reference as FieldReference
 
     // Resolve menu (Lt0k0), group (Ls0k0), item (Lr0k0) types from the flattened item-lookup loop right before bestConstIdx.
     val menuGroupsField = (callbackFieldLoadIdx until bestConstIdx).first { i ->
@@ -236,34 +237,37 @@ internal fun installFeedOptionsFilters() {
     // the constant again before Reddit's own comparison. A handled tap returns from the method, so that path may
     // use any register besides the ones it reads.
     val bestId = (tapInsns[bestConstIdx] as NarrowLiteralInstruction).narrowLiteral
-    val keep = setOf(vmReg, callbackReg, itemIdReg)
-    val (s1, s2) = (0 until 16).filter { it !in keep && it != freeReg }.take(2)
-    check(listOf(vmReg, callbackReg, itemIdReg, freeReg, s1, s2).all { it < 16 }) {
-        "Feed Options tap handler: registers v$vmReg/v$callbackReg/v$itemIdReg/v$freeReg need wide forms"
+    check(listOf(vmReg, callbackReg, itemIdReg, freeReg).all { it < 16 }) {
+        "Feed Options tap handler needs wide forms"
     }
-    check(tapMethod.implementation!!.registerCount > maxOf(s1, s2)) {
-        "Feed Options tap handler: too few registers for the hook"
+    // Calendar Apply is asynchronous. Keep the native callback and dismissal in one bridge for both paths.
+    replaceSignedOutBridge(FILTERS, "refresh", locals = 4) {
+        """
+            check-cast p0, $FEED_OPTIONS_VM
+            iget-object v0, p0, $callbackField
+            if-eqz v0, :dismiss
+            new-instance v1, $sortWrapperType
+            sget-object v2, $SORT_TYPE->NEW:$SORT_TYPE
+            invoke-static {p1}, $FILTERS->refreshTimeFrame(Z)Ljava/lang/Object;
+            move-result-object v3
+            check-cast v3, $SORT_TIMEFRAME
+            invoke-direct {v1, v2, v3}, $sortCtor
+            invoke-interface {v0, v1}, $onSortMethod
+            :dismiss
+            iget-object v0, p0, $hideSheetField
+            sget-object v1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
+            check-cast v0, $stateCastType
+            invoke-virtual {v0, v1}, $setValueMethod
+            return-void
+        """
     }
     tapMethod.addInstructions(
         bestConstIdx + 1,
         """
             iget-object v$freeReg, v$vmReg, $subredditField
-            invoke-static {v$itemIdReg, v$freeReg}, $FILTERS->handleTap(ILjava/lang/Object;)Z
+            invoke-static {v$itemIdReg, v$freeReg, v$vmReg}, $FILTERS->handleTap(ILjava/lang/Object;Ljava/lang/Object;)Z
             move-result v$freeReg
             if-eqz v$freeReg, :tweakbox_native_item
-            if-eqz v$callbackReg, :tweakbox_dismiss
-            new-instance v$freeReg, $sortWrapperType
-            sget-object v$s1, $SORT_TYPE->NEW:$SORT_TYPE
-            invoke-static {}, $FILTERS->refreshTimeFrame()Ljava/lang/Object;
-            move-result-object v$s2
-            check-cast v$s2, $SORT_TIMEFRAME
-            invoke-direct {v$freeReg, v$s1, v$s2}, $sortCtor
-            invoke-interface {v$callbackReg, v$freeReg}, $onSortMethod
-            :tweakbox_dismiss
-            iget-object v$freeReg, v$vmReg, $hideSheetField
-            sget-object v$s1, Ljava/lang/Boolean;->TRUE:Ljava/lang/Boolean;
-            check-cast v$freeReg, $stateCastType
-            invoke-virtual {v$freeReg, v$s1}, $setValueMethod
             sget-object v$freeReg, Lkotlin/Unit;->a:Lkotlin/Unit;
             return-object v$freeReg
             :tweakbox_native_item

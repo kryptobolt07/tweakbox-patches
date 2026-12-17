@@ -87,7 +87,11 @@ public final class ActivityBadges {
     /** Patch-replaced bridge reading postId from the feed CreditBar wrapper holder. */
     public static void enterPost(Object wrapperHolder) {}
 
-    public static void setPostId(Object postId) {
+    public static void setPostId(Object postId, Enum<?> feed) {
+        if (feed == null || !("SUBMITTED_POSTS".equals(feed.name()) || "SEARCH".equals(feed.name()))) {
+            POST_ID.remove();
+            return;
+        }
         POST_ID.set(postId instanceof String ? (String) postId : null);
     }
 

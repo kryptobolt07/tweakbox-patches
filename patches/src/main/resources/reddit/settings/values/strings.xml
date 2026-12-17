@@ -13,4 +13,22 @@
     <string name="tweakbox_reddit_settings_history_section">Saved chat history</string>
     <string name="tweakbox_reddit_settings_reddit_slide">Use Reddit-style transitions</string>
     <string name="tweakbox_reddit_settings_reddit_slide_summary">Zoom and fade between search results and a chat, like Reddit’s Chats list. Turn off for a slide and fade.</string>
+    <!-- Shared DateSheet, used by chat and activity recovery. -->
+    <string name="tweakbox_reddit_chat_search_today">Today</string>
+    <string name="tweakbox_reddit_chat_search_yesterday">Yesterday</string>
+    <string name="tweakbox_reddit_chat_search_clear_recent">Clear</string>
+    <string name="tweakbox_reddit_chat_search_on">On</string>
+    <string name="tweakbox_reddit_chat_search_before">Before</string>
+    <string name="tweakbox_reddit_chat_search_after">After</string>
+    <string name="tweakbox_reddit_chat_search_between">Between</string>
+    <string name="tweakbox_reddit_chat_search_last_7_days">Last 7d</string>
+    <string name="tweakbox_reddit_chat_search_last_30_days">Last 30d</string>
+    <string name="tweakbox_reddit_chat_search_pick_day">Pick a day</string>
+    <string name="tweakbox_reddit_chat_search_pick_start">Choose start date</string>
+    <string name="tweakbox_reddit_chat_search_select_end_date">select end date</string>
+    <string name="tweakbox_reddit_chat_search_select_month">Select month</string>
+    <string name="tweakbox_reddit_chat_search_select_year">Select year</string>
+    <string name="tweakbox_reddit_chat_search_action_back">Back</string>
+    <string name="tweakbox_reddit_chat_search_apply">Apply</string>
+    <string name="tweakbox_reddit_chat_search_cancel">Cancel</string>
 </resources>

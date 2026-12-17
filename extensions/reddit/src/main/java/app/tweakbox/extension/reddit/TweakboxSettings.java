@@ -31,6 +31,8 @@ public final class TweakboxSettings {
         try {
             SignedOutSession.bindContext(view.getContext());
             ExtraFeatures.bind(view.getContext());
+            if (TweakboxNetwork.recoveryInstalled() && (ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES)
+                    || CommunityPages.enabled())) FeedCalendar.bind(view);
             if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) {
                 settings = new WeakReference<>(SignedOutEntry.findActivity(view.getContext()));
             }

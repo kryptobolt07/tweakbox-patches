@@ -129,6 +129,7 @@ final class ActivityIndex {
             final long before = after == null ? 0 : Long.parseLong(after);
             List<JSONObject> records = session.page(comments ? Archive.Kind.COMMENT : Archive.Kind.POST, name, null, before);
             if (records == null) return null;
+            ActivityRows.resolveQuarantined(records);
             long oldest = Long.MAX_VALUE;
             List<JSONObject> rows = new ArrayList<>();
             for (JSONObject row : records) {
@@ -138,6 +139,8 @@ final class ActivityIndex {
                 if (!ActivityRows.eligible(row, name, false, accountId)) continue;
                 if (comments ? ProfileRecovery.node(row, null) != null : ActivityRows.post(row, "") != null) rows.add(row);
             }
+            if (ExtraFeatures.read(ExtraFeatures.SHAPES)) android.util.Log.i("TweakboxRecover", "Index archive page raw="
+                    + records.size() + " kept=" + rows.size() + " before=" + (before > 0));
             boolean full = records instanceof Archive.Records ? ((Archive.Records) records).full() : records.size() >= Archive.PAGE;
             String next = full && oldest != Long.MAX_VALUE ? Long.toString(oldest) : null;
             return new Page(rows, next);
@@ -191,14 +194,22 @@ final class ActivityIndex {
         for (int i = 0; cells != null && i < cells.length(); i++) {
             JSONObject cell = cells.optJSONObject(i);
             if (cell == null) continue;
+            if (!cell.isNull("iconPath")) AuthorIcons.rememberIcon(ActivityFilters.community(node), cell.optString("iconPath"));
             if ("TitleCell".equals(cell.optString("__typename"))) text = cell.optString("title");
             if ("PreviewTextCell".equals(cell.optString("__typename"))) text += "\n" + cell.optString("text");
         }
         if (!ThreadRecovery.usable(text) || node.optBoolean("isRemoved") || !node.isNull("removedByCategory")) return;
-        long time = ThreadRecovery.epochSeconds((comments ? node : post).optString("createdAt"));
-        JSONObject sub = post.optJSONObject("subreddit");
-        put(new Item(key, id.substring(3), text, sub == null ? "" : sub.optString("prefixedName").replaceFirst("^r/", ""),
+        long time = ActivityRows.edgeTime(node, comments);
+        put(new Item(key, id.substring(3), text, ActivityFilters.community(node),
                 time, Source.NATIVE, false));
+    }
+
+    synchronized Set<String> communities() {
+        Set<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (Item item : items.values()) {
+            if (item.community.matches("[A-Za-z0-9_]{2,21}")) names.add(item.community);
+        }
+        return names;
     }
 
     static boolean matchesQuery(String text, String query) {

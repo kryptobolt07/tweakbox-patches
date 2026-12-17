@@ -34,6 +34,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Run behavior tests and lint before publication
+        run: ./gradlew check --no-daemon
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
       # Semantic release runs its own Gradle build command.
       # Only dev and main branch will generate a release as specified by .releaserc
       - name: Release

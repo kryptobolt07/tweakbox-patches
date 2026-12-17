@@ -35,7 +35,7 @@ val chatSearchPatch = patch(
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
     extendWith("extensions/reddit.mpe")
-    dependsOn(tweakboxSettingsPatch)
+    dependsOn(tweakboxSettingsPatch, redditImagesPatch)
 
     execute {
         checkNotNull(SearchResources::class.java.getResourceAsStream("/reddit/chat/values/strings.xml")).use { source ->

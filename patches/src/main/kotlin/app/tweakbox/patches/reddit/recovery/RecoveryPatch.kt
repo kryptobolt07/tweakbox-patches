@@ -1,6 +1,7 @@
 package app.tweakbox.patches.reddit.recovery
 
 import app.morphe.patcher.Fingerprint
+import app.tweakbox.patches.reddit.chat.redditImagesPatch
 import app.morphe.patcher.patch.patch
 import app.tweakbox.patches.reddit.signedout.replaceSignedOutBridge
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -22,7 +23,7 @@ val recoveryPatch = patch(
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
     extendWith("extensions/reddit.mpe")
-    dependsOn(tweakboxSettingsPatch, redditNetworkPatch)
+    dependsOn(tweakboxSettingsPatch, redditNetworkPatch, redditImagesPatch)
 
     execute {
         enableInterceptor("recoveryInstalled")

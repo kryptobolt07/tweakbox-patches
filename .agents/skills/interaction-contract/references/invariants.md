@@ -81,3 +81,11 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - Every control has a label. The reading order follows the visual order.
 - The layout works at the largest font scale and with display zoom.
 - Motion respects the system's reduced-motion setting.
+
+## 11. Functional coverage
+
+- **Inventory every reachable action.** Include nested menus, alternative launch paths, defaults, restored settings and conditionally shown variants. Record what owns each transition and which output proves that the action worked.
+- **Exercise the host contract before interaction.** Check required fields, resource availability, callback types, identity, equality and hashing on the actual host models. Validate complete collections including unopened branches. Keep the host fallback intact if construction fails.
+- **Verify the effect.** Drive the production decision path with inputs that produce distinguishable results for each choice. Include a counterexample, a second page, empty and partial replies, delayed or failed sources, reset, cancellation and a cold restart. Check output identity, ordering, scope, presentation and the number of external calls. Do not equate an HTTP success with a working control.
+- **Handle unsupported capabilities.** Confirm the provider understands each option. Implement a bounded local alternative with explicit limits or omit an unavailable action. Do not silently present one mode under another name.
+- **Check the complete loop on device.** Open, apply, verify changed content, reopen, switch, reset and return. Check a second surface showing the same entity and a disabled control. Record device/build, observed outcomes, test names and any untested paths in the feature spec. Keep open failures in the backlog.

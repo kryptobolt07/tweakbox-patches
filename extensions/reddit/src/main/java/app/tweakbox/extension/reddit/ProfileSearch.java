@@ -121,7 +121,8 @@ final class ProfileSearch {
                     .put("spoiler", post.optBoolean("isSpoiler"))
                     .put(comments ? "link_title" : "title", post.opt(comments ? "title" : "postTitle"));
             if (content != null) {
-                row.put(comments ? "body" : "selftext", content.opt("markdown"));
+                row.put(comments ? "body" : "selftext",
+                        content.isNull("markdown") ? content.opt("preview") : content.opt("markdown"));
                 if (!comments && !content.isNull("preview")) row.put("preview_text", content.optString("preview", ""));
             }
             if (!comments) {
@@ -141,6 +142,8 @@ final class ProfileSearch {
         row.put("over_18", post.optBoolean("isNsfw"));
         row.put("spoiler", post.optBoolean("isSpoiler"));
         row.put("is_self", post.optBoolean("isSelfPost"));
+        if ("IMAGE".equals(post.optString("type"))) row.put("post_hint", "image");
+        if ("VIDEO".equals(post.optString("type"))) row.put("is_video", true);
         if (!post.isNull("url")) row.put("url", post.optString("url", ""));
         if (!post.isNull("domain")) row.put("domain", post.optString("domain", ""));
         JSONObject styles = sub.optJSONObject("styles");

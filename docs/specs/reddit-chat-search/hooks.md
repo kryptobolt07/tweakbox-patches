@@ -26,13 +26,9 @@
 | `connection` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatCache.kt:34` | `name(getDatabaseName)`; returns `L` |
 | `query` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatCache.kt:40` | returns `Landroid/database/Cursor;` |
 | `v1Vm` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:69` | `class(Lcom/reddit/matrix/feature/home/ChatHomeViewModel;)`, `name(<init>)` |
-| `repo` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:25` | `name(<init>)` |
-| `state` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:28` | `class(Lcom/reddit/matrix/feature/chat/ChatViewModel;)`, `string("m.relates_to")`, `string("m.thread")`; returns `Ljava/lang/Object;` |
-| `route` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:90` | returns `V` |
-| `loader` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:108` | `class(Lcom/reddit/ui/AvatarView;)`; returns `V` |
-| `placeholderRes` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:134` | `literal(0x80)`, `literal(-0x41)` |
-| `errorRes` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:140` | `literal(0x20)`, `literal(-0x11)` |
-| `intoImageView` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:146` | — |
+| `repo` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:23` | `name(<init>)` |
+| `state` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:26` | `class(Lcom/reddit/matrix/feature/chat/ChatViewModel;)`, `string("m.relates_to")`, `string("m.thread")`; returns `Ljava/lang/Object;` |
+| `route` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:88` | returns `V` |
 | `titled` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:108` | `classFp(RoomStateFingerprint)`, `name(<init>)` |
 | `builder` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:129` | `class(Lcom/reddit/matrix/feature/chat/ChatViewModel;)`, `call(<init>)` |
 | `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:261` | — |
@@ -67,6 +63,10 @@
 | `PinnedMessagesObserverFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:278` | `class(Lcom/reddit/matrix/data/repository/RoomRepositoryImpl$setupRoomObservers$6;)`, `name(invokeSuspend)`, `field(this$0)` |
 | `ProfileFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:288` | `string("screen_args")`, `call(com.reddit.matrix.feature.user.presentation.UserActionsScreen$Args.<init>)`; returns `V` |
 | `AvatarUrlFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/Fingerprints.kt:297` | `string("mxc://")`, `string("&height=")`, `string("&method=")`; returns `Ljava/lang/String;` |
+| `loader` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/RedditImages.kt:23` | `class(Lcom/reddit/ui/AvatarView;)`; returns `V` |
+| `placeholderRes` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/RedditImages.kt:49` | `literal(0x80)`, `literal(-0x41)` |
+| `errorRes` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/RedditImages.kt:55` | `literal(0x20)`, `literal(-0x11)` |
+| `intoImageView` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/RedditImages.kt:61` | — |
 
 ### Hooks & extension bridges (from Kotlin)
 

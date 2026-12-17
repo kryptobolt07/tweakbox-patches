@@ -34,8 +34,6 @@
     <string name="tweakbox_reddit_chat_search_action_results">Show results</string>
     <string name="tweakbox_reddit_chat_search_action_older">Older match</string>
     <string name="tweakbox_reddit_chat_search_action_newer">Newer match</string>
-    <string name="tweakbox_reddit_chat_search_today">Today</string>
-    <string name="tweakbox_reddit_chat_search_yesterday">Yesterday</string>
     <string name="tweakbox_reddit_chat_search_host">Host</string>
     <string name="tweakbox_reddit_chat_search_group">Group</string>
     <string name="tweakbox_reddit_chat_search_you">You</string>
@@ -57,7 +55,6 @@
     <string name="tweakbox_reddit_chat_search_tab_pins">Pins</string>
     <string name="tweakbox_reddit_chat_search_tab_links">Links</string>
     <string name="tweakbox_reddit_chat_search_recent">Recent searches</string>
-    <string name="tweakbox_reddit_chat_search_clear_recent">Clear</string>
     <string name="tweakbox_reddit_chat_search_see_all">See all chats (%d)</string>
     <string name="tweakbox_reddit_chat_search_pin_unavailable">Pinned message unavailable</string>
     <string name="tweakbox_reddit_chat_search_gif_badge">GIF</string>
@@ -74,20 +71,6 @@
     <string name="tweakbox_reddit_chat_search_prefix_from">from:</string>
     <string name="tweakbox_reddit_chat_search_prefix_in">in:</string>
     <string name="tweakbox_reddit_chat_search_prefix_has">has:</string>
-    <string name="tweakbox_reddit_chat_search_on">On</string>
-    <string name="tweakbox_reddit_chat_search_before">Before</string>
-    <string name="tweakbox_reddit_chat_search_after">After</string>
-    <string name="tweakbox_reddit_chat_search_between">Between</string>
-    <string name="tweakbox_reddit_chat_search_last_7_days">Last 7d</string>
-    <string name="tweakbox_reddit_chat_search_last_30_days">Last 30d</string>
-    <string name="tweakbox_reddit_chat_search_pick_day">Pick a day</string>
-    <string name="tweakbox_reddit_chat_search_pick_start">Choose start date</string>
-    <string name="tweakbox_reddit_chat_search_select_end_date">select end date</string>
-    <string name="tweakbox_reddit_chat_search_select_month">Select month</string>
-    <string name="tweakbox_reddit_chat_search_select_year">Select year</string>
-    <string name="tweakbox_reddit_chat_search_action_back">Back</string>
-    <string name="tweakbox_reddit_chat_search_apply">Apply</string>
-    <string name="tweakbox_reddit_chat_search_cancel">Cancel</string>
     <string name="tweakbox_reddit_chat_search_link">link</string>
     <string name="tweakbox_reddit_chat_search_image">image</string>
     <string name="tweakbox_reddit_chat_search_gif">gif</string>

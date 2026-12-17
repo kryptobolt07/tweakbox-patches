@@ -98,6 +98,13 @@ final class AuthorIcons implements ArchiveModel.Icons {
             });
     private static final int COMMUNITY_BATCH = 50;
 
+    static void rememberIcon(String name, String raw) {
+        if (name.isEmpty()) return;
+        String url = ActivityCards.sanitizeRedditUrl(raw);
+        if (!url.isEmpty()) COMMUNITIES.putIfAbsent(name.toLowerCase(Locale.ROOT),
+                new JSONObject(Collections.singletonMap("community_icon", url)));
+    }
+
     static JSONObject community(String nameOrId) {
         if (nameOrId == null || nameOrId.isEmpty()) return null;
         JSONObject found = COMMUNITIES.get(nameOrId.toLowerCase(Locale.ROOT));

@@ -15,7 +15,8 @@ final class ActivityRows {
 
     static boolean eligible(JSONObject record, String name, boolean community, String accountId) {
         if (record == null || !name.equalsIgnoreCase(record.optString(community ? "subreddit" : "author"))
-                || (!community && record.optBoolean("quarantine")) || !ThreadRecovery.allowed(record)) return false;
+                || (!community && record.optBoolean("quarantine") && !closedArchive(record))
+                || !ThreadRecovery.allowed(record)) return false;
         String type = record.optString("subreddit_type", "public");
         if (!"public".equalsIgnoreCase(type) && !"restricted".equalsIgnoreCase(type)
                 && !"user".equalsIgnoreCase(type)) return false;
@@ -25,15 +26,35 @@ final class ActivityRows {
         return time > 0 && time <= Instant.now().getEpochSecond() + 86400;
     }
 
+    /**
+     * Reddit's own lookup answered that the record's community is gone (banned), not merely quarantined. Its old
+     * quarantine bit then no longer gates anything, as in the community's own recovered feed. A live quarantine still
+     * needs Reddit's opt-in and stays hidden.
+     */
+    static boolean closedArchive(JSONObject record) {
+        return CommunityPages.enabled() && (AuthorIcons.isClosedCommunity(record.optString("subreddit_id"))
+                || AuthorIcons.isClosedCommunity(record.optString("subreddit")));
+    }
+
+    /** Asks Reddit, once per community, which quarantined records come from a community that is gone. */
+    static void resolveQuarantined(List<JSONObject> records) {
+        if (!CommunityPages.enabled()) return;
+        java.util.Map<String, String> ids = new java.util.LinkedHashMap<>();
+        for (JSONObject record : records) {
+            String id = record.optString("subreddit_id");
+            if (record.optBoolean("quarantine") && id.matches("t5_[a-z0-9]{1,13}")) ids.put(id, record.optString("subreddit"));
+        }
+        if (!ids.isEmpty()) AuthorIcons.prefetchCommunityIdsCurrent(ids);
+    }
+
     static boolean banner(JSONObject node) {
         if (node == null) return false;
         String type = node.optString("__typename");
-        return "ProfileVisibilityBannerUnit".equals(type) || ("ProfilesNoContentBannerUnit".equals(type)
-                && "POST_VISITOR_FILTERED".equals(node.optString("profileNoContentType")));
+        return "ProfileVisibilityBannerUnit".equals(type) || "ProfilesNoContentBannerUnit".equals(type);
     }
 
     static JSONObject post(JSONObject row, String label) throws JSONException {
-        return ActivityCards.post(row, false, null, null);
+        return post(row, false, null, null);
     }
 
     static JSONObject post(JSONObject row, boolean communityFeed, String fallbackSubIcon, ActivityBadges.Kind badge)
@@ -72,15 +93,29 @@ final class ActivityRows {
     static boolean append(JSONObject connection, List<JSONObject> rows, boolean comments, boolean communityFeed,
                           String fallbackSubIcon, ActivityBadges.Kind badge, String cursor,
                           ActivityFilters.State filter) throws JSONException {
+        return append(connection, rows, comments, communityFeed, fallbackSubIcon, badge, cursor, filter, FeedOrder.DEFAULT);
+    }
+
+    static boolean append(JSONObject connection, List<JSONObject> rows, boolean comments, boolean communityFeed,
+                          String fallbackSubIcon, ActivityBadges.Kind badge, String cursor,
+                          ActivityFilters.State filter, FeedOrder order) throws JSONException {
+        return append(connection, rows, comments, communityFeed, fallbackSubIcon, badge, cursor, filter, order,
+                java.util.Collections.emptySet());
+    }
+
+    static boolean append(JSONObject connection, List<JSONObject> rows, boolean comments, boolean communityFeed,
+                          String fallbackSubIcon, ActivityBadges.Kind badge, String cursor,
+                          ActivityFilters.State filter, FeedOrder order, Set<String> archiveIds) throws JSONException {
         java.util.List<JSONObject> nativeEdges = new java.util.ArrayList<>();
         java.util.List<Long> nativeTimes = new java.util.ArrayList<>();
         Set<String> seen = new HashSet<>();
+        boolean hadBanner = false;
         boolean filteredOutNative = false;
         JSONArray original = connection.optJSONArray("edges");
         for (int i = 0; original != null && i < original.length(); i++) {
             JSONObject edge = original.getJSONObject(i);
             JSONObject node = edge.optJSONObject("node");
-            if (banner(node)) continue;
+            if (banner(node)) { hadBanner = true; continue; }
             if (node != null) {
                 seen.add(node.optString("id"));
                 seen.add(node.optString("groupId"));
@@ -93,9 +128,9 @@ final class ActivityRows {
                 continue;
             }
             nativeEdges.add(edge);
-            nativeTimes.add(edgeTime(node, comments));
+            nativeTimes.add(FeedOrder.pinned(node) ? 0L : edgeTime(node, comments));
         }
-        if (!comments && !communityFeed) {
+        if (!communityFeed) {
             java.util.Map<String, String> communities = new java.util.LinkedHashMap<>();
             for (JSONObject row : rows) {
                 String subId = row.optString("subreddit_id", "");
@@ -103,17 +138,29 @@ final class ActivityRows {
             }
             AuthorIcons.prefetchCommunityIdsCurrent(communities);
         }
-        if (!comments && communityFeed) {
+        if (!comments) {
+            // A community feed names each author; a profile names the author only for posts in its own u_ community.
             java.util.Set<String> authors = new java.util.LinkedHashSet<>();
-            for (JSONObject row : rows) authors.add(row.optString("author"));
+            for (JSONObject row : rows) {
+                String author = row.optString("author");
+                if (communityFeed || row.optString("subreddit").equalsIgnoreCase("u_" + author)) authors.add(author);
+            }
             AuthorIcons.prefetchCurrent(authors);
         }
         java.util.List<JSONObject> addedEdges = new java.util.ArrayList<>();
         java.util.List<Long> addedTimes = new java.util.ArrayList<>();
-        for (JSONObject row : rows) {
+        List<JSONObject> sorted = rows;
+        if (badge == ActivityBadges.Kind.HIDDEN) {
+            sorted = new java.util.ArrayList<>(rows);
+            if (!order.ranked()) FeedOrder.DEFAULT.order(sorted, false);
+        }
+        if (!comments) sorted = Crossposts.hydrate(sorted, Archive.session());
+        for (JSONObject row : sorted) {
             boolean removed = !row.isNull("removed_by_category") || row.optBoolean("is_removed");
-            ActivityBadges.Kind effectiveBadge = badge == null ? null
-                    : (removed ? ActivityBadges.Kind.REMOVED : badge);
+            String prefix = comments ? "t1_" : "t3_";
+            boolean historical = archiveIds.contains(prefix + Archive.bare(row.optString("id"), prefix));
+            ActivityBadges.Kind effectiveBadge = badge == null ? null : removed ? ActivityBadges.Kind.REMOVED
+                    : historical ? ActivityBadges.Kind.ARCHIVE : badge;
             if (filter != null && filter.filtersItems()
                     && !ActivityFilters.matchesRecord(filter, row, comments, effectiveBadge)) {
                 continue;
@@ -121,6 +168,7 @@ final class ActivityRows {
             JSONObject node = comments ? ProfileRecovery.node(row, null)
                     : post(row, communityFeed, fallbackSubIcon, effectiveBadge);
             if (node == null) continue;
+            if (!comments && order.compact) CompactCard.convert(node, row);
             String id = node.getString("id");
             // Reddit's cards carry an encoded id; the post's own id is the group id.
             String group = node.optString("groupId", id);
@@ -133,7 +181,7 @@ final class ActivityRows {
             addedEdges.add(edge);
             addedTimes.add(row.optLong("created_utc", 0));
         }
-        if (addedEdges.isEmpty() && !filteredOutNative) {
+        if (addedEdges.isEmpty() && !filteredOutNative && !(hadBanner && !nativeEdges.isEmpty())) {
             // Rows Reddit already showed are not the end of the stream: keep paging from our cursor.
             JSONObject info = connection.optJSONObject("pageInfo");
             if (cursor == null || (info != null && info.optBoolean("hasNextPage"))) return false;
@@ -154,8 +202,10 @@ final class ActivityRows {
         while (ni < nativeEdges.size()) edges.put(nativeEdges.get(ni++));
         while (ai < addedEdges.size()) edges.put(addedEdges.get(ai++));
         connection.put("edges", edges);
-        if (nativeEdges.isEmpty() || communityFeed
-                || (nativeEdges.size() == 1 && isSortEdge(nativeEdges.get(0).optJSONObject("node")))) {
+        if ((nativeEdges.isEmpty() || communityFeed
+                || (nativeEdges.size() == 1 && isSortEdge(nativeEdges.get(0).optJSONObject("node"))))
+                && (communityFeed || connection.optJSONObject("pageInfo") == null
+                || !connection.optJSONObject("pageInfo").optBoolean("hasNextPage"))) {
             connection.put("pageInfo", pageInfo(cursor));
         } else if (cursor != null) {
             JSONObject existingInfo = connection.optJSONObject("pageInfo");
@@ -195,6 +245,8 @@ final class ActivityRows {
         for (int i = 0; cells != null && i < cells.length(); i++) {
             JSONObject cell = cells.optJSONObject(i);
             if (cell == null) continue;
+            JSONObject nested = cell.optJSONObject("metadataCell");
+            if (nested != null) cell = nested;
             long cellTime = ThreadRecovery.epochSeconds(cell.optString("createdAt"));
             if (cellTime > 0) return cellTime;
         }

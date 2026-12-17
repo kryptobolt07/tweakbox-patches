@@ -217,14 +217,16 @@ private fun hookPostCreditBarBadges(barMatch: app.morphe.patcher.Match) {
         parameters = emptyList(),
         returnType = "Ljava/lang/String;",
     ).originalMethod
-    replaceSignedOutBridge(BADGES, "enterPost", locals = 1) {
+    val feed = wrapperClass.instanceFields.single { it.type == "Lcom/reddit/feeds/data/FeedType;" }
+    replaceSignedOutBridge(BADGES, "enterPost", locals = 2) {
         """
             check-cast p0, ${modelField.definingClass}
             iget-object v0, p0, $modelField
             if-eqz v0, :null_post
             invoke-virtual {v0}, $getLinkId
             move-result-object v0
-            invoke-static {v0}, $BADGES->setPostId(Ljava/lang/Object;)V
+            iget-object v1, p0, $feed
+            invoke-static {v0, v1}, $BADGES->setPostId(Ljava/lang/Object;Ljava/lang/Enum;)V
             :null_post
             return-void
         """

@@ -20,6 +20,8 @@
     <string name="tweakbox_reddit_search_no_matches">No matches in available activity</string>
     <string name="tweakbox_reddit_search_try_again">Try a different word or phrase.</string>
     <string name="tweakbox_reddit_search_retry">Retry search</string>
+    <string name="tweakbox_reddit_search_unavailable">Some matches couldn\'t load</string>
+    <string name="tweakbox_reddit_search_busy">The archive is busy. Try again in a moment.</string>
     <string name="tweakbox_reddit_hidden">Hidden on profile · Reddit search</string>
     <string name="tweakbox_reddit_removed">Deleted or removed · Archive</string>
     <string name="tweakbox_reddit_archive_header">Archive preview. Dates and counts refer to loaded copies only.</string>
@@ -42,7 +44,14 @@
     <string name="tweakbox_reddit_filter_type_video">Video</string>
     <string name="tweakbox_reddit_filter_type_gallery">Gallery</string>
     <string name="tweakbox_reddit_filter_type_link">Link</string>
+    <string name="tweakbox_reddit_filter_type_crosspost">Crosspost</string>
+    <string name="tweakbox_reddit_filter_community">Subreddit</string>
+    <string name="tweakbox_reddit_filter_everywhere">All subreddits</string>
     <string name="tweakbox_reddit_filter_oldest">Oldest</string>
     <string name="tweakbox_reddit_filter_archive_tag">Archive</string>
     <string name="tweakbox_reddit_filter_reset">Reset filters</string>
+    <string name="tweakbox_reddit_filter_custom_dates">Custom dates</string>
+    <string name="tweakbox_reddit_filter_search_communities">Search subreddits</string>
+    <string name="tweakbox_reddit_filter_no_communities">No matching subreddits</string>
+    <string name="tweakbox_reddit_filter_clear_search">Clear search</string>
 </resources>

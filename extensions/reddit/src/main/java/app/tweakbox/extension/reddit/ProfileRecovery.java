@@ -39,15 +39,20 @@ final class ProfileRecovery {
         if (!ThreadRecovery.allowed(record) || record.isNull("body") || record.isNull("subreddit")
                 || !ThreadRecovery.usable(body)) return null;
         if (id == null || post == null || created <= 0 || body.isEmpty() || community.isEmpty()) return null;
-        String preview = marker == null || marker.isEmpty() ? body : marker + " · " + body;
+        String plain = ArchiveModel.previewText(record);
+        if (plain == null) return null;
+        String preview = marker == null || marker.isEmpty() ? plain : marker + " · " + plain;
         JSONObject content = new JSONObject().put("preview", preview).put("richtextMedia", new JSONArray());
-        JSONObject subreddit = new JSONObject().put("prefixedName", "r/" + community);
+        JSONObject subreddit = new JSONObject().put("prefixedName", ArchiveModel.prefixed(community));
         JSONObject postInfo = new JSONObject()
                 .put("__typename", "SubredditPost")
                 .put("id", "t3_" + post)
                 .put("title", record.has("link_title") ? record.optString("link_title") : JSONObject.NULL)
                 .put("subreddit", subreddit);
-        return new JSONObject()
+        if (community.regionMatches(true, 0, "u_", 0, 2)) {
+            postInfo.put("__typename", "ProfilePost").remove("subreddit");
+        }
+        return new JSONObject().put("commentStats", JSONObject.NULL)
                 .put("__typename", "Comment")
                 .put("id", "t1_" + id)
                 .put("createdAt", Instant.ofEpochSecond(created).toString())

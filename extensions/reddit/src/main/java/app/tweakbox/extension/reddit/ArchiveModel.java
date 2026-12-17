@@ -177,6 +177,11 @@ final class ArchiveModel {
      * @param inCommunity the header names the author (a community feed) instead of the community (a profile feed)
      */
     static JSONObject card(JSONObject post, Where where, boolean inCommunity, Icons icons) throws JSONException {
+        return card(post, where, inCommunity, icons, true);
+    }
+
+    private static JSONObject card(JSONObject post, Where where, boolean inCommunity, Icons icons, boolean outer)
+            throws JSONException {
         String fullname = fullname(post);
         String title = text(post, "title");
         long created = post.optLong("created_utc");
@@ -211,7 +216,12 @@ final class ArchiveModel {
                     .put("indicators", indicators)
                     .put("isShowDevPlatformPrivacyLink", false));
         }
-        JSONObject media = ArchiveMedia.cell(post, fullname, obfuscated, where != null ? where.id : null);
+        JSONObject original = outer && !obfuscated ? Crossposts.parent(post) : null;
+        JSONObject inner = original == null ? null : card(original, Where.of(original, null, null), false, icons, false);
+        boolean repost = !post.isNull("crosspost_parent_list") || Crossposts.reference(post) != null;
+        JSONObject media = inner != null ? new JSONObject().put("__typename", "CrossPostCell")
+                .put("id", cellId("CrossPostCell", fullname)) : repost && !hostsOwnMedia(post) ? null
+                : ArchiveMedia.cell(post, fullname, obfuscated, where != null ? where.id : null);
         if (media != null) {
             cells.put(media);
         } else {
@@ -228,7 +238,14 @@ final class ArchiveModel {
         cells.put(new JSONObject().put("__typename", "MarginCell"));
         JSONArray crosspostCells = new JSONArray();
         for (int i = 0; i < cells.length(); i++) {
-            crosspostCells.put(new JSONObject().put("__typename", cells.getJSONObject(i).getString("__typename")));
+            JSONObject cell = cells.getJSONObject(i);
+            String type = cell.getString("__typename");
+            JSONObject projection = new JSONObject().put("__typename", type);
+            if ("CrossPostCell".equals(type)) {
+                projection.put("id", cell.get("id")).put("innerPost", inner)
+                        .put("innerPostType", ActivityFilters.classifyRecord(original).name());
+            }
+            crosspostCells.put(projection);
         }
         return new JSONObject()
                 .put("__typename", "CellGroup")
@@ -240,6 +257,11 @@ final class ArchiveModel {
                 .put("groupRecommendationContext", JSONObject.NULL)
                 .put("id", groupId(fullname))
                 .put("payload", JSONObject.NULL);
+    }
+
+    /** A repost whose original is gone still carries its own copy when Reddit hosted the image, video or gallery. */
+    private static boolean hostsOwnMedia(JSONObject post) {
+        return post.optBoolean("is_reddit_media_domain") || post.optBoolean("is_gallery") || post.optBoolean("is_video");
     }
 
     private static JSONObject metadataCell(JSONObject post, String fullname, long created, Where where,
@@ -273,8 +295,9 @@ final class ArchiveModel {
                     .put("iconPath", avatar(author, icons));
         } else {
             String icon = where != null ? where.icon : null;
+            if ((icon == null || icon.isEmpty()) && community.equalsIgnoreCase("u_" + author)) icon = avatar(author, icons);
             cell.put("detailsLink", community)
-                    .put("detailsString", "r/" + community)
+                    .put("detailsString", prefixed(community))
                     .put("iconPath", icon == null ? "" : icon);
         }
         return cell;
@@ -461,6 +484,12 @@ final class ArchiveModel {
         return result;
     }
 
+    /** A profile's own posts live in its {@code u_} community, which Reddit names as the profile. */
+    static String prefixed(String community) {
+        return community.regionMatches(true, 0, "u_", 0, 2) && community.length() > 2
+                ? "u/" + community.substring(2) : "r/" + community;
+    }
+
     private static JSONObject subreddit(JSONObject post, Where where) throws JSONException {
         String name = where != null && where.name != null && !where.name.isEmpty() ? where.name
                 : post.optString("subreddit");
@@ -480,7 +509,7 @@ final class ArchiveModel {
                 .put("isUserBanned", false)
                 .put("modPermissions", JSONObject.NULL)
                 .put("name", name)
-                .put("prefixedName", "r/" + name)
+                .put("prefixedName", prefixed(name))
                 .put("styles", new JSONObject()
                         .put("backgroundColor", JSONObject.NULL)
                         .put("bannerBackgroundImage", JSONObject.NULL)
@@ -675,7 +704,7 @@ final class ArchiveModel {
                         .put("isQuarantined", false)
                         .put("moderation", new JSONObject().put("isShowCommentRemovalReasonPrompt", false))
                         .put("name", name)
-                        .put("prefixedName", "r/" + name)
+                        .put("prefixedName", prefixed(name))
                         .put("tippingStatus", JSONObject.NULL))
                 .put("title", post.optString("title"));
     }

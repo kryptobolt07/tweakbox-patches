@@ -241,4 +241,30 @@ public class NativeSearchTest {
         assertNull(Archive.matchingCommunity(records, "other", "b"));
         assertNull(Archive.matchingCommunity(records, "news", "c"));
     }
+
+    @Test public void populatedMediaGridDoesNotKeepAnEmptySibling() throws Exception {
+        JSONObject layout = layout("/r/news", "media");
+        JSONArray edges = layout.getJSONObject("main").getJSONArray("edges");
+        JSONArray children = new JSONArray();
+        edges.put(new JSONObject().put("node", new JSONObject().put("__typename", "SearchGridComponent")
+                .put("children", children)));
+        assertFalse(parse(layout).removeEmptyPanel());
+        children.put(new JSONObject().put("post", new JSONObject().put("id", "t3_abc")));
+        assertTrue(parse(layout).removeEmptyPanel());
+        assertEquals(1, edges.length());
+        assertEquals("SearchGridComponent", edges.getJSONObject(0).getJSONObject("node").getString("__typename"));
+    }
+
+    @Test public void communityCommentsUseMatchingParentAndCommentIdentity() throws Exception {
+        ActivityIndex index = new ActivityIndex();
+        JSONObject comment = row("c").put("body", "update").put("link_id", "t3_q");
+        index.add(comment, true, ActivityIndex.Source.ARCHIVE);
+        JSONObject layout = layout("/r/news", "comments");
+        assertFalse(parse(layout).merge(index, true));
+        index.parents(java.util.Collections.singletonMap("t3_q", row("q")));
+        assertTrue(parse(layout).merge(index, true));
+        JSONObject first = layout.getJSONObject("main").getJSONArray("edges").getJSONObject(0)
+                .getJSONObject("node").getJSONArray("children").getJSONObject(0);
+        assertEquals("t1_c", first.getJSONObject("comment").getString("id"));
+    }
 }

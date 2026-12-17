@@ -18,7 +18,7 @@ Keep edit-build-patch iterations fast and focused, and defer full repo/doc hygie
 |---|---|---|---|
 | **Inner loop** (fast) | While writing Kotlin/Smali/Java | `scripts/patch-apk.sh --quiet <apk>` (+ `npm run apk:slice` as needed) | Selected patches, validation mode, exit status and paths to full logs |
 | **Device verify (L3)** | Once L2 passes | `adb -s <serial> install -r <patched.apk>`, `adb logcat` | Hook execution, UI check, disabled-does-nothing check |
-| **Commit / PR gate** (strict) | Before committing | `npm run verify` (and `./gradlew check`) | Code-ref sync, dossier mapping, doc links, hygiene, Android API check |
+| **Commit / PR gate** (strict) | Before committing | `npm run verify` and `npm run verify:behavior` for app changes | Code-ref sync, dossier mapping, doc links, hygiene, Android API check |
 
 ---
 
@@ -96,3 +96,7 @@ At the end of a session — right before committing — update only what changed
 ## 6. Report to the user
 
 Lead with the outcome. Then list each expectation with its level and evidence, the app versions validated, anything **not verified** (and why), and items logged in `docs/TODO.md` or needing a decision.
+
+### Control coverage
+
+Before device checks, run the affected unit targets against the [functional coverage checklist](../../.agents/skills/interaction-contract/references/invariants.md#11-functional-coverage). Use `npm run verify:behavior` for all Gradle tests, lint and the Android build. Pull requests run this gate separately from Node checks. Pushes run Gradle checks before the release build. A passing build cannot establish how a host renders or dispatches a control. Record interactive checks and unverified branches in the contract.

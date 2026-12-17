@@ -18,10 +18,15 @@ final class SearchRows {
     }
 
     static JSONObject empty(JSONObject layout) throws JSONException {
+        return empty(layout, false);
+    }
+
+    /** {@code unavailable}: archived matches exist but could not load now, which is not the same as none. */
+    static JSONObject empty(JSONObject layout, boolean unavailable) throws JSONException {
         JSONObject context = telemetry(layout);
         JSONObject presentation = typed("SearchErrorMessageDefaultPresentation").put("icon", "EMPTY")
-                .put("message", RecoveryInterceptor.label("search_no_matches"))
-                .put("explanation", RecoveryInterceptor.label("search_try_again"))
+                .put("message", RecoveryInterceptor.label(unavailable ? "search_unavailable" : "search_no_matches"))
+                .put("explanation", RecoveryInterceptor.label(unavailable ? "search_busy" : "search_try_again"))
                 .put("ctaButtonText", RecoveryInterceptor.label("search_retry"));
         JSONObject actions = new JSONObject().put("secondaryCta", JSONObject.NULL)
                 .put("cta", typed("SearchRetrySearchBehavior").put("telemetry", context));
@@ -82,7 +87,7 @@ final class SearchRows {
         JSONObject aspect = new JSONObject().put("minimum", 0.5625).put("maximum", 1.7778);
         JSONObject presentation = typed("SearchMediaPostDefaultPresentation")
                 .put("communityIconUrl", icon.isEmpty() ? JSONObject.NULL : icon)
-                .put("communityName", "r/" + item.community)
+                .put("communityName", ArchiveModel.prefixed(item.community))
                 .put("title", title)
                 .put("displayTags", new JSONArray())
                 .put("mediaAspectRatio", aspect);
@@ -102,6 +107,16 @@ final class SearchRows {
         return typed("Search" + type + "NavigationBehavior").put("id", id).put("telemetry", telemetry);
     }
 
+    // Closed communities can have an old quarantine bit on *every* historical post. Only accept a parent
+    // from the exact archive already approved for this screen. A live quarantine stays untouched.
+    private static boolean sameArchivedCommunity(ActivityIndex.Item item, JSONObject parent) {
+        if (item.source == ActivityIndex.Source.ARCHIVE && item.community.equalsIgnoreCase(parent.optString("subreddit"))
+                && ActivityRows.closedArchive(parent)) return true;
+        ActivityRecovery.Scope scope = Archive.session().activity.archivedCommunity(item.community);
+        return scope != null && scope.id != null && scope.id.equalsIgnoreCase(parent.optString("subreddit_id"))
+                && item.source == ActivityIndex.Source.ARCHIVE && CommunityPages.enabled();
+    }
+
     static JSONObject child(ActivityIndex.Item item, JSONObject row, JSONObject parent, JSONObject layout) throws JSONException {
         return child(item, row, parent, layout, false);
     }
@@ -116,7 +131,8 @@ final class SearchRows {
         } else {
             post = row.optJSONObject("post_info");
             if (post == null) {
-                if (parent == null || !ThreadRecovery.allowed(parent) || parent.optBoolean("quarantine")
+                if (parent == null || !ThreadRecovery.allowed(parent)
+                        || (parent.optBoolean("quarantine") && !sameArchivedCommunity(item, parent))
                         || !item.community.equalsIgnoreCase(parent.optString("subreddit"))) return null;
                 post = ArchiveModel.post(parent, ArchivePages.where(Archive.session(), parent), AuthorIcons.current());
                 if (post != null) post.put("title", post.getString("postTitle"));

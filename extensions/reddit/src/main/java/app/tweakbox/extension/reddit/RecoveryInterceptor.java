@@ -30,7 +30,7 @@ final class RecoveryInterceptor implements Interceptor {
     /** Replies whose structure is logged once, to build the next recovery surfaces. */
     private static final Set<String> SHAPES = new HashSet<>(Arrays.asList(
             "UserProfileDetails", "SubredditInfoByName", "SubredditFeedSdui", "SubmittedPostsFeedSdui", "PostsByIds",
-            "GetSubredditSettings"));
+            "GetSubredditSettings", "SubmittedComments"));
     /** How long a thread waits for the archive before Reddit's own placeholders are shown. */
     private static final long THREAD_WAIT_MS = 2500;
     private static final long PROFILE_WAIT_MS = 12000;
@@ -157,10 +157,23 @@ final class RecoveryInterceptor implements Interceptor {
                     if (SHAPED.size() < 32 && SHAPED.add(op + shape)) Log.i(LOG_TAG, "Shape " + op + " " + shape);
                 }
             }
-            if (!recover || reply.has("errors") || !reply.has("data") || Archive.session() != archive) return original;
+            if (!recover || !reply.has("data") || Archive.session() != archive) return original;
+            if (reply.has("errors")) {
+                // Only replace a failed elements field for an already confirmed archived community.
+                if (!ActivityRecovery.FEED.equals(op) || variables == null || !archive.active()
+                        || archive.activity.archivedCommunity(ActivityRecovery.name(op, variables)) == null
+                        || !missingElements(reply)) return original;
+                reply.remove("errors");
+            }
             if (activity) {
                 final JSONObject vars = variables;
                 final JSONObject data = reply.optJSONObject("data");
+                if (diagnose && vars != null && ActivityRecovery.feed(op)) {
+                    JSONObject context = vars.optJSONObject("feedContextInput");
+                    Log.i(LOG_TAG, "Feed " + op + " sort=" + vars.optString("sort") + " time="
+                            + vars.optString("time") + " layout=" + (context == null ? "" : context.optString("layout"))
+                            + " after=" + !vars.isNull("after"));
+                }
                 AuthorIcons icons = AuthorIcons.forRequest(chain, request);
                 Future<Boolean> work = WORK.submit(() -> icons.run(() -> archive == Archive.session()
                         && ActivityRecovery.enabled(op) && archive.activity.apply(archive, op, vars, data)));
@@ -192,6 +205,24 @@ final class RecoveryInterceptor implements Interceptor {
         }
     }
 
+    static boolean missingElements(JSONObject reply) {
+        JSONObject data = reply.optJSONObject("data");
+        JSONObject scope = data == null ? null : data.optJSONObject("subredditV3");
+        if (scope == null || !scope.has("elements") || !scope.isNull("elements")) return false;
+        org.json.JSONArray errors = reply.optJSONArray("errors");
+        if (errors == null || errors.length() == 0) return false;
+        for (int i = 0; i < errors.length(); i++) {
+            JSONObject error = errors.optJSONObject(i);
+            org.json.JSONArray path = error == null ? null : error.optJSONArray("path");
+            if (path == null || !"subredditV3".equals(path.optString(0))
+                    || !"elements".equals(path.optString(1))) return false;
+            String reason = error.toString().toLowerCase(java.util.Locale.ROOT);
+            if (reason.contains("legal") || reason.contains("age_restricted") || reason.contains("quarantin")
+                    || reason.contains("age_verification") || reason.contains("mature")) return false;
+        }
+        return true;
+    }
+
     private static Response search(Chain chain, Request request) throws IOException {
         Archive owner = Archive.session();
         boolean profilesOn = ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES);
@@ -204,7 +235,7 @@ final class RecoveryInterceptor implements Interceptor {
         }
         if (!profilesOn && !communitiesOn) return chain.proceed(request);
         Response original = chain.proceed(request);
-        if (owner != Archive.session() || !owner.activity.hasSearchData()) return original;
+        if (owner != Archive.session() || (spec == null && !owner.activity.hasSearchData())) return original;
         try {
             JSONObject reply = readJson(original);
             NativeSearch search = NativeSearch.parse(reply);
@@ -213,15 +244,18 @@ final class RecoveryInterceptor implements Interceptor {
                     + " spec=" + (spec != null) + (spec == null && read[1] != null
                     ? " keys=" + NativeSearchReplay.filterKeys((JSONObject) read[1]) : ""));
             if (search == null || !search.enabled()) return original;
+            if (spec != null && (spec.hasOtherScope || search.community
+                    || !search.name.equalsIgnoreCase(spec.author))) return original;
             boolean replayed = false;
             if (profilesOn && spec != null && !spec.hasOtherScope && (spec.supportedPane() || spec.unknownPane())
                     && spec.querySupported() && (spec.after == null || spec.after.isEmpty()) && !search.community) {
                 NativeSearchReplay.RequestSpec resolved = spec.unknownPane()
                         ? spec.withPane(search.comments ? "comments" : search.media ? "media" : "posts") : spec;
-                ActivityIndex index = owner.activity.existing(resolved.author, false);
+                ActivityIndex index = owner.activity.index(resolved.author);
                 boolean blocked = owner.activity.searchesSignedOut(resolved.author);
-                boolean hiddenProfile = index != null && (index.filtered || blocked);
-                if (index != null && !index.unavailable && NativeSearchReplay.shouldReplay(resolved, hiddenProfile)) {
+                boolean hiddenProfile = index.filtered || blocked;
+                if (!index.unavailable && (NativeSearchReplay.shouldReplay(resolved, hiddenProfile)
+                        || !search.hasResults())) {
                     original = withBody(original, reply.toString());
                     Request unscopedReq = jsonRequest(request,
                             NativeSearchReplay.buildUnscopedPayload(resolved, null).toString());
