@@ -75,6 +75,18 @@ final class ArchivePages {
         return ArchiveModel.Where.of(record, icon, color);
     }
 
+    /**
+     * True when Reddit has no post at {@code i}: null, or the bare placeholder it returns for a deleted post
+     * ({@code DeletedProfilePost}, {@code DeletedSubredditPost}). A recovered card whose post stays a placeholder has
+     * nothing in Reddit's link cache, so tapping its header shows "Sorry, please try again later".
+     */
+    static boolean absent(JSONArray posts, int i) {
+        if (posts.isNull(i)) return true;
+        JSONObject post = posts.optJSONObject(i);
+        String type = post == null ? "" : post.optString("__typename");
+        return "DeletedProfilePost".equals(type) || "DeletedSubredditPost".equals(type);
+    }
+
     private static boolean posts(Archive archive, JSONObject variables, JSONObject data, AuthorIcons icons)
             throws Exception {
         JSONArray ids = variables.optJSONArray("ids");
@@ -83,7 +95,7 @@ final class ArchivePages {
         List<String> missing = new ArrayList<>();
         for (int i = 0; i < ids.length(); i++) {
             String id = ids.optString(i);
-            if (posts.isNull(i) && id.matches("t3_[a-z0-9]{1,13}")) missing.add(id);
+            if (absent(posts, i) && id.matches("t3_[a-z0-9]{1,13}")) missing.add(id);
         }
         if (missing.isEmpty()) return false;
         Map<String, JSONObject> found = archive.byIds(Archive.Kind.POST, missing);
@@ -102,7 +114,7 @@ final class ArchivePages {
         icons.prefetchCommunityIds(communities);
         boolean changed = false;
         for (int i = 0; i < ids.length(); i++) {
-            if (!posts.isNull(i)) continue;
+            if (!absent(posts, i)) continue;
             JSONObject record = found.get(ids.optString(i));
             if (record == null || !NsfwPolicy.visible(record) || !ThreadRecovery.allowed(record)) continue;
             JSONObject post = ArchiveModel.post(record, where(archive, record), icons);

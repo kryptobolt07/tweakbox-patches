@@ -55,6 +55,20 @@ public class ArchivePresentationTest {
         assertEquals(url, detail.getJSONObject("obfuscated_still").getJSONObject("source").getString("url"));
     }
 
+    @Test public void deletedPlaceholdersAreFilledLikeMissingPosts() throws Exception {
+        JSONArray posts = new JSONArray()
+                .put(JSONObject.NULL)
+                .put(new JSONObject().put("__typename", "DeletedProfilePost"))
+                .put(new JSONObject().put("__typename", "DeletedSubredditPost"))
+                .put(new JSONObject().put("__typename", "ProfilePost").put("id", "t3_a"))
+                .put(new JSONObject().put("__typename", "SubredditPost").put("id", "t3_b"));
+        assertTrue(ArchivePages.absent(posts, 0));
+        assertTrue(ArchivePages.absent(posts, 1));
+        assertTrue(ArchivePages.absent(posts, 2));
+        assertFalse("Reddit's live post wins", ArchivePages.absent(posts, 3));
+        assertFalse("Reddit's live post wins", ArchivePages.absent(posts, 4));
+    }
+
     @Test public void homeNeverEntersArchiveDetailRouting() {
         assertFalse(ArchivePages.OPERATIONS.contains("HomeFeedPostsByIds"));
         assertTrue(ArchivePages.OPERATIONS.contains("PostsByIds"));
