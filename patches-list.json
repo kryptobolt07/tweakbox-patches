@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.1.0-dev.32",
+  "version": "1.1.0-dev.33",
   "patches": [
     {
       "name": "Customize navigation bar",
@@ -58,6 +58,35 @@
               "versionCodes": null,
               "isExperimental": false,
               "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Faster chats",
+      "description": "Refreshes chats after joining or creating a room and loads pinned chats with the first page.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.reddit.frontpage",
+          "name": "Reddit",
+          "description": null,
+          "apkFileType": "APKM",
+          "appIconColor": "#FF4500",
+          "signatures": [
+            "970b91143813b4c9d5f3634f672c9fcaa5621b4efaaedafd6c235cbbb869736f"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "2026.49.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 32,
               "description": null
             }
           ]
@@ -183,7 +212,7 @@
     },
     {
       "name": "View posts signed out",
-      "description": "Loads mature posts this account cannot open from Reddit's public signed-out view, view only and inside the normal post screen, and hides the mature banner.",
+      "description": "Loads eligible mature posts and communities from Reddit's public signed-out view, view only and inside their normal screens, and hides the mature banner.",
       "default": false,
       "category": null,
       "compatiblePackages": [

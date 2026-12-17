@@ -1,3 +1,13 @@
+## [1.1.0-dev.33](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.32...v1.1.0-dev.33) (2026-12-17)
+
+### ✨ New Features
+
+* Speed up native chats and scope signed-out community browsing and search ([2275c3a](https://github.com/kryptobolt07/tweakbox-patches/commit/2275c3aa250ccf43804433e2e992c010cf694d0e))
+
+### 🐛 Bug Fixes
+
+* Resume filtered Reddit feeds and correct profile links and filter navigation ([47f96a4](https://github.com/kryptobolt07/tweakbox-patches/commit/47f96a4e53cb4ccac3c89f3d5c21bc3956d4c922))
+
 ## [1.1.0-dev.32](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.31...v1.1.0-dev.32) (2026-12-17)
 
 ### ✨ New Features
