@@ -17,7 +17,7 @@ Reddit waits for the Matrix session database to see a new room before proceeding
 
 ## Behaviour
 
-Opt in when patching. Extra features › Chats › Chat speed works with or without Chat Search. Separate switches for join, creation, first-page pins and 50-row pages start on. The Matrix long poll defaults to 10 seconds. Diagnostics start off. Keep Reddit's sync loop, session, send path, ordering and membership checks. Never fabricate membership, retry a write or start another poller. The web extension's IndexedDB and background grace period do not apply.
+Opt in when patching. Extra features › Chats › Chat speed works with or without Chat Search. Separate switches for join, creation, first-page pins and 50-row pages. Join and creation start on. Pins and 50-row pages start off on a new install. An install that ran an earlier version keeps them on unless the user turned them off. The Matrix long poll defaults to 10 seconds. Diagnostics start off. Keep Reddit's sync loop, session, send path, ordering and membership checks. Never fabricate membership, retry a write or start another poller. The web extension's IndexedDB and background grace period do not apply.
 
 ## Interaction contract
 
@@ -30,6 +30,7 @@ Opt in when patching. Extra features › Chats › Chat speed works with or with
 | I05 | Choose Reddit default or 10, 15, 20, 25, 30 seconds and reopen | Selection persists. Next normal poll uses that value. Cancel preserves choice | Poll duration | Paused zero | Next poll | Unit + device |
 | I06 | Toggle timing | Only event kinds, numeric sizes, status classes and durations while enabled | Logging | All other choices | Immediate | Filtered log |
 | I07 | Open settings alone or with search, press Back | One Chats category, installed controls only, independently labelled rows and saved values | Page | Host navigation and theme | Native settings | Both patch sets |
+| I08 | Type "pinned" in the Extra features search field | Only "Show pinned chats first" appears and switches in place. Clearing the field shows the areas again | Results | Saved values | Immediate | Unit + device |
 
 ## Native integration
 

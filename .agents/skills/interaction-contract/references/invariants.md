@@ -71,6 +71,8 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **Every added feature can be turned off** in the place where users look for settings, using the host's own setting rows, with a clear name and description.
 - **Off means untouched.** With a feature off, the host behaves exactly as it does without the change: no UI changes, no extra work, no background threads.
 - **Defaults are stated** and match the contract.
+- **Only core switches start on.** Applying a patch turns on its main behaviour only. Anything that sends data to a third party, reorders or restyles Reddit, or logs starts off. When a default changes, an install that ran an earlier version keeps the value it had for every switch the user never touched.
+- **Settings can be searched.** A search field on the first settings page finds any switch by its name or description, with every word typed, and the result rows work in place.
 - **Changes apply without restarting** where possible. If a restart is required, say so in the setting.
 
 ## 9. Lifecycle and resources

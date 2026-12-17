@@ -26,6 +26,13 @@ final class ExtraFeatures {
     /** Lays out the bottom navigation bar as saved. Starts off. */
     static final String DOCK = "custom_dock";
 
+    /**
+     * The few switches that start on once their patch is applied: each patch's main behaviour, nothing that sends
+     * data elsewhere or changes how Reddit lays out or orders things. A value the user saved always wins.
+     */
+    private static final java.util.Set<String> STARTS_ON = new java.util.HashSet<>(java.util.Arrays.asList(
+            SEARCH, ChatSpeed.JOIN, ChatSpeed.CREATE, RECOVER_PROFILES, RECOVER_THREADS, HIDE_UPDATE_PROMPT));
+
     private static volatile Context app;
     private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -64,15 +71,35 @@ final class ExtraFeatures {
         return concurrent == null ? value : concurrent;
     }
 
-    /** Applying a patch is the user's choice to have it, so features start on. The archive waits for consent. */
+    /** Only a few switches start on; see {@link #STARTS_ON}. The archive always waits for consent. */
     static boolean startsOn(String key) {
-        return !ChatSpeed.LOG.equals(key) && !COMMUNITIES.equals(key) && !ARCHIVE.equals(key) && !REDDIT_SLIDE.equals(key) && !SHAPES.equals(key)
-                && !OPEN_BLOCKED.equals(key) && !DOCK.equals(key);
+        return STARTS_ON.contains(key);
     }
 
     private static SharedPreferences preferences() {
         Context context = app;
         if (context == null) context = app = AppContext.get();
-        return context == null ? null : context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        if (context == null) return null;
+        SharedPreferences preferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE);
+        if (!preferences.getBoolean(DEFAULTS, false)) keepEarlierDefaults(context, preferences);
+        return preferences;
+    }
+
+    /** Marks that switches the user never touched follow {@link #STARTS_ON}. */
+    private static final String DEFAULTS = "defaults_v2";
+    /** Switches that started on before {@link #STARTS_ON} and start off now. */
+    private static final String[] EARLIER_ON = {ChatSpeed.PAGE, ChatSpeed.PINS};
+    private static final String[] EARLIER_FILES = {FILE, "tweakbox_chat_speed", "tweakbox_chat_search_prefs",
+            "tweakbox_signed_out_prefs", "tweakbox_dock"};
+
+    /** An install that ran an earlier version keeps what it had: switches it never touched stay as they were. */
+    static synchronized void keepEarlierDefaults(Context context, SharedPreferences preferences) {
+        if (preferences.getBoolean(DEFAULTS, false)) return;
+        boolean earlier = false;
+        for (String file : EARLIER_FILES)
+            earlier |= !context.getSharedPreferences(file, Context.MODE_PRIVATE).getAll().isEmpty();
+        SharedPreferences.Editor editor = preferences.edit().putBoolean(DEFAULTS, true);
+        if (earlier) for (String key : EARLIER_ON) if (!preferences.contains(key)) editor.putBoolean(key, true);
+        editor.apply();
     }
 }

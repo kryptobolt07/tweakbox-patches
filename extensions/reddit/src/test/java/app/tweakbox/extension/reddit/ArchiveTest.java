@@ -52,9 +52,20 @@ public class ArchiveTest {
         assertTrue(Archive.batches(new ArrayList<Integer>(), 100).isEmpty());
     }
 
-    @Test public void archiveStartsOffAndOtherFeaturesStartOn() {
+    @Test public void onlyCoreFeaturesStartOn() {
         assertFalse(ExtraFeatures.startsOn(ExtraFeatures.ARCHIVE));
         assertTrue(ExtraFeatures.startsOn(ExtraFeatures.SEARCH));
         assertTrue(ExtraFeatures.startsOn(ExtraFeatures.RECOVER_THREADS));
+        assertTrue(ExtraFeatures.startsOn(ExtraFeatures.RECOVER_PROFILES));
+        assertTrue(ExtraFeatures.startsOn(ChatSpeed.JOIN));
+        assertFalse(ExtraFeatures.startsOn(ChatSpeed.PAGE));
+        assertFalse(ExtraFeatures.startsOn(ChatSpeed.PINS));
+        assertFalse(ExtraFeatures.startsOn(ExtraFeatures.OPEN_BLOCKED));
+        assertFalse(ExtraFeatures.startsOn("unknown_switch"));
+    }
+
+    @Test public void settingsSearchNeedsEveryWord() {
+        assertTrue(SettingsCategories.matches(new String[]{"deleted", "comm"}, "Deleted comments in threads"));
+        assertFalse(SettingsCategories.matches(new String[]{"deleted", "chat"}, "Deleted comments in threads"));
     }
 }

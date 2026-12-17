@@ -8,6 +8,9 @@
     <string name="tweakbox_reddit_settings_page_dock">Navigation bar</string>
     <string name="tweakbox_reddit_settings_page_updates">App updates</string>
     <string name="tweakbox_reddit_settings_back">Back</string>
+    <string name="tweakbox_reddit_settings_search">Search settings</string>
+    <string name="tweakbox_reddit_settings_search_clear">Clear search</string>
+    <string name="tweakbox_reddit_settings_search_empty">No matching settings</string>
     <string name="tweakbox_reddit_settings_chat_search">Search chat messages</string>
     <string name="tweakbox_reddit_settings_chat_search_summary">Search buttons in chats and on the Chats page</string>
     <string name="tweakbox_reddit_settings_history_section">Saved chat history</string>
