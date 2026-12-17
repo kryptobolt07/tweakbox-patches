@@ -7,7 +7,7 @@
 - **Compatibility:** `COMPATIBILITY_<APP>` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
 - **Reference:** `<reference project>` | none
 
-The current, sanitized truth about this app: what anyone needs before touching it. Living. Edit in place, bump `Updated`, and stay under the 12 KB hard budget. When a topic grows deep (for example chat or feeds), split it into `docs/apps/<app>/<topic>.md` using `docs/templates/doc-part.md` (`- **Parent:** [README](README.md)`) and run `npm run docs:index` instead of compressing detail. Tag version-sensitive claims with `@v<version>` and local research trails with `[note:<topic>]`. Never include decompiled code, smali or obfuscated names.
+The current, sanitized truth about this app: what anyone needs before touching it. Living. Edit in place and bump `Updated`. When a topic grows deep (for example chat or feeds), split it into `docs/apps/<app>/<topic>.md` using `docs/templates/doc-part.md` (`- **Parent:** [README](README.md)`) and run `npm run docs:index` instead of compressing detail. Tag version-sensitive claims with `@v<version>` and local research trails with `[note:<topic>]`. Never include decompiled code, smali or obfuscated names.
 
 ## Parts
 

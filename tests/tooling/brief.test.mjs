@@ -45,6 +45,11 @@ test('M14: dead ends pull from spec first then local notes, capped at 2 total', 
       '',
       '## Dead ends',
       '',
+      'Prefix confirmed dead ends with `DEAD_END:` so they are visible.',
+      '- DEAD_END: ...',
+      '<!--',
+      '- DEAD_END: example',
+      '-->',
       '- DEAD_END: LegacySearchTask — uncalled stub',
       '- DEAD_END: Third dead end that must be capped out',
       '',
@@ -86,6 +91,43 @@ test('M14: dead ends pull from spec first then local notes, capped at 2 total', 
   assert.equal(b2.deadEnds.length, 2);
   assert.equal(b2.deadEnds[0].source, 'spec');
   assert.equal(b2.deadEnds[1].source, 'spec');
+});
+
+test('feature briefs prefer a split spec link to unrelated README and partial keyword matches', (t) => {
+  const root = makeRepo(t, {
+    ...BASE_FILES,
+    'docs/specs/demo-chat-details.md': '# Demo — Chat Details\n\n- **Summary:** Open chat search from details.\n',
+    'docs/specs/demo-chat-search/README.md': '# Demo — Chat Search\n\n- **App:** `com.demo`\n',
+    'docs/TODO.md': [
+      '- [ ] **T-001** Update [the dossier](apps/demo/README.md)',
+      '- [ ] **T-002** Search saved posts',
+      '- [ ] **T-003** Add a member search in chat details',
+      '- [ ] **T-007** Ship [the patch](specs/demo-chat-search/README.md)',
+    ].join('\n'),
+  });
+  const brief = buildBrief(root, 'chat search');
+  assert.equal(brief.spec.rel, 'docs/specs/demo-chat-search/README.md');
+  assert.deepEqual(brief.todos.map((todo) => todo.id), ['T-007']);
+  assert.deepEqual(buildBrief(root, 'unknown-search').todos, []);
+});
+
+test('brief scopes hooks and local evidence to the feature and pinned build', (t) => {
+  const root = makeRepo(t, {
+    ...BASE_FILES,
+    'docs/specs/demo-muting-rules.md': '# Demo — Muting rules\n\n- **App:** `com.demo`\n',
+    'patches/src/main/kotlin/app/demo/patches/demo/chat/Fingerprints.kt':
+      'object ChatSearchFingerprint : Fingerprint(filters = listOf(string("chat_search_hint")))',
+    'analysis/com.demo/2.5.0/notes/chat-search.md': '- DEAD_END: Chat-specific approach',
+    'analysis/com.demo/1.0.0/notes/muting.md': '- DEAD_END: Old build only',
+  });
+  const brief = buildBrief(root, 'demo-muting-rules');
+  assert.deepEqual(brief.fingerprints, []);
+  assert.deepEqual(brief.notes, []);
+  assert.deepEqual(brief.deadEnds, []);
+  fs.renameSync(path.join(root, 'analysis/com.demo/2.5.0'), path.join(root, 'analysis/com.demo/2.4.0'));
+  const missing = buildBrief(root, 'demo-muting-rules');
+  assert.equal(missing.decompile.exists, false);
+  assert.equal(missing.decompile.dir, 'analysis/com.demo/2.5.0');
 });
 
 test('M14: Plan picks doing before todo, excludes dropped from total, and caps task length', (t) => {

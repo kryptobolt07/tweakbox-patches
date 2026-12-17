@@ -30,7 +30,7 @@ export function walk(root, rel) {
 
 /**
  * Document kinds. `files` picks a kind's documents from a list of repo paths.
- * `budget` is a hard size limit in bytes (split into child docs with `Parent:` instead of compressing).
+ * `budget` is an advisory target for authored UTF-8 bytes.
  */
 export const KINDS = {
   decision: {
@@ -496,7 +496,7 @@ export function renderIndexes(docs) {
         ['Spec', 'App', 'Status', 'Summary'],
         specs.map((d) => {
           const parts = childrenOf(docs, d.rel);
-          const suffix = parts.length ? ` *(${parts.length} parts)*` : '';
+          const suffix = parts.length ? ` *(${parts.length} part${parts.length === 1 ? '' : 's'})*` : '';
           return [
             `${link(d.title, specFile, d.rel)}${suffix}`,
             cell(plain(d.meta.App)),
@@ -514,7 +514,7 @@ export function renderIndexes(docs) {
         ['App', 'Package', 'Summary'],
         dossiers.map((d) => {
           const parts = childrenOf(docs, d.rel);
-          const suffix = parts.length ? ` *(${parts.length} parts)*` : '';
+          const suffix = parts.length ? ` *(${parts.length} part${parts.length === 1 ? '' : 's'})*` : '';
           return [`${link(d.title, appsFile, d.rel)}${suffix}`, cell(plain(d.meta.App)), cell(d.meta.Summary)];
         }),
       )

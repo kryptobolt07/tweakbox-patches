@@ -1,5 +1,7 @@
 // Tests for scripts/check-repo-health.mjs against synthetic fixture repos.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { authoredBytes } from '../../scripts/review-boundaries.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -131,7 +133,7 @@ const check = (root, trackedFiles = []) => runChecks(root, { trackedFiles });
 const has = (list, prefix) => list.some((m) => m.startsWith(prefix));
 
 test('a clean fixture passes with no errors or warnings', (t) => {
-  assert.deepEqual(check(fixture(t)), { errors: [], warnings: [] });
+  assert.deepEqual(check(fixture(t)), { errors: [], warnings: [], reviews: [] });
 });
 
 test('this repository passes its own checks', () => {
@@ -220,18 +222,83 @@ test('doc metadata: required bullets, enums (including brief spec), dates and su
   assert.ok(!errors.some((e) => e.includes('demo-idea.md')));
 });
 
-test('doc-budget is enforced as a hard error with split guidance', (t) => {
+test('doc-budget gives non-blocking guidance even in strict mode', (t) => {
   const bigDossier = DOSSIER(
-    `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Notes\n\n${'a'.repeat(12500)}\n`,
+    `| Hide thing | shipped | [demo-thing](../../specs/demo-thing.md) | \`${PATCH_DIR}/**/*.kt\` |\n\n## Notes\n\n${'é'.repeat(6000)}\n`,
   );
   const bigTodo = Array.from({ length: 125 }, (_, i) => `- [ ] **T-${String(i + 1).padStart(3, '0')}** item`).join('\n');
   const root = fixture(t, {
     'docs/apps/demo/README.md': bigDossier,
     'docs/TODO.md': bigTodo,
   });
-  const { errors } = check(root);
-  assert.ok(errors.some((e) => e.startsWith('doc-budget: docs/apps/demo/README.md') && e.includes('Parent:')));
-  assert.ok(errors.some((e) => e.startsWith('doc-budget: docs/TODO.md is over 120 lines')));
+  const { errors, warnings, reviews } = check(root);
+  assert.deepEqual([...errors, ...warnings], []);
+  assert.ok(reviews.some(r => r.includes(Buffer.byteLength(bigDossier) + ' authored bytes') && r.includes('Parent:')));
+  assert.ok(has(reviews, 'doc-budget: docs/TODO.md'));
+  const cli = path.join(DEFAULT_ROOT, 'scripts/check-repo-health.mjs');
+  const result = spawnSync(process.execPath, [cli, '--root', root, '--strict'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /review  doc-budget:/);
+
+  // A normal warning in the same fixture must still block strict verification.
+  fs.appendFileSync(path.join(root, PATCH_DIR, 'demo/Fingerprints.kt'), '\nval example = custom = { true }\n');
+  const strict = spawnSync(process.execPath, [cli, '--root', root, '--strict'], { encoding: 'utf8' });
+  assert.equal(strict.status, 1);
+  assert.match(strict.stderr, /warn  custom-block:/);
+});
+
+test('measure authored UTF-8 text only, without hiding stale generated blocks', t => {
+  const padding = 'x'.repeat(15000);
+  assert.equal(authoredBytes('é' + PARTS_START + padding + PARTS_END + CODE_REF_START + padding + CODE_REF_END + '!'), 3);
+  assert.ok(authoredBytes(PARTS_START + padding) > 12000);
+  const root = fixture(t);
+  const spec = path.join(root, 'docs/specs/demo-thing.md');
+  fs.writeFileSync(spec, applyCodeRef(fs.readFileSync(spec, 'utf8'), padding));
+  const { errors, reviews } = check(root);
+  assert.ok(has(errors, 'spec-code-sync:'));
+  assert.deepEqual(reviews, []);
+});
+
+test('source review covers production and test code independently of dossier mapping', t => {
+  const file = 'extensions/demo/src/main/java/Demo.java';
+  const src = 'class Demo extends View {\n  void load() { db.rawQuery("x", null); }\n}';
+  const { errors, reviews, warnings } = check(fixture(t, {
+    [file]: src,
+    'extensions/demo/src/test/java/Fake.java': src,
+    'other/Feature.kt': 'fun work() { db.rawQuery(); api.newCall() }',
+    'scripts/example.mjs': 'fetch(url); fs.writeFileSync(file, body);',
+    'build.gradle.kts': 'tasks.register("a") { client.newCall() }',
+    'scripts/install.sh': 'curl -f "$url"\nadb install app.apk',
+    'analysis/app/Example.java': src,
+    'artifacts/example.java': src,
+    'node_modules/example/index.js': 'fetch(url); fs.writeFileSync(file, body);',
+    'other/build/Example.java': src,
+    'vendor/example.java': src,
+    'other/fixtures/example.java': src,
+  }));
+  assert.ok(has(errors, 'dossier-map-coverage:'));
+  assert.deepEqual(warnings, []);
+  assert.equal(reviews.length, 6);
+  for (const rel of [file, 'src/test/java/Fake.java', 'other/Feature.kt', 'scripts/example.mjs', 'build.gradle.kts', 'scripts/install.sh']) {
+    assert.ok(reviews.some(line => line.startsWith('code-focus: ') && line.includes(rel + ':')), rel);
+  }
+});
+
+test('one shared skills directory, validated links and a Claude redirect', t => {
+  const files = {
+    '.agents/skills/sample/SKILL.md': '# Sample\n',
+    'CLAUDE.md': '[Sample](.agents/skills/sample/SKILL.md)',
+  };
+  const root = fixture(t, files);
+  assert.ok(has(check(root).errors, 'skill-source:'));
+  fs.mkdirSync(path.join(root, '.claude'));
+  fs.symlinkSync('../.agents/skills', path.join(root, '.claude/skills'), 'dir');
+  assert.deepEqual(check(root).errors, []);
+  fs.appendFileSync(path.join(root, '.agents/skills/sample/SKILL.md'), '[Guide](missing.md)');
+  assert.ok(has(check(root).errors, 'doc-links: .agents/skills/sample/SKILL.md'));
+  assert.ok(has(check(fixture(t, { ...files, '.claude/skills/sample/SKILL.md': '# Fork' })).errors, 'skill-source:'));
+  assert.deepEqual(check(fixture(t, { ...files, '.claude/skills': '../.agents/skills' })).errors, []);
+  assert.ok(has(check(fixture(t, { ...files, '.claude/skills': '../elsewhere' })).errors, 'skill-source:'));
 });
 
 test('superseded ADRs must pair Supersedes <-> Superseded by bidirectionally', (t) => {
@@ -330,8 +397,8 @@ test('parent-child splits work for dossiers and specs, and orphan parts fail', (
     'docs/specs/demo-thing/implementation.md':
       `# Demo — Thing Implementation\n\n- **Parent:** [README](README.md)\n- **Updated:** \`2026-01-01\`\n- **Summary:** Code sync and verification.\n\n## Fingerprints & hooks\n\n${CODE_REF}\nValidated on 1.2.3.\n`,
   });
-  assert.deepEqual(check(splitRepo), { errors: [], warnings: [] });
-  assert.match(fs.readFileSync(path.join(splitRepo, 'docs/apps/README.md'), 'utf8'), /\*\(1 parts\)\*/);
+  assert.deepEqual(check(splitRepo), { errors: [], warnings: [], reviews: [] });
+  assert.match(fs.readFileSync(path.join(splitRepo, 'docs/apps/README.md'), 'utf8'), /\*\(1 part\)\*/);
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/specs/demo-thing/implementation.md'), 'utf8'), /ThingFingerprint/);
   assert.match(fs.readFileSync(path.join(splitRepo, 'docs/specs/demo-thing/implementation.md'), 'utf8'), /ThingPatch\.shouldHide\(\)Z/);
 
@@ -343,7 +410,7 @@ test('parent-child splits work for dossiers and specs, and orphan parts fail', (
 
 test('spec-code-sync fails when Kotlin fingerprints drift from or are missing from spec code-ref', (t) => {
   const root = fixture(t);
-  assert.deepEqual(check(root), { errors: [], warnings: [] });
+  assert.deepEqual(check(root), { errors: [], warnings: [], reviews: [] });
 
   fs.writeFileSync(
     path.join(root, `${PATCH_DIR}/demo/Fingerprints.kt`),
@@ -386,6 +453,13 @@ test('spec coverage: patched apps need a spec, active specs need dossier links a
   const { errors } = check(unmapped);
   assert.ok(has(errors, 'spec-coverage: docs/specs/demo-thing.md is in-progress but not linked in an app dossier'));
   assert.ok(has(errors, 'spec-coverage: docs/specs/demo-thing.md names'));
+
+  const extensionOnly = fixture(t, {
+    'extensions/demo/build.gradle.kts': '',
+    'docs/specs/demo-thing.md': SPEC('in-progress', '- **Extension:** `extensions/demo/`\n')
+      .replace(`${PATCH_DIR}/demo/DemoPatch.kt`, 'none'),
+  });
+  assert.ok(has(check(extensionOnly).errors, 'spec-coverage: docs/specs/demo-thing.md is in-progress but its Patch(es)'));
 
   const brief = fixture(t, {
     'docs/apps/demo/README.md': DOSSIER(`| Hide thing | template | — | \`${PATCH_DIR}/**/*.kt\` |\n`, '', '# Demo (template)'),
@@ -460,7 +534,7 @@ test('M3: ## Dead ends passes when absent or @v-tagged, errors when comment-only
     'docs/specs/demo-thing.md':
       SPEC('shipped', '', '\nValidated on 1.2.3.\n\n## Dead ends\n\n- Do not hook View.onDraw: triggers every frame @v1.2.3.\n'),
   });
-  assert.deepEqual(check(populated), { errors: [], warnings: [] });
+  assert.deepEqual(check(populated), { errors: [], warnings: [], reviews: [] });
 
   // Copying docs/templates/spec.md verbatim (with valid metadata dates/links) must not trigger dead-ends-empty
   const tpl = fs
@@ -470,6 +544,33 @@ test('M3: ## Dead ends passes when absent or @v-tagged, errors when comment-only
     .replace('[ADR NNNN](../decisions/NNNN-slug.md) | none', 'none');
   const fromTemplate = fixture(t, { 'docs/specs/demo-from-template.md': tpl });
   assert.deepEqual(check(fromTemplate).errors, []);
+});
+
+test('execution plans need a populated step table and the documented columns', (t) => {
+  const plan = (table) => fixture(t, {
+    'docs/specs/demo-thing.md': SPEC('in-progress', '', `\n## Execution plan\n\n${table}\n`),
+  });
+  assert.ok(has(check(plan('<!-- pending -->')).errors, 'exec-plan-empty:'));
+  const incomplete = plan('| ID | Task | Verify | Status |\n|---|---|---|---|\n| A01 | | check | done |');
+  const { errors } = check(incomplete);
+  assert.ok(has(errors, 'exec-plan-columns:'));
+  assert.ok(has(errors, 'exec-plan-task:'));
+});
+
+test('execution plan IDs and dependencies are scoped to a whole split spec', (t) => {
+  const header = '\n## Execution plan\n\n| ID | Task | Files | Depends on | Verify | Status |\n|---|---|---|---|---|---|\n';
+  const split = (stepId, dependsOn) => fixture(t, {
+    'docs/specs/demo-thing.md': null,
+    'docs/apps/demo/README.md': DOSSIER(
+      `| Hide thing | in-progress | [demo-thing](../../specs/demo-thing/README.md) | \`${PATCH_DIR}/**/*.kt\` |\n`,
+    ),
+    'docs/specs/demo-thing/README.md': SPEC('in-progress', '', `\nValidated on 1.2.3.\n\n## Parts\n\n${PARTS}${header}| A01 | Build | Patch.kt | — | build | done |\n`),
+    'docs/specs/demo-thing/impl.md':
+      `# Demo implementation\n\n- **Parent:** [README](README.md)\n- **Updated:** \`2026-01-01\`\n- **Summary:** Implementation.\n${header}| ${stepId} | Test | Test.kt | ${dependsOn} | run tests | todo |\n`,
+  });
+  assert.deepEqual(check(split('A02', 'A01')), { errors: [], warnings: [], reviews: [] });
+  assert.ok(has(check(split('A01', '—')).errors, 'exec-plan-ids: docs/specs/demo-thing/impl.md has duplicate'));
+  assert.ok(has(check(split('A02', 'A02')).errors, 'exec-plan-deps: docs/specs/demo-thing/impl.md row A02 depends on itself'));
 });
 
 test('M4-M5: execution plan validates IDs, deps, verify, status, pipe-in-backticks, split shipped-open, and scope guard', (t) => {
@@ -521,5 +622,26 @@ test('M4-M5: execution plan validates IDs, deps, verify, status, pipe-in-backtic
       '\nValidated on 1.2.3.\n\n## Dead ends\n\n- Do not hook constructor: runs before DI initializes @v1.2.3.\n\n## Execution plan\n\n| ID | Task | Files | Depends on | Verify | Status |\n|---|---|---|---|---|---|\n| A01 | Add fingerprint | `Fingerprints.kt` | — | `npm run anchors | grep Thing` | done |\n| A02 | Wire extension hook | `DemoPatch.kt` | A01 | `scripts/patch-apk.sh --quiet demo.apk` | done |\n| A03 | Optional toggle | `DemoPatch.kt` | A02 | `adb logcat | grep Demo` | dropped |\n',
     ),
   });
-  assert.deepEqual(check(goodFull), { errors: [], warnings: [] });
+  assert.deepEqual(check(goodFull), { errors: [], warnings: [], reviews: [] });
+});
+
+test('interaction contracts: required for active specs with extension code, validated when present', (t) => {
+  const extension = '- **Extension:** `extensions/demo/src/main/java/app/demo/Thing.java`\n';
+  const header = '\n## Interaction contract\n\n| ID | Action | Expected result | Resets | Keeps | Budget | Check |\n|---|---|---|---|---|---|---|\n';
+  const spec = (status, extra, body) => fixture(t, { 'docs/specs/demo-thing.md': SPEC(status, extra, `\nValidated on 1.2.3.\n${body}`) });
+  const errs = (root) => check(root).errors;
+
+  assert.ok(has(errs(spec('shipped', extension, '')), 'contract-missing:'));
+  assert.ok(!has(errs(spec('brief', extension, '')), 'contract-missing:'));
+  assert.ok(!has(errs(spec('shipped', '- **Extension:** none\n', '')), 'contract-missing:'));
+  assert.ok(has(errs(spec('shipped', extension, '\n## Interaction contract\n\n<!-- later -->\n')), 'contract-empty:'));
+  assert.ok(has(errs(spec('shipped', extension, '\n## Interaction contract\n\n| ID | Action |\n|---|---|\n| I01 | Tap |\n')), 'contract-columns:'));
+
+  const bad = errs(spec('shipped', extension, `${header}| I01 | Tap filter | Results reset | scroll | query | 150 ms | test |\n| I01 | | | — | — | — | — |\n| X9 | Back | Previous state | — | all | — | device |\n`));
+  assert.ok(bad.some((e) => e.startsWith('contract-ids:') && e.includes('duplicate')));
+  assert.ok(bad.some((e) => e.startsWith('contract-ids:') && e.includes('malformed')));
+  assert.ok(bad.some((e) => e.startsWith('contract-cell:') && e.includes('Action')));
+
+  const good = spec('shipped', extension, `${header}| I01 | Tap filter | Results reset | scroll | query | 150 ms | test |\n`);
+  assert.deepEqual(errs(good).filter((e) => e.startsWith('contract-')), []);
 });

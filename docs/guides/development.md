@@ -32,7 +32,7 @@ Decompiles (1–3 GB per app version), Gradle caches, SDK images and the IDE add
 npm ci                               # release tooling (also needed for local semantic-release dry runs)
 npm run brief -- [feature]           # <30-line startup brief (pins, decompile state, TODO, spec, notes)
 npm run apk:slice -- <pkg> <ver> <target>  # single method + callers/callees + inline anchor/DEAD_END notes
-npm run docs:index && npm run check  # commit/PR gate: sync indexes/code-refs + repo health (<1 s)
+npm run verify                       # sync docs, run strict repo checks and tooling tests
 npm run test:tooling                 # tests for the repo's own scripts
 ./gradlew buildAndroid               # patches/build/libs/patches-<version>.mpp (+ checkAndroidApi)
 ./gradlew check                      # compile, Android API check, extension unit tests
@@ -42,6 +42,17 @@ scripts/patch-apk.sh --install <apk> # same, then install on the adb device
 ```
 
 `scripts/patch-apk.sh --help` lists every option (use `--quiet` for a concise inner-loop summary). Extra Morphe Desktop flags go after `--`, for example `-- -d "Some patch" --striplibs arm64-v8a`.
+
+### Emulator on a two-GPU laptop
+
+On the maintainer's machine (`/opt/dev/bin`, on `PATH` via `/opt/dev/env.sh`), start the `tweakbox-api35` AVD with `tweakbox-emulator`:
+
+```bash
+tweakbox-emulator -gpu host -no-snapshot             # NVIDIA dGPU (default)
+tweakbox-emulator --gpu amd -gpu host -no-snapshot   # AMD iGPU (or --igpu); --dgpu forces NVIDIA
+```
+
+`TWEAKBOX_GPU=amd` changes the default. Other arguments go to `emulator`. The launcher keeps OpenGL and Vulkan on the same GPU. If they end up on different GPUs, the emulator crashes as soon as an app uses Vulkan (Chromium/WebView, which Reddit loads), logging `bad color buffer handle`. Don't run the bare `emulator` with Vulkan on, and `-feature -Vulkan` is no longer needed.
 
 ## Repository layout
 

@@ -18,12 +18,14 @@ import path from 'node:path';
  * @param {RegExp} startRe global regex whose match ends right after the opening `(`
  */
 export function balancedCalls(text, startRe) {
-  /** @type {Array<{ match: RegExpExecArray, index: number, body: string, end: number }>} */
+  /** @type {Array<{ match: RegExpExecArray, index: number, body: string, args: string[], end: number }>} */
   const out = [];
   const re = new RegExp(startRe.source, startRe.flags.includes('g') ? startRe.flags : `${startRe.flags}g`);
   for (let m = re.exec(text); m; m = re.exec(text)) {
     let depth = 1;
     let i = m.index + m[0].length;
+    let argStart = i;
+    const args = [];
     let inTriple = false;
     let inStr = false;
     let inLineComment = false;
@@ -76,11 +78,16 @@ export function balancedCalls(text, startRe) {
         inStr = true;
         continue;
       }
-      if (c === '(') depth++;
-      else if (c === ')') depth--;
+      if (c === '(' || c === '{' || c === '[') depth++;
+      else if (c === ')' || c === '}' || c === ']') depth--;
+      if ((c === ',' && depth === 1) || depth === 0) {
+        const arg = stripComments(text.slice(argStart, i)).trim();
+        if (arg) args.push(arg);
+        argStart = i + 1;
+      }
     }
     if (depth === 0) {
-      out.push({ match: m, index: m.index, body: text.slice(m.index + m[0].length, i - 1), end: i });
+      out.push({ match: m, index: m.index, body: text.slice(m.index + m[0].length, i - 1), args, end: i });
     }
   }
   return out;
@@ -167,7 +174,35 @@ function leadingDocRole(text, declIndex) {
 
 /** @param {string} raw */
 function unescapeKotlinString(raw) {
-  return raw.replace(/\\(["\\ntr])/g, (_, c) => ({ '"': '"', '\\': '\\', n: '\n', t: '\t', r: '\r' }[c] ?? c));
+  return raw.replace(/\\(["\\$ntr])/g, (_, c) => ({ '"': '"', '\\': '\\', n: '\n', t: '\t', r: '\r' }[c] ?? c));
+}
+
+/** @param {string} text */
+function stringConstants(text) {
+  const constants = new Map();
+  for (const m of stripComments(text).matchAll(/\bconst\s+val\s+(\w+)\s*=\s*"((?:[^"\\]|\\.)*)"/g)) {
+    constants.set(m[1], unescapeKotlinString(m[2]));
+  }
+  return constants;
+}
+
+/** @param {string | undefined} expr @param {Map<string, string>} constants */
+function resolveString(expr, constants) {
+  const quoted = expr?.match(/^"((?:[^"\\]|\\.)*)"$/);
+  if (quoted) return unescapeKotlinString(quoted[1]);
+  return expr ? constants.get(expr) ?? null : null;
+}
+
+/** Extract only the arguments of this call, excluding names inside nested filters.
+ * @param {string[]} args
+ */
+function namedArguments(args) {
+  const fields = new Map();
+  for (const arg of args) {
+    const field = arg.match(/^(\w+)\s*=\s*([\s\S]+)$/);
+    if (field) fields.set(field[1], field[2]);
+  }
+  return fields;
 }
 
 /**
@@ -182,15 +217,16 @@ function unescapeKotlinString(raw) {
  * `val fooFingerprint = fingerprint(...)`, and inline `Fingerprint(...)` inside patches.
  * @param {string} rel
  * @param {string} text
+ * @param {Map<string, string>} constants
  * @returns {FingerprintInfo[]}
  */
-export function extractFingerprintsFromKotlin(rel, text) {
+export function extractFingerprintsFromKotlin(rel, text, constants = stringConstants(text)) {
   /** @type {FingerprintInfo[]} */
   const fps = [];
   const calls = balancedCalls(text, /\b(?:Fingerprint|fingerprint)\s*\(/g);
   let anonCounter = 0;
 
-  for (const { index, body } of calls) {
+  for (const { index, body, args } of calls) {
     // Check prefix right before `Fingerprint(` to infer declaration name and leading comment.
     const prefixStart = Math.max(0, index - 240);
     const prefix = text.slice(prefixStart, index);
@@ -212,31 +248,31 @@ export function extractFingerprintsFromKotlin(rel, text) {
     }
 
     const clean = stripComments(body);
-    // Avoid parsing nested Fingerprint(...) calls inside custom blocks as top-level duplicates
-    const definingClass = clean.match(/\bdefiningClass\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? null;
-    const methodName = clean.match(/\bname\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? null;
-    const returnType = clean.match(/\breturnType\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? null;
-    const classFingerprint = clean.match(/\bclassFingerprint\s*=\s*([A-Za-z0-9_]+)/)?.[1] ?? null;
-    const hasCustom = /\bcustom\s*=\s*\{/.test(clean);
-
-    let parameters = null;
-    const paramBlock = balancedCalls(clean, /\bparameters\s*=\s*listOf\s*\(/g)[0];
-    if (paramBlock) {
-      parameters = [...paramBlock.body.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1]);
-    }
+    const fields = namedArguments(args);
+    const definingClass = resolveString(fields.get('definingClass'), constants);
+    const methodName = resolveString(fields.get('name'), constants);
+    const returnType = resolveString(fields.get('returnType'), constants);
+    const classFingerprint = fields.get('classFingerprint') ?? null;
+    const hasCustom = fields.has('custom');
+    const listValues = (/** @type {string} */ key) => {
+      const list = balancedCalls(fields.get(key) ?? '', /^listOf\s*\(/g)[0];
+      return list?.args.map((arg) => resolveString(arg, constants)).filter((value) => value !== null) ?? null;
+    };
+    const parameters = listValues('parameters');
 
     /** @type {Anchor[]} */
     const anchors = [];
     if (definingClass) anchors.push({ kind: 'definingClass', value: definingClass });
     if (classFingerprint) anchors.push({ kind: 'classFingerprint', value: classFingerprint });
     if (methodName) anchors.push({ kind: 'methodName', value: methodName });
+    for (const value of listValues('strings') ?? []) anchors.push({ kind: 'string', value });
 
     for (const c of balancedCalls(clean, /\bstring\s*\(/g)) {
       const str = c.body.match(/"((?:[^"\\]|\\.)*)"/)?.[1];
       if (str !== undefined) anchors.push({ kind: 'string', value: unescapeKotlinString(str) });
     }
     for (const c of balancedCalls(clean, /\bliteral\s*\(/g)) {
-      const lit = c.body.match(/(?:->\s*)?(0x[0-9a-fA-F_]+|-?\d+[Ll]?)/)?.[1];
+      const lit = c.body.match(/(?<![\w-])-?(?:0x[0-9a-f_]+|\d[\d_]*)L?\b/i)?.[0];
       if (lit) anchors.push({ kind: 'literal', value: lit });
     }
     for (const c of balancedCalls(clean, /\bresourceLiteral\s*\(/g)) {
@@ -245,16 +281,18 @@ export function extractFingerprintsFromKotlin(rel, text) {
       else if (parts.length === 1) anchors.push({ kind: 'resource', value: parts[0] });
     }
     for (const c of balancedCalls(clean, /\bmethodCall\s*\(/g)) {
-      const dc = c.body.match(/\bdefiningClass\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? '';
-      const nm = c.body.match(/\bname\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? '';
-      const smali = c.body.match(/\bsmali\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? '';
+      const method = namedArguments(c.args);
+      const dc = resolveString(method.get('definingClass'), constants);
+      const nm = resolveString(method.get('name'), constants);
+      const smali = resolveString(method.get('smali'), constants);
       const val = smali || (dc && nm ? `${dc}->${nm}` : nm || dc);
       if (val) anchors.push({ kind: 'methodCall', value: val });
     }
     for (const c of balancedCalls(clean, /\bfieldAccess\s*\(/g)) {
-      const dc = c.body.match(/\bdefiningClass\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? '';
-      const nm = c.body.match(/\bname\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? '';
-      const ty = c.body.match(/\btype\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? '';
+      const field = namedArguments(c.args);
+      const dc = resolveString(field.get('definingClass'), constants);
+      const nm = resolveString(field.get('name'), constants);
+      const ty = resolveString(field.get('type'), constants);
       const val = [dc, nm, ty].filter(Boolean).join(':');
       if (val) anchors.push({ kind: 'fieldAccess', value: val });
     }
@@ -290,20 +328,13 @@ export function extractFingerprintsFromKotlin(rel, text) {
  * @returns {HookInfo[]}
  */
 export function extractHooksFromKotlin(rel, text) {
-  /** @type {Map<string, string>} */
-  const consts = new Map();
-  for (const m of text.matchAll(/\bconst\s+val\s+([A-Z0-9_]+)\s*=\s*"((?:[^"\\]|\\.)*)"/g)) {
-    consts.set(m[1], m[2]);
-  }
+  const consts = stringConstants(text);
 
   const patchName = text.match(/\bpatch\s*\([\s\S]*?\bname\s*=\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? null;
 
   /** @param {string} snippet */
   const findExtensionCalls = (snippet) => {
-    let resolved = snippet;
-    for (const [k, v] of consts.entries()) {
-      resolved = resolved.replaceAll(`\${${k}}`, v).replaceAll(`$${k}`, v);
-    }
+    const resolved = snippet.replace(/\$(?:\{(\w+)\}|(\w+))/g, (token, braced, plain) => consts.get(braced || plain) ?? token);
     const calls = new Set();
     for (const m of resolved.matchAll(/Lapp\/tweakbox\/extension\/([A-Za-z0-9_/$]+);->([A-Za-z0-9_$<>]+\([^)]*\)[^\s",;]*)/g)) {
       const cls = m[1].split('/').pop() ?? m[1];
@@ -314,10 +345,19 @@ export function extractHooksFromKotlin(rel, text) {
 
   /** @type {HookInfo[]} */
   const hooks = [];
-  // Match named fingerprint hooks: FooFingerprint.method.addInstructions(...) / replaceInstruction / etc.
-  const fpHookRe = /\b([A-Za-z0-9_]*Fingerprint)\b\s*(?:\([^)]*\))?\s*\.(?:method|classDef|mutableClass|originalMethod)\s*\.\s*(addInstructions?|replaceInstructions?|removeInstructions?|addInstructionsWithLabels)\s*\(/g;
+  // A patch can retain a match to inspect its registers before injecting instructions.
+  const aliases = new Map();
+  for (const m of text.matchAll(/\bval\s+(\w+)\s*=\s*(\w+Fingerprint)\s*\.match\s*\(/g)) {
+    aliases.set(m[1], m[2]);
+  }
+  for (const m of text.matchAll(/\bval\s+(\w+)\s*=\s*(?:Fingerprint|fingerprint)\s*\(/g)) {
+    aliases.set(m[1], m[1]);
+  }
+  const fpHookRe = /\b(\w+)\b\s*(?:\([^)]*\))?\s*\.(?:method|classDef|mutableClass|originalMethod)\s*\.\s*(addInstructions?|replaceInstructions?|removeInstructions?|addInstructionsWithLabels)\s*\(/g;
   for (const call of balancedCalls(text, fpHookRe)) {
-    const fpName = call.match[1];
+    const receiver = call.match[1];
+    const fpName = aliases.get(receiver) ?? (/^\w+Fingerprint$/.test(receiver) ? receiver : null);
+    if (!fpName) continue;
     hooks.push({
       file: rel,
       line: lineOf(text, call.index),
@@ -405,11 +445,20 @@ export function extractCodeRef(root, ktFiles) {
   const fingerprints = [];
   /** @type {HookInfo[]} */
   const hooks = [];
+  const sources = new Map();
+  const constantsByDir = new Map();
   for (const rel of ktFiles) {
     const abs = path.join(root, rel);
     if (!fs.existsSync(abs)) continue;
     const text = fs.readFileSync(abs, 'utf8');
-    fingerprints.push(...extractFingerprintsFromKotlin(rel, text));
+    sources.set(rel, text);
+    const dir = path.posix.dirname(rel);
+    const constants = constantsByDir.get(dir) ?? new Map();
+    for (const [key, value] of stringConstants(text)) constants.set(key, value);
+    constantsByDir.set(dir, constants);
+  }
+  for (const [rel, text] of sources) {
+    fingerprints.push(...extractFingerprintsFromKotlin(rel, text, constantsByDir.get(path.posix.dirname(rel))));
     hooks.push(...extractHooksFromKotlin(rel, text));
   }
   return { fingerprints, hooks };
@@ -431,7 +480,8 @@ function formatAnchor(a) {
     case 'methodName':
       return `name(${a.value})`;
     case 'methodCall':
-      return `call(${a.value})`;
+      // Knowledge docs use readable member names. Keep the raw descriptor in the JSON export.
+      return `call(${a.value.replace(/^L([^;]+);->/, (_, type) => type.replaceAll('/', '.') + '.')})`;
     case 'fieldAccess':
       return `field(${a.value})`;
     case 'opcode':

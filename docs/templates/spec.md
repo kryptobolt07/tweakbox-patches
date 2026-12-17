@@ -11,7 +11,7 @@
 - **Compatibility:** `COMPATIBILITY_<APP>` | not pinned yet
 - **Decisions:** [ADR NNNN](../decisions/NNNN-slug.md) | none
 
-Starts as a 5-line `brief` and grows in place into the full living spec (stay under 12 KB; split into `docs/specs/<app>-<feature>/README.md` + `Parent:` child parts via `docs/templates/doc-part.md` instead of compressing detail). Tag version-sensitive claims with `@v<version>` and local research trails with `[note:<topic>]`. `in-progress` and `shipped` specs must be linked from `docs/apps/<app>/README.md` and name existing patch paths.
+Starts as a 5-line `brief` and grows in place into the full living spec (split distinct topics into `docs/specs/<app>-<feature>/README.md` + `Parent:` child parts via `docs/templates/doc-part.md` instead of compressing detail). Tag version-sensitive claims with `@v<version>` and local research trails with `[note:<topic>]`. `in-progress` and `shipped` specs must be linked from `docs/apps/<app>/README.md` and name existing patch paths.
 
 ---
 
@@ -28,6 +28,14 @@ The principles that make this feature good, carried over from the reference and 
 ## Behaviour
 
 What the user can do and see, written as rules. Cover defaults, ordering, limits, empty, loading and error states, and every option (name, default, effect). Use **Must**, **Should** and **Could** for priority.
+
+## Interaction contract
+
+Write this before any code, using the `interaction-contract` skill. Add one row for each user action that changes what is on screen, and sweep its invariant catalogue (scroll and reset rules, back navigation, motion budgets, loading placement, settings). The device checklist is taken from these rows. `npm run check` requires this section once a spec with extension code is `in-progress` or `shipped`.
+
+| ID | Action | Expected result | Resets | Keeps | Budget | Check |
+|---|---|---|---|---|---|---|
+| I01 | `<action, from which state>` | `<what the user sees>` | `<state that returns to its start>` | `<state that survives>` | `<ms or —>` | `<unit test / device step>` |
 
 ## Native integration
 

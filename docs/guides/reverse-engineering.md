@@ -35,7 +35,7 @@ Decompiled code is the app vendor's copyright. Keep it local and commit only you
 1. Start from what the user sees: a visible string, a resource id from `public.xml`, a log tag, a server field or experiment-flag name.
 2. Search for it in jadx and land in the method that decides the behaviour. Note its *role* and obfuscated details in `analysis/<package>/<version>/notes/<topic>.md` (never in git).
 3. Record stable features in the note's `## Anchors` table: `string`, `resource`, and `literal` anchors, plus framework calls (full types) and return/parameter shapes (`"L"` for obfuscated types).
-4. Run `npm run anchors:check -- <package> <version> --compare <old-version>` when two versions are unpacked to confirm each anchor is unique (`[1]`) and survives updates.
+4. Run `npm run anchors:check -- <package> <version> --compare <old-version>` when two versions are unpacked to compare occurrences. A shared string can match several methods. Only `--validate` on an enabled patch tests whether the combined fingerprint matches exactly one method.
 5. Write the fingerprint in `Fingerprints.kt` (`docs/guides/patch-conventions.md`), then run `npm run docs:index` to sync the spec's `<!-- code-ref:start -->` table automatically.
 
 ## Version bumps & re-checks

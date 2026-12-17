@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { extractCodeRef } from './anchors-lib.mjs';
-import { walk } from './docs-lib.mjs';
+import { collectDocs, plain, walk } from './docs-lib.mjs';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PATCH_SRC = 'patches/src/main/kotlin';
@@ -107,12 +107,13 @@ export function checkAnchorsInVersion(verDir, anchors) {
   const compiled = codeChecks.map((r) => {
     if (r.kind === 'string') return { r, needle: `"${r.value}"`, isRe: false };
     if (r.kind === 'definingClass') return { r, needle: r.value, isRe: false };
-    // literal: match hex or decimal token cleanly
-    const hex = r.value.toLowerCase().startsWith('0x')
-      ? r.value.toLowerCase()
-      : `0x${Number(r.value.replace(/[Ll]$/, '')).toString(16)}`;
-    const dec = r.value.replace(/[Ll]$/, '');
-    return { r, re: new RegExp(`(?:\\b${escRe(hex)}\\b|\\b${escRe(dec)}\\b)`, 'gi'), isRe: true };
+    // Kotlin, smali and jadx may print the same signed integer with different bases or suffixes.
+    const literal = r.value.replaceAll('_', '').replace(/[Ll]$/, '');
+    if (!/^-?(?:0x[\da-f]+|\d+)$/i.test(literal)) return { r, needle: r.value, isRe: false };
+    const magnitude = BigInt(literal.replace(/^-/, ''));
+    const sign = literal.startsWith('-') ? '-' : '';
+    const token = `${sign}(?:0x0*${magnitude.toString(16)}|${magnitude})[lst]?`;
+    return { r, re: new RegExp(`(?<![\\w-])${token}\\b`, 'gi'), isRe: true };
   });
 
   for (const file of codeFiles) {
@@ -188,7 +189,9 @@ function main() {
       process.exit(1);
     }
 
-    const { fingerprints } = collectRepoAnchors(root, appFilter);
+    const dossier = collectDocs(root).find((doc) => doc.kind === 'dossier' && plain(doc.meta.App) === pkg);
+    const app = appFilter ?? (dossier ? path.posix.basename(path.posix.dirname(dossier.rel)) : null);
+    const { fingerprints } = collectRepoAnchors(root, app);
     const checkable = [
       ...fingerprints.flatMap((fp) =>
         fp.anchors

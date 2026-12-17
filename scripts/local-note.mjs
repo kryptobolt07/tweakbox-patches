@@ -58,7 +58,6 @@ Parsed by \`npm run anchors:check -- ${pkg} ${version}\` (\`Kind\` = \`string\`,
 
 | Role | Anchor | Kind | Count | Notes |
 |---|---|---|---|---|
-| Example method role | \`example_anchor\` | \`string\` | — | |
 
 ## Findings & evidence
 
@@ -66,9 +65,7 @@ Parsed by \`npm run anchors:check -- ${pkg} ${version}\` (\`Kind\` = \`string\`,
 
 ## Dead ends
 
-Prefix confirmed dead ends with \`DEAD_END:\` so \`npm run brief\` and \`npm run apk:slice\` warn future sessions inline:
-
-- DEAD_END: ...
+Prefix confirmed dead ends with \`DEAD_END:\` on a bullet for inline warnings in brief and apk:slice.
 `;
 
   fs.mkdirSync(path.dirname(abs), { recursive: true });

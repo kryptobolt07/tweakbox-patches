@@ -4,6 +4,8 @@
     "apk:slice": "node scripts/apk-slice.mjs",
     "check": "node scripts/check-repo-health.mjs",
     "check:strict": "node scripts/check-repo-health.mjs --strict",
+    "verify": "npm run docs:index && npm run check:strict && npm run test:tooling",
+    "verify:behavior": "./gradlew check buildAndroid",
     "docs:index": "node scripts/docs-index.mjs",
     "docs:find": "node scripts/docs-find.mjs",
     "anchors": "node scripts/anchors.mjs",

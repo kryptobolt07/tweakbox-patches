@@ -11,3 +11,10 @@
 -keep class !kotlin.**,!kotlinx.**,** {
     *;
 }
+
+# Reddit's Compose runtime calls these callbacks, but extension code never does. Without this rule R8
+# drops `invoke` from the interface and from every Java lambda that implements it, and the host
+# crashes with AbstractMethodError.
+-keepclassmembers interface kotlin.jvm.functions.Function0 { *; }
+-keepclassmembers interface kotlin.jvm.functions.Function1 { *; }
+-keepclassmembers interface kotlin.jvm.functions.Function2 { *; }

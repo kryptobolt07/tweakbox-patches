@@ -1,6 +1,7 @@
 # 0006. Code-synced specs, splittable docs, freshness markers and CLI discovery
 
-- **Status:** `accepted`
+- **Status:** `superseded`
+- **Superseded by:** [0011](0011-review-responsibilities-and-document-size.md)
 - **Date:** `2026-12-09`
 - **Scope:** `repo`
 - **Summary:** Derive spec fingerprint/hook tables from Kotlin, support parent-child splits under hard budgets, add `@v` freshness, `[note:]` pointers and journal corrections, and move deep search and anchor checks to CLIs.

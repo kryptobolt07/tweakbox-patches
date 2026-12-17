@@ -14,11 +14,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { collectRepoAnchors } from './anchors.mjs';
+import { extractCodeRef, resolveKotlinSources } from './anchors-lib.mjs';
 import { compatibilityPins } from './check-repo-health.mjs';
 import {
   childrenOf,
   collectDocs,
   firstWord,
+  notePointers,
   parseTable,
   plain,
   sectionBody,
@@ -34,7 +36,7 @@ function decompileStatus(root, pkg, version) {
   const baseDir = version ? path.join(root, 'analysis', pkg, version) : null;
   let chosenVer = version;
   let verDir = baseDir && fs.existsSync(baseDir) ? baseDir : null;
-  if (!verDir) {
+  if (!version) {
     const pkgDir = path.join(root, 'analysis', pkg);
     if (fs.existsSync(pkgDir) && fs.statSync(pkgDir).isDirectory()) {
       const vers = fs.readdirSync(pkgDir).filter((v) => fs.statSync(path.join(pkgDir, v)).isDirectory()).sort();
@@ -76,9 +78,9 @@ function collectNoteDeadEnds(root, noteRels) {
   for (const rel of noteRels) {
     const abs = path.join(root, rel);
     if (!fs.existsSync(abs)) continue;
-    for (const line of fs.readFileSync(abs, 'utf8').split('\n')) {
-      const m = line.match(/DEAD_END:\s*(.+)/);
-      if (m) out.push({ source: 'note', text: m[1].trim() });
+    for (const line of stripHtmlComments(fs.readFileSync(abs, 'utf8')).split('\n')) {
+      const text = line.match(/^\s*(?:(?:[-*+]|\d+\.)\s+)?DEAD_END:\s*(.+)/)?.[1].trim();
+      if (text && text !== '...' && text !== '…') out.push({ source: 'note', text });
     }
   }
   return out;
@@ -189,9 +191,10 @@ export function buildBrief(root, query = null) {
     };
   }
 
-  // Match spec by filename, title, or summary
+  // Prefer a matching slug to a mention in another feature's summary.
+  const slugQuery = q.replace(/[\s_]+/g, '-');
   const spec =
-    specs.find((s) => s.rel.toLowerCase().includes(q)) ||
+    specs.find((s) => s.rel.toLowerCase().includes(slugQuery)) ||
     specs.find((s) => `${s.title} ${s.meta.Summary ?? ''}`.toLowerCase().includes(q)) ||
     null;
 
@@ -211,33 +214,38 @@ export function buildBrief(root, query = null) {
   const decompile = decompileStatus(root, pkg, targetVer);
 
   const tokens = q.split(/[\s_-]+/).filter((t) => t.length >= 2);
-  const specBase = spec ? path.posix.basename(spec.rel, '.md').toLowerCase() : null;
-  const exactTodos = todos.filter((t) => {
-    const hay = `${t.id} ${t.text}`.toLowerCase();
-    return (specBase && hay.includes(specBase)) || (tokens.length > 0 && tokens.every((tok) => hay.includes(tok)));
-  });
-  const matchingTodos = exactTodos.length
-    ? exactTodos
+  // A split spec is named by its folder. Prefer explicit feature links over keyword hits.
+  const specSlug = spec ? path.posix.basename(spec.rel.replace(/\/README\.md$/, ''), '.md') : null;
+  const linkedTodos = todos.filter((t) => specSlug && t.text.toLowerCase().includes(specSlug));
+  const matchingTodos = linkedTodos.length
+    ? linkedTodos
     : todos.filter((t) => {
         const hay = `${t.id} ${t.text}`.toLowerCase();
-        return tokens.some((tok) => hay.includes(tok));
+        return tokens.length > 0 && tokens.every((tok) => hay.includes(tok));
       });
 
   const appSlug = dossier ? path.posix.basename(path.posix.dirname(dossier.rel)) : null;
-  const repoAnchors = collectRepoAnchors(root, appSlug);
   const specSources = spec ? specSourcePaths(spec) : [];
-  const matchingFingerprints = repoAnchors.fingerprints.filter((fp) => {
-    if (specSources.some((s) => fp.file.startsWith(s) || path.posix.dirname(fp.file) === path.posix.dirname(s))) return true;
-    return tokens.some((tok) => `${fp.file} ${fp.name} ${fp.role}`.toLowerCase().includes(tok));
-  });
-  const matchingHooks = repoAnchors.hooks.filter((h) =>
-    matchingFingerprints.some((fp) => fp.name === h.fingerprint) || tokens.some((tok) => `${h.file} ${h.fingerprint}`.toLowerCase().includes(tok)),
+  // Use the same source set as docs:index. Briefs without code can still find a
+  // related fingerprint by feature name, but the app name alone matches every file.
+  const featureTokens = tokens.filter((token) => token !== appSlug);
+  const anchors = specSources.length
+    ? extractCodeRef(root, resolveKotlinSources(root, specSources))
+    : collectRepoAnchors(root, appSlug);
+  const matchingFingerprints = anchors.fingerprints.filter((fp) =>
+    specSources.length || featureTokens.every((token) => `${fp.file} ${fp.name} ${fp.role}`.toLowerCase().includes(token)),
+  );
+  const matchingHooks = anchors.hooks.filter((hook) =>
+    specSources.length || matchingFingerprints.some((fp) => fp.name === hook.fingerprint),
   );
 
   const specParts = spec ? childrenOf(docs, spec.rel) : [];
   const specMembers = spec ? [spec, ...specParts] : [];
-  const matchingNotes = decompile.notes.filter((n) => tokens.some((tok) => n.toLowerCase().includes(tok)));
-  const notesToShow = matchingNotes.length ? matchingNotes : decompile.notes;
+  const topics = new Set(specMembers.flatMap((doc) => notePointers(doc.text).map((ptr) => ptr.topic)));
+  const notesToShow = decompile.notes.filter((note) => {
+    const topic = path.posix.basename(note, '.md');
+    return !featureTokens.length || topics.has(topic) || featureTokens.some((token) => topic.includes(token));
+  });
   const deadEnds = [...collectSpecDeadEnds(specMembers), ...collectNoteDeadEnds(root, notesToShow)].slice(0, 2);
   const plan = collectExecutionPlan(specMembers);
 
@@ -299,9 +307,13 @@ export function formatBrief(b) {
     ? `YES (${b.decompile.dir}: ${[b.decompile.jadx && 'jadx', b.decompile.apktool && 'apktool'].filter(Boolean).join('+') || 'dir only'})`
     : `NO (run scripts/decompile.sh <apk> -> ${b.decompile.dir ?? 'analysis/<pkg>/<ver>'})`;
   lines.push(`Decompile: ${dec}`);
-  lines.push(
-    `Spec:      ${b.spec ? `${b.spec.rel} [${b.spec.status}]${b.spec.parts.length ? ` (+${b.spec.parts.length} parts)` : ''}` : 'none (create docs/specs/<app>-<feature>.md)'}`,
-  );
+  if (b.spec) {
+    const count = b.spec.parts.length;
+    const suffix = count ? ` (+${count} part${count === 1 ? '' : 's'})` : '';
+    lines.push(`Spec:      ${b.spec.rel} [${b.spec.status}]${suffix}`);
+  } else {
+    lines.push('Spec:      none (create docs/specs/<app>-<feature>.md)');
+  }
   if (b.todos.length) {
     for (const t of b.todos) {
       const short = t.text.length > 110 ? `${t.text.slice(0, 107)}...` : t.text;

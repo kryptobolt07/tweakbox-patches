@@ -16,6 +16,14 @@ extensions/<app>/src/main/java/app/tweakbox/extension/<app>/...   Java that runs
 - One extension module per app (`extensions/<app>/`), registered with `extendWith("extensions/<app>.mpe")`. Shared helpers go in a shared module only once two apps need them.
 - Add every new patch, extension and spec to the app's dossier (`docs/apps/<app>/README.md`) in the same commit **(checked)**. Quick summaries of these rules also live in `patches/AGENTS.md` and `extensions/AGENTS.md`.
 
+## Extension responsibilities
+
+Start with who owns the state and what would make the code change. A screen owns input and rendering. A query engine can be tested on ordinary data. A repository owns data access. A worker that outlives a screen needs a clear owner for cancellation and cleanup.
+
+Before adding a responsibility, ask whether it can be tested, replaced or released independently. If it can, move that behaviour and its state together behind a small API. For example, changing pagination should not require editing the button layout. A private row holder used only by its adapter can stay there. Avoid creating generic helper files or splitting a class solely to reduce line count.
+
+Review [`code-focus` evidence](../README.md#review-prompts) in context. For example, a screen that creates its own background worker must own cancellation and cleanup or delegate the worker to a separate component.
+
 ## Naming & metadata
 
 - Name a patch after what it does, in title case: `Remove ads`, `Hide shorts button`.
@@ -46,6 +54,7 @@ extensions/<app>/src/main/java/app/tweakbox/extension/<app>/...   Java that runs
 - Use `instructionMatches[i].getMethodCalled()` / `getFieldAccessed()` to reach called code, not `mutableClassDefBy(...)` lookups.
 - Use patcher helpers for registers (`p0Register`, `registersUsed[n]`, temporary `t0` registers, `findFreeRegister`, `cloneParameters()`), never hand-computed register numbers.
 - Prefer an inline label on a trailing `nop` over `ExternalLabel` to an existing instruction.
+- A branch to an instruction still lands on it after `addInstructions` at its index, skipping the new code. Before inserting, check whether the instruction is a branch target (a `:cond_`/`:goto_` label in smali). If it is, `replaceInstruction` it with the hook and add the original after it, and confirm with `dexdump` that every path reaches the hook.
 - Comment every non-obvious hook: what the original code does and why the hook goes there.
 
 ## Extension code
