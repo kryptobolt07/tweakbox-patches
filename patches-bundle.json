@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T20:05:07",
-  "description": "## [1.1.0-dev.30](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.29...v1.1.0-dev.30) (2026-12-16)\n\n### ✨ New Features\n\n* Allow six tabs in Reddit's navigation bar ([89424ab](https://github.com/kryptobolt07/tweakbox-patches/commit/89424ab8f30ea7d24590e1b8c3c5498be7d8b323))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.30/patches-1.1.0-dev.30.mpp",
+  "created_at": "2026-12-17T15:33:40",
+  "description": "## [1.1.0-dev.31](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.30...v1.1.0-dev.31) (2026-12-17)\n\n### 🐛 Bug Fixes\n\n* Recover banned-community history on Reddit profiles and in profile search ([2b82741](https://github.com/kryptobolt07/tweakbox-patches/commit/2b82741778583a9251e586778daa1da2d270b712))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.1.0-dev.31/patches-1.1.0-dev.31.mpp",
   "signature_download_url": "",
-  "version": "1.1.0-dev.30"
+  "version": "1.1.0-dev.31"
 }
