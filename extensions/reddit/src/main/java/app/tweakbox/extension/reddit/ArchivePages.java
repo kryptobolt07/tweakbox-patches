@@ -32,7 +32,7 @@ final class ArchivePages {
 
     static boolean enabled() {
         return ExtraFeatures.archive() && (ExtraFeatures.read(ExtraFeatures.COMMUNITIES)
-                || ExtraFeatures.read(ExtraFeatures.RECOVER_THREADS));
+                || ExtraFeatures.read(ExtraFeatures.RECOVER_THREADS) || ExtraFeatures.read(ExtraFeatures.DISCOVER));
     }
 
     /** Fills what Reddit left empty in {@code data}. True when anything changed. Blocks: never on the main thread. */

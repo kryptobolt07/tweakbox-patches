@@ -62,6 +62,10 @@ final class ThreadRecovery {
         final Set<String> present = new HashSet<>();
         final Set<String> ambiguous = new HashSet<>();
         final Set<String> slots = new HashSet<>();
+        /** Reddit's comment lists in this reply, for replies the archive has and Reddit leaves out. */
+        final List<JSONArray> forests = new ArrayList<>();
+        /** The post's comment count as Reddit reports it, or -1. */
+        int commentCount = -1;
 
         List<String> ids() {
             List<String> ids = new ArrayList<>();
@@ -94,7 +98,10 @@ final class ThreadRecovery {
             JSONObject object = (JSONObject) value;
             if (plan.postId == null && ("postInfoById".equals(key) || "postInfo".equals(key))) {
                 String id = object.optString("id", "");
-                if (id.startsWith("t3_")) plan.postId = id;
+                if (id.startsWith("t3_")) {
+                    plan.postId = id;
+                    plan.commentCount = object.optInt("commentCount", -1);
+                }
             }
             Iterator<String> keys = object.keys();
             List<String> names = new ArrayList<>();
@@ -111,6 +118,7 @@ final class ThreadRecovery {
     }
 
     private static void trees(JSONArray trees, Plan plan) {
+        plan.forests.add(trees);
         for (int i = 0; i < trees.length(); i++) {
             JSONObject tree = trees.optJSONObject(i);
             JSONObject node = tree == null ? null : tree.optJSONObject("node");
@@ -127,9 +135,114 @@ final class ThreadRecovery {
             }
             if (!missing || takenDown(node)) continue;
             if (known == null && COMMENT.equals(type)) continue;
+            // A deleted comment has no id, but its first reply or its "more replies" row names it as parent.
+            if (known == null) known = Archive.bare(childParent(trees, i), "t1_");
             String id = known == null ? null : "t1_" + known;
             plan.gaps.add(new Gap(tree, node, id, text(tree, "parentId"), epochSeconds(text(node, "createdAt"))));
         }
+    }
+
+    /** The parent id the entry after {@code index} names, when that entry is one level deeper, else null. */
+    static String childParent(JSONArray trees, int index) {
+        JSONObject tree = trees.optJSONObject(index), next = trees.optJSONObject(index + 1);
+        if (tree == null || next == null || !tree.has("depth") || !next.has("depth")
+                || next.optInt("depth") != tree.optInt("depth") + 1) return null;
+        String parent = text(next, "parentId");
+        return parent != null && parent.startsWith("t1_") ? parent : null;
+    }
+
+    /**
+     * Adds archived comments Reddit leaves out of the thread altogether, such as deleted comments without replies,
+     * under comments whose replies Reddit has sent in full. Each is placed after its parent's last reply, one level
+     * deeper, and built like a {@code DeletedComment} rebuilt from the archive. {@code topLevel} allows new comments
+     * on the post itself, when the reply holds the post's whole first level. Returns how many were added.
+     */
+    static int discover(Plan plan, List<JSONObject> records, String marker, boolean topLevel) {
+        if (plan.template == null || plan.postId == null || records == null || records.isEmpty()) return 0;
+        List<JSONObject> sorted = new ArrayList<>(records);
+        Collections.sort(sorted, (a, b) -> Long.compare(a.optLong("created_utc"), b.optLong("created_utc")));
+        int added = 0;
+        for (JSONArray trees : plan.forests) {
+            Set<String> present = new HashSet<>();
+            Set<String> partial = new HashSet<>();
+            boolean wholeLevel = topLevel;
+            for (int i = 0; i < trees.length(); i++) {
+                JSONObject tree = trees.optJSONObject(i);
+                if (tree == null) continue;
+                JSONObject node = tree.optJSONObject("node");
+                String id = node == null ? null : text(node, "id");
+                if (id == null && node != null) id = childParent(trees, i);
+                if (id != null) present.add(id.toLowerCase(Locale.US));
+                if (tree.optJSONObject("more") != null) {
+                    String parent = text(tree, "parentId");
+                    if (parent == null) wholeLevel = false;
+                    else partial.add(parent.toLowerCase(Locale.US));
+                }
+                if (tree.optInt("depth", 0) == 0 && text(tree, "parentId") != null) wholeLevel = false;
+            }
+            for (JSONObject record : sorted) {
+                String bare = Archive.bare(text(record, "id"), "t1_");
+                if (bare == null) continue;
+                String id = "t1_" + bare.toLowerCase(Locale.US);
+                String parent = record.optString("parent_id", "").toLowerCase(Locale.US);
+                if (present.contains(id) || partial.contains(parent) || !allowed(record)) continue;
+                if (record.has("link_id") && !plan.postId.equalsIgnoreCase(record.optString("link_id"))) continue;
+                boolean post = parent.equals(plan.postId.toLowerCase(Locale.US));
+                if (post ? !wholeLevel : !present.contains(parent)) continue;
+                String body = record.optString("body", null);
+                if (!usable(body)) continue;
+                int at = post ? trees.length() : insertionPoint(trees, parent);
+                if (at < 0) continue;
+                int depth = post ? 0 : trees.optJSONObject(index(trees, parent)).optInt("depth", 0) + 1;
+                String author = usableName(record.optString("author", null)) ? record.optString("author") : null;
+                try {
+                    JSONObject slot = new JSONObject().put("createdAt", iso(record.optLong("created_utc")));
+                    Gap gap = new Gap(null, slot, id, post ? null : parent, record.optLong("created_utc"));
+                    JSONObject tree = new JSONObject()
+                            .put("childCount", 0).put("depth", depth).put("more", JSONObject.NULL)
+                            .put("node", rebuild(plan.template, gap, record, body, author, marker))
+                            .put("parentId", post ? JSONObject.NULL : parent);
+                    insert(trees, at, tree);
+                    present.add(id);
+                    added++;
+                } catch (JSONException broken) {
+                    // Leave this comment out.
+                }
+            }
+        }
+        return added;
+    }
+
+    private static int index(JSONArray trees, String id) {
+        for (int i = 0; i < trees.length(); i++) {
+            JSONObject node = trees.optJSONObject(i) == null ? null : trees.optJSONObject(i).optJSONObject("node");
+            String own = node == null ? null : text(node, "id");
+            if (own == null && node != null) own = childParent(trees, i);
+            if (own != null && own.equalsIgnoreCase(id)) return i;
+        }
+        return -1;
+    }
+
+    /** The position after the last entry under {@code parent}, or -1. */
+    private static int insertionPoint(JSONArray trees, String parent) {
+        int at = index(trees, parent);
+        if (at < 0) return -1;
+        int depth = trees.optJSONObject(at).optInt("depth", 0);
+        int end = at + 1;
+        while (end < trees.length() && trees.optJSONObject(end) != null
+                && trees.optJSONObject(end).optInt("depth", 0) > depth) end++;
+        return end;
+    }
+
+    private static void insert(JSONArray trees, int at, JSONObject tree) throws JSONException {
+        for (int i = trees.length(); i > at; i--) trees.put(i, trees.opt(i - 1));
+        trees.put(at, tree);
+    }
+
+    /** Epoch seconds in Reddit's ISO form. */
+    static String iso(long seconds) {
+        return java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSSSSxx")
+                .format(java.time.Instant.ofEpochSecond(seconds).atOffset(java.time.ZoneOffset.UTC));
     }
 
     static boolean isGap(JSONObject node) {

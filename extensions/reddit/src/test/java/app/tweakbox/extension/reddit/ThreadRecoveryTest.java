@@ -35,6 +35,60 @@ public class ThreadRecoveryTest {
                 .put("created_utc", 60).put("author", "archived").put("body", "quoted \"reply\"");
     }
 
+    private static JSONObject tree(int depth, String parent, JSONObject node, JSONObject more) throws Exception {
+        return new JSONObject().put("depth", depth).put("parentId", parent == null ? JSONObject.NULL : parent)
+                .put("childCount", 0).put("node", node == null ? JSONObject.NULL : node)
+                .put("more", more == null ? JSONObject.NULL : more);
+    }
+
+    private static ThreadRecovery.Plan forest(JSONObject... trees) throws Exception {
+        return ThreadRecovery.plan(new JSONObject().put("postInfoById", new JSONObject().put("id", "t3_abc")
+                .put("commentCount", 9).put("commentForest", new JSONObject().put("trees", new JSONArray(Arrays.asList(trees))))));
+    }
+
+    private static JSONObject reply(String id, String parent, long created) throws Exception {
+        return record(id).put("parent_id", parent).put("created_utc", created).put("body", "archived " + id);
+    }
+
+    @Test public void deletedCommentTakesTheIdItsRepliesName() throws Exception {
+        ThreadRecovery.Plan plan = forest(tree(0, null, deleted(), null),
+                tree(1, "t1_gone", null, new JSONObject().put("count", 3).put("cursor", "c")),
+                tree(0, null, comment("a"), null));
+        assertEquals(Collections.singletonList("t1_gone"), plan.ids());
+        assertNull(plan.window());
+        assertEquals(1, ThreadRecovery.apply(plan, Collections.singletonMap("t1_gone", record("gone")), null, "Source"));
+        assertEquals("t1_gone", plan.gaps.get(0).tree.getJSONObject("node").getString("id"));
+    }
+
+    @Test public void discoverLeftOutRepliesOnlyWhereRedditSentEveryReply() throws Exception {
+        ThreadRecovery.Plan plan = forest(tree(0, null, comment("a"), null), tree(1, "t1_a", comment("b"), null),
+                tree(0, null, comment("c"), null),
+                tree(1, "t1_c", null, new JSONObject().put("count", 2).put("cursor", "c")));
+        int added = ThreadRecovery.discover(plan, Arrays.asList(
+                reply("b", "t1_a", 70), reply("x", "t1_a", 80), reply("y", "t1_x", 90),
+                reply("z", "t1_c", 85), reply("top", "t3_abc", 95),
+                reply("gone", "t1_a", 99).put("body", "[deleted]")), "Source", true);
+        assertEquals(3, added);
+        JSONArray trees = plan.forests.get(0);
+        assertEquals("t1_x", trees.getJSONObject(2).getJSONObject("node").getString("id"));
+        assertEquals(1, trees.getJSONObject(2).getInt("depth"));
+        assertEquals("t1_y", trees.getJSONObject(3).getJSONObject("node").getString("id"));
+        assertEquals(2, trees.getJSONObject(3).getInt("depth"));
+        assertEquals("t1_x", trees.getJSONObject(3).getString("parentId"));
+        assertFalse(trees.toString().contains("t1_z"));
+        assertEquals("t1_top", trees.getJSONObject(trees.length() - 1).getJSONObject("node").getString("id"));
+    }
+
+    @Test public void discoverTopLevelWhenTheWholeFirstLevelArrived() throws Exception {
+        ThreadRecovery.Plan plan = forest(tree(0, null, comment("a"), null));
+        assertEquals(1, ThreadRecovery.discover(plan, Collections.singletonList(reply("top", "t3_abc", 95)),
+                "Source", true));
+        assertEquals(0, plan.forests.get(0).getJSONObject(1).getInt("depth"));
+        ThreadRecovery.Plan focused = forest(tree(0, null, comment("a"), null));
+        assertEquals(0, ThreadRecovery.discover(focused, Collections.singletonList(reply("top", "t3_abc", 95)),
+                "Source", false));
+    }
+
     @Test public void keepExistingRowsAndMarkEveryTextRepresentation() throws Exception {
         JSONObject live = comment("a"), removed = comment("b").put("removedByCategory", "MODERATOR");
         ThreadRecovery.Plan plan = plan(live, removed);

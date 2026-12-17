@@ -44,6 +44,7 @@ final class SettingsCategories {
             new Toggle(RECOVERY, "recover_profiles", ExtraFeatures.RECOVER_PROFILES),
             new Toggle(RECOVERY, "recover_threads", ExtraFeatures.RECOVER_THREADS),
             new Toggle(RECOVERY, "archive", ExtraFeatures.ARCHIVE),
+            new Toggle(RECOVERY, "discover_replies", ExtraFeatures.DISCOVER),
             new Toggle(RECOVERY, "recover_communities", ExtraFeatures.COMMUNITIES),
             new Toggle(RECOVERY, "recovery_shapes", ExtraFeatures.SHAPES),
             new Toggle(BLOCKED, "open_blocked", ExtraFeatures.OPEN_BLOCKED),

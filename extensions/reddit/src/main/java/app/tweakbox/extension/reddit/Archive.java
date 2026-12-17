@@ -330,6 +330,24 @@ final class Archive {
         return out;
     }
 
+    /** Posts with at most this many comments have their whole archived thread read to find left-out replies. */
+    static final int DISCOVER_MAX_COMMENTS = 1000;
+    private final Map<String, List<JSONObject>> discovered = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<String, List<JSONObject>>(16, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, List<JSONObject>> eldest) {
+                    return size() > 8;
+                }
+            });
+
+    /** A post's archived thread for finding left-out replies, read once per session. Null when unavailable now. */
+    List<JSONObject> discoveryThread(String postId) {
+        List<JSONObject> known = discovered.get(postId);
+        if (known != null) return known;
+        List<JSONObject> records = thread(postId, DISCOVER_MAX_COMMENTS / 100);
+        if (records != null) discovered.put(postId, records);
+        return records;
+    }
+
     private final Map<String, JSONObject> communities = new HashMap<>();
 
     /** The archive's record of a community (matched case-insensitively on {@code display_name}), or null. */

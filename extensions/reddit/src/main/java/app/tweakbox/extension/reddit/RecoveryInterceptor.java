@@ -34,6 +34,8 @@ final class RecoveryInterceptor implements Interceptor {
             "GetSubredditSettings", "SubmittedComments"));
     /** How long a thread waits for the archive before Reddit's own placeholders are shown. */
     private static final long THREAD_WAIT_MS = 2500;
+    /** Reading a whole archived thread takes longer; it is read once per post and session. */
+    private static final long DISCOVER_WAIT_MS = 5000;
     private static final long PROFILE_WAIT_MS = 12000;
     /** Extra source pages read when a replayed search page holds none of the author's rows. */
     private static final int MAX_EMPTY_SEARCH_PAGES = 2;
@@ -49,7 +51,8 @@ final class RecoveryInterceptor implements Interceptor {
     private static final Set<String> SHAPED = Collections.synchronizedSet(new HashSet<>());
 
     static boolean isolatedRead(String op) {
-        if (ThreadRecovery.OPERATIONS.contains(op)) return archiveOn(ExtraFeatures.RECOVER_THREADS);
+        if (ThreadRecovery.OPERATIONS.contains(op))
+            return archiveOn(ExtraFeatures.RECOVER_THREADS) || archiveOn(ExtraFeatures.DISCOVER);
         return ActivityRecovery.enabled(op);
     }
 
@@ -205,22 +208,8 @@ final class RecoveryInterceptor implements Interceptor {
                 }
                 if (!changed || archive != Archive.session() || !ActivityRecovery.enabled(op)) return original;
                 return withBody(original, reply.toString());
-            } else {
-                if (!archive.active()) return original;
-                ThreadRecovery.Plan plan = ThreadRecovery.plan(reply.optJSONObject("data"));
-                if (plan.gaps.isEmpty() || plan.postId == null) return original;
-                String label = label("recovered_marker");
-                Future<Integer> work = WORK.submit(() -> {
-                    if (!archive.active() || !on(ExtraFeatures.RECOVER_THREADS)) return 0;
-                    Map<String, JSONObject> ids = archive.byIds(Archive.Kind.COMMENT, plan.ids());
-                    long[] range = plan.template == null ? null : plan.window();
-                    List<JSONObject> window = range == null || !on(ExtraFeatures.RECOVER_THREADS) ? null
-                            : archive.threadWindow(plan.postId, range[0], range[1], 3);
-                    return ThreadRecovery.apply(plan, ids, window, label);
-                });
-                if (work.get(THREAD_WAIT_MS, TimeUnit.MILLISECONDS) == 0 || !on(ExtraFeatures.RECOVER_THREADS)) {
-                    return original;
-                }
+            } else if (!archive.active() || !threads(archive, reply.optJSONObject("data"), op)) {
+                return original;
             }
             return archive.active() ? withBody(original, reply.toString()) : original;
         } catch (FeedPacing.Paused paused) {
@@ -506,6 +495,52 @@ final class RecoveryInterceptor implements Interceptor {
                 .build();
     }
 
+    /** Fills deleted and removed comments of a live thread from the archive. Returns whether any changed. */
+    private static boolean threads(Archive archive, JSONObject data, String op) throws Exception {
+        if (data == null || !(archiveOn(ExtraFeatures.RECOVER_THREADS) || archiveOn(ExtraFeatures.DISCOVER))) return false;
+        ThreadRecovery.Plan plan = ThreadRecovery.plan(data);
+        if (plan.postId == null) return false;
+        boolean find = archiveOn(ExtraFeatures.DISCOVER)
+                && plan.commentCount >= 0 && plan.commentCount <= Archive.DISCOVER_MAX_COMMENTS;
+        boolean fill = archiveOn(ExtraFeatures.RECOVER_THREADS) && !plan.gaps.isEmpty();
+        if (!fill && !find) return false;
+        String label = label("recovered_marker");
+        boolean wholePost = !ArchivePages.THREAD.equals(op);
+        // Each archive question runs on its own, so a slow or refused one never discards the others' answers.
+        Future<Map<String, JSONObject>> ids = fill ? submit(() -> archive.byIds(Archive.Kind.COMMENT, plan.ids())) : null;
+        long[] range = fill && plan.template != null ? plan.window() : null;
+        Future<List<JSONObject>> window = range == null ? null
+                : submit(() -> archive.threadWindow(plan.postId, range[0], range[1], 3));
+        Future<List<JSONObject>> thread = find ? submit(() -> archive.discoveryThread(plan.postId)) : null;
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(find ? DISCOVER_WAIT_MS : THREAD_WAIT_MS);
+        int changed = 0;
+        if (fill) {
+            Map<String, JSONObject> byId = within(ids, deadline);
+            changed += ThreadRecovery.apply(plan, byId == null ? Collections.emptyMap() : byId,
+                    within(window, deadline), label);
+        }
+        if (find) changed += ThreadRecovery.discover(plan, within(thread, deadline), label, wholePost);
+        return changed > 0 && archive.active();
+    }
+
+    private static <T> Future<T> submit(java.util.concurrent.Callable<T> work) {
+        try {
+            return WORK.submit(work);
+        } catch (java.util.concurrent.RejectedExecutionException busy) {
+            return null;
+        }
+    }
+
+    /** The answer if it arrives before {@code deadline} (System.nanoTime), else null; the work goes on and caches. */
+    private static <T> T within(Future<T> work, long deadline) throws InterruptedException {
+        if (work == null) return null;
+        try {
+            return work.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+        } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException late) {
+            return null;
+        }
+    }
+
     /** Posts Reddit no longer serves: its post lookups, page header and comments, filled from the archive. */
     private static Response archivePage(Chain chain, Request request, String op) throws IOException {
         Object[] read = readVariables(request, op);
@@ -521,7 +556,11 @@ final class RecoveryInterceptor implements Interceptor {
             AuthorIcons icons = AuthorIcons.forRequest(chain, request);
             Future<Boolean> work = WORK.submit(() -> icons.run(() -> ArchivePages.apply(archive, op, variables,
                     data, icons)));
-            if (!work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS) || !archive.active()) return original;
+            if (!work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS) || !archive.active()) {
+                // A live post: Reddit's own thread, with its deleted and removed comments filled.
+                if (!ThreadRecovery.OPERATIONS.contains(op) || !threads(archive, data, op)) return original;
+                return withBody(original, reply.toString());
+            }
             reply.remove("errors");
             return withBody(original, reply.toString());
         } catch (Exception failed) {

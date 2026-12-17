@@ -6,6 +6,8 @@
     <string name="tweakbox_reddit_settings_archive_summary">Send post or comment IDs, time ranges and profile names you look up to Arctic Shift, a third-party archive. Archived text may be outdated.</string>
     <string name="tweakbox_reddit_settings_recover_threads">Deleted comments in threads</string>
     <string name="tweakbox_reddit_settings_recover_threads_summary">With the archive on, show labelled copies of deleted or removed comments.</string>
+    <string name="tweakbox_reddit_settings_discover_replies">Find comments Reddit leaves out</string>
+    <string name="tweakbox_reddit_settings_discover_replies_summary">With the archive on, add archived comments that Reddit no longer lists in a thread, such as deleted comments without replies. Reads whole threads of up to 1,000 comments from Arctic Shift.</string>
     <string name="tweakbox_reddit_settings_recover_profiles">Hidden profile activity</string>
     <string name="tweakbox_reddit_settings_recover_profiles_summary">Show public posts and comments on filtered profiles and in Reddit’s profile search. With the archive on, include archived matches and check unavailable accounts.</string>
     <string name="tweakbox_reddit_settings_recovery_shapes">Recovery diagnostics</string>
