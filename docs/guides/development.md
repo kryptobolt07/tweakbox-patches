@@ -43,6 +43,17 @@ scripts/patch-apk.sh --install <apk> # same, then install on the adb device
 
 `scripts/patch-apk.sh --help` lists every option (use `--quiet` for a concise inner-loop summary). Extra Morphe Desktop flags go after `--`, for example `-- -d "Some patch" --striplibs arm64-v8a`.
 
+### Emulator on a two-GPU laptop
+
+On the maintainer's machine (`/opt/dev/bin`, on `PATH` via `/opt/dev/env.sh`), start the `tweakbox-api35` AVD with `tweakbox-emulator`:
+
+```bash
+tweakbox-emulator -gpu host -no-snapshot             # NVIDIA dGPU (default)
+tweakbox-emulator --gpu amd -gpu host -no-snapshot   # AMD iGPU (or --igpu); --dgpu forces NVIDIA
+```
+
+`TWEAKBOX_GPU=amd` changes the default. Other arguments go to `emulator`. The launcher keeps OpenGL and Vulkan on the same GPU. If they end up on different GPUs, the emulator crashes as soon as an app uses Vulkan (Chromium/WebView, which Reddit loads), logging `bad color buffer handle`. Don't run the bare `emulator` with Vulkan on, and `-feature -Vulkan` is no longer needed.
+
 ## Repository layout
 
 | Path | What |
