@@ -1,3 +1,9 @@
+## [1.1.0-dev.32](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.31...v1.1.0-dev.32) (2026-12-17)
+
+### ✨ New Features
+
+* Page Reddit profile and community search through Reddit and the archive together ([8821869](https://github.com/kryptobolt07/tweakbox-patches/commit/8821869edd858ea9f1bee749f60962d74eccb067))
+
 ## [1.1.0-dev.31](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0-dev.30...v1.1.0-dev.31) (2026-12-17)
 
 ### 🐛 Bug Fixes
