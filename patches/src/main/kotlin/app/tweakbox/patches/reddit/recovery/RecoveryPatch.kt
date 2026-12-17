@@ -31,6 +31,8 @@ val recoveryPatch = patch(
         installRecoveryIndicators()
         installReadOnlyJoin()
         installFeedOptionsFilters()
+        installFeedOptionsBack()
+        installProfileCommunityRoute()
         installQueryId(SearchPostsFingerprint, "postQuery")
         installQueryId(SearchCommentsFingerprint, "commentQuery")
         checkNotNull(RecoveryResources::class.java.getResourceAsStream("/reddit/recovery/values/strings.xml")).use { source ->

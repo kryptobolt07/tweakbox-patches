@@ -296,7 +296,9 @@ final class ArchiveModel {
         } else {
             String icon = where != null ? where.icon : null;
             if ((icon == null || icon.isEmpty()) && community.equalsIgnoreCase("u_" + author)) icon = avatar(author, icons);
-            cell.put("detailsLink", community)
+            // Reddit links a profile header by bare username and a community header by bare name.
+            String owner = profileOwner(community);
+            cell.put("detailsLink", owner != null ? owner : community)
                     .put("detailsString", prefixed(community))
                     .put("iconPath", icon == null ? "" : icon);
         }
@@ -486,8 +488,14 @@ final class ArchiveModel {
 
     /** A profile's own posts live in its {@code u_} community, which Reddit names as the profile. */
     static String prefixed(String community) {
-        return community.regionMatches(true, 0, "u_", 0, 2) && community.length() > 2
-                ? "u/" + community.substring(2) : "r/" + community;
+        String owner = profileOwner(community);
+        return owner != null ? "u/" + owner : "r/" + community;
+    }
+
+    /** The username whose profile a {@code u_} community is, or null for a real community. Taps on it open the profile. */
+    static String profileOwner(String community) {
+        return community != null && community.length() > 2 && community.regionMatches(true, 0, "u_", 0, 2)
+                ? community.substring(2) : null;
     }
 
     private static JSONObject subreddit(JSONObject post, Where where, Icons icons) throws JSONException {
@@ -525,7 +533,7 @@ final class ArchiveModel {
                 .put("subscribersCount", post.optDouble("subreddit_subscribers", 0))
                 .put("tippingStatus", JSONObject.NULL)
                 .put("title", name)
-                .put("type", "ARCHIVED")
+                .put("type", profileOwner(name) != null ? "USER" : "ARCHIVED")
                 .put("whitelistStatus", JSONObject.NULL);
     }
 

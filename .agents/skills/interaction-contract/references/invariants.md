@@ -42,6 +42,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 
 ## 5. Content fidelity
 
+- **Every name opens what it names.** A label that names a place (`u/name`, `r/name`, an avatar or community icon) opens that place on every surface that shows it, the way the host's own items do. When you build items yourself, copy the host's link shape from a live reply and check it with one test that walks every node your builders return, so a new surface is covered by listing it.
 - **A relationship has two directions.** When behaviour depends on a block, follow, mute or similar link between two accounts, define and check both directions (they blocked you, you blocked them). Each can hide content from a different request.
 - Show media at its own aspect ratio unless the design says to crop it. If space is fixed, fit inside it and do not cut the content off.
 - Give items stable identity so that updates do not reorder or flicker them.
@@ -84,7 +85,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 
 ## 11. Functional coverage
 
-- **Inventory every reachable action.** Include nested menus, alternative launch paths, defaults, restored settings and conditionally shown variants. Record what owns each transition and which output proves that the action worked.
+- **Inventory every reachable action.** Include every tappable name, icon and thumbnail on items you build, nested menus, alternative launch paths, defaults, restored settings and conditionally shown variants. Record what owns each transition and which output proves that the action worked.
 - **Exercise the host contract before interaction.** Check required fields, resource availability, callback types, identity, equality and hashing on the actual host models. Validate complete collections including unopened branches. Keep the host fallback intact if construction fails.
 - **Verify the effect.** Drive the production decision path with inputs that produce distinguishable results for each choice. Include a counterexample, a second page, empty and partial replies, delayed or failed sources, reset, cancellation and a cold restart. Check output identity, ordering, scope, presentation and the number of external calls. Do not equate an HTTP success with a working control.
 - **Handle unsupported capabilities.** Confirm the provider understands each option. Implement a bounded local alternative with explicit limits or omit an unavailable action. Do not silently present one mode under another name.

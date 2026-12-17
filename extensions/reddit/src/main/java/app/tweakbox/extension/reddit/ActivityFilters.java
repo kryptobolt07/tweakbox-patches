@@ -292,12 +292,6 @@ public final class ActivityFilters {
 
             // Build native Filter group rows.
             ArrayList<Object> filterItems = new ArrayList<>();
-            if (isProfile) {
-                filterItems.add(newItem(
-                        ITEM_ACTIVITY, null, str("filter_activity", "Activity"),
-                        iconLambda("icon_hide"), Integer.valueOf(MENU_ACTIVITY),
-                        state.activity != ActivityMode.ALL, false, activityLabel(state.activity)));
-            }
             filterItems.add(newItem(
                     ITEM_DATE, null, str("filter_date", "Date"),
                     iconLambda("icon_clock"), Integer.valueOf(MENU_DATE),
@@ -306,6 +300,12 @@ public final class ActivityFilters {
                     ITEM_POST_TYPE, null, str("filter_post_type", "Post type"),
                     iconLambda("icon_text_post"), Integer.valueOf(MENU_POST_TYPE),
                     state.postType != PostType.ALL, false, postTypeLabel(state.postType)));
+            if (isProfile) {
+                filterItems.add(newItem(
+                        ITEM_ACTIVITY, null, str("filter_activity", "Show"),
+                        iconLambda("icon_hide"), Integer.valueOf(MENU_ACTIVITY),
+                        state.activity != ActivityMode.ALL, false, activityLabel(state.activity)));
+            }
             if (isProfile) {
                 ActivityIndex index = Archive.session().activity.existing(scope.substring(2), false);
                 java.util.Set<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
@@ -321,7 +321,12 @@ public final class ActivityFilters {
                         ITEM_RESET, null, str("filter_reset", "Reset filters"),
                         iconLambda("icon_undo"), null, false, false, null));
             }
-            // Reddit's flair chips can already sit under a "Filter" title; continue that section instead of repeating it.
+            // Reddit's flair chips sit under a "Filter" title. With no flairs the row is a lone "All" chip that
+            // filters nothing, so drop it; otherwise continue that section instead of repeating its title.
+            for (int i = groups.size() - 1; i > 0; i--) {
+                ArrayList<Object> items = groupItems(groups.get(i));
+                if (items != null && items.size() <= 1 && groupStyle(groups.get(i)) != listStyle) groups.remove(i);
+            }
             String filterTitle = str("filter_group_title", "Filter");
             boolean titled = false;
             for (Object group : groups) {
@@ -446,12 +451,12 @@ public final class ActivityFilters {
 
     private static Object buildActivitySubmenu(int rootId, Object listStyle, State state) {
         ArrayList<Object> items = new ArrayList<>();
-        items.add(choice(ACT_ALL, ITEM_ACTIVITY, str("filter_activity_all", "All"),
+        items.add(choice(ACT_ALL, ITEM_ACTIVITY, str("filter_activity_all", "All posts"),
                 state.activity == ActivityMode.ALL));
         items.add(choice(ACT_HIDDEN, ITEM_ACTIVITY, str("filter_activity_hidden", "Hidden only"),
                 state.activity == ActivityMode.HIDDEN));
         if (ExtraFeatures.archive()) {
-            items.add(choice(ACT_ARCHIVE, ITEM_ACTIVITY, str("filter_activity_archive", "Archive only"),
+            items.add(choice(ACT_ARCHIVE, ITEM_ACTIVITY, str("filter_activity_archive", "Archived only"),
                     state.activity == ActivityMode.ARCHIVE));
         }
         List<Object> groups = Collections.singletonList(newGroup(GROUP_SUBMENU_BASE, null, listStyle, items));
@@ -549,8 +554,8 @@ public final class ActivityFilters {
     private static String activityLabel(ActivityMode mode) {
         switch (mode) {
             case HIDDEN: return str("filter_activity_hidden", "Hidden only");
-            case ARCHIVE: return str("filter_activity_archive", "Archive only");
-            default: return str("filter_activity_all", "All");
+            case ARCHIVE: return str("filter_activity_archive", "Archived only");
+            default: return str("filter_activity_all", "All posts");
         }
     }
 
@@ -594,6 +599,8 @@ public final class ActivityFilters {
     // ---- Patch-replaced bridges (FeedOptionsPatch.kt) ------------------------------------------
 
     private static String subredditName(Object subreddit) { return null; }
+    /** System Back on a Feed Options screen: shows the parent menu and returns true when a submenu is open. */
+    public static boolean submenuBack(Object screen) { return false; }
     private static int menuId(Object menu) { return 0; }
     private static int menuTitleRes(Object menu) { return 0; }
     private static List<Object> menuGroups(Object menu) { return null; }

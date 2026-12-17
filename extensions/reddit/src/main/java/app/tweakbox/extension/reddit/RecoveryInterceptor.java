@@ -93,6 +93,7 @@ final class RecoveryInterceptor implements Interceptor {
         boolean diagnose = SHAPES.contains(op) && on(ExtraFeatures.SHAPES);
         boolean recover = isolatedRead(op);
         JSONObject variables = null;
+        JSONObject payload = null;
         if (!recover && !diagnose && !ActivityRecovery.feed(op)) return chain.proceed(request);
         Archive archive = Archive.session();
         if (activity) {
@@ -103,11 +104,21 @@ final class RecoveryInterceptor implements Interceptor {
                     request = request.newBuilder()
                             .method(request.method(), RequestBody.create(raw, body.contentType()))
                             .build();
-                    JSONObject payload = parseJsonBytes(raw);
+                    payload = parseJsonBytes(raw);
                     variables = payload == null ? null : payload.optJSONObject("variables");
                 } catch (Exception unreadable) {
                     Log.w(LOG_TAG, "Request body unreadable for " + op + " (" + unreadable.getClass().getSimpleName() + ")");
                 }
+            }
+            String resume = FeedPacing.resume(op, variables);
+            if (resume != null) {
+                // Try again after a scan that found nothing: carry on where it stopped.
+                try {
+                    variables.put("after", resume);
+                } catch (org.json.JSONException invalid) {
+                    throw new IOException("Feed cursor unreadable", invalid);
+                }
+                request = jsonRequest(request, payload.toString());
             }
             if (ActivityRecovery.feed(op) && variables != null && variables.optString("after", "").startsWith(ProfileRecovery.CURSOR)) {
                 // Never send a local cursor to Reddit, even after disabling the archive or changing accounts.
@@ -178,8 +189,17 @@ final class RecoveryInterceptor implements Interceptor {
                 AuthorIcons icons = AuthorIcons.forRequest(chain, request);
                 Future<Boolean> work = WORK.submit(() -> icons.run(() -> archive == Archive.session()
                         && ActivityRecovery.enabled(op) && archive.activity.apply(archive, op, vars, data)));
-                if (!work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS) || archive != Archive.session()
-                        || !ActivityRecovery.enabled(op)) return original;
+                boolean changed = work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS);
+                if (archive == Archive.session() && ActivityRecovery.enabled(op) && payload != null
+                        && FeedPacing.emptyWithMore(op, data)) {
+                    final JSONObject sent = payload;
+                    final boolean anonymous = useAnonymous;
+                    final Request base = request;
+                    FeedPacing.fill(op, vars, data,
+                            cursor -> nextFeedPage(chain, base, archive, op, sent, cursor, icons, anonymous));
+                    changed = true;
+                }
+                if (!changed || archive != Archive.session() || !ActivityRecovery.enabled(op)) return original;
                 return withBody(original, reply.toString());
             } else {
                 if (!archive.active()) return original;
@@ -199,6 +219,9 @@ final class RecoveryInterceptor implements Interceptor {
                 }
             }
             return archive.active() ? withBody(original, reply.toString()) : original;
+        } catch (FeedPacing.Paused paused) {
+            original.close();
+            throw paused;
         } catch (Exception failed) {
             if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
             Log.w(LOG_TAG, "Recovery skipped for " + op + " (" + failed.getClass().getSimpleName() + ")");
@@ -613,11 +636,41 @@ final class RecoveryInterceptor implements Interceptor {
                 data = ActivityRows.page(op, "", new JSONObject().put("edges", new org.json.JSONArray())
                         .put("dist", 0).put("pageInfo", ActivityRows.pageInfo(null)));
             }
+            if (recover && archive == Archive.session() && ActivityRecovery.enabled(op)
+                    && FeedPacing.emptyWithMore(op, data)) {
+                AuthorIcons icons = AuthorIcons.forRequest(chain, request);
+                FeedPacing.fill(op, variables, data, cursor -> !cursor.startsWith(ProfileRecovery.CURSOR) ? null
+                        : WORK.submit(() -> icons.run(() -> archive.activity.continuation(archive, op,
+                                new JSONObject(variables.toString()).put("after", cursor), true)))
+                        .get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS));
+            }
             JSONObject reply = new JSONObject().put("data", data);
             return new Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
                     .header("Cache-Control", "no-store").body(ResponseBody.create(reply.toString(), JSON)).build();
         } catch (org.json.JSONException invalid) {
             throw new IOException("Cannot build activity page", invalid);
+        }
+    }
+
+    /** The recovered data of a feed's page after {@code cursor}, read the way Reddit would have asked for it. */
+    private static JSONObject nextFeedPage(Chain chain, Request request, Archive archive, String op, JSONObject payload,
+                                           String cursor, AuthorIcons icons, boolean anonymous) throws Exception {
+        JSONObject copy = new JSONObject(payload.toString());
+        JSONObject vars = copy.getJSONObject("variables").put("after", cursor);
+        if (cursor.startsWith(ProfileRecovery.CURSOR)) {
+            return WORK.submit(() -> icons.run(() -> archive.activity.continuation(archive, op, vars, true)))
+                    .get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS);
+        }
+        Request next = jsonRequest(request, copy.toString());
+        Response response = anonymous ? SignedOutInterceptor.anonymous(chain, next) : null;
+        if (response == null) response = chain.proceed(next);
+        try (Response page = response) {
+            JSONObject reply = readJson(page);
+            JSONObject data = reply == null || reply.has("errors") ? null : reply.optJSONObject("data");
+            if (data == null) return null;
+            WORK.submit(() -> icons.run(() -> archive.activity.apply(archive, op, vars, data)))
+                    .get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS);
+            return data;
         }
     }
 

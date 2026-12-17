@@ -27,10 +27,10 @@
     <string name="tweakbox_reddit_archive_header">Archive preview. Dates and counts refer to loaded copies only.</string>
 
     <string name="tweakbox_reddit_filter_group_title">Filter</string>
-    <string name="tweakbox_reddit_filter_activity">Activity</string>
-    <string name="tweakbox_reddit_filter_activity_all">All</string>
+    <string name="tweakbox_reddit_filter_activity">Show</string>
+    <string name="tweakbox_reddit_filter_activity_all">All posts</string>
     <string name="tweakbox_reddit_filter_activity_hidden">Hidden only</string>
-    <string name="tweakbox_reddit_filter_activity_archive">Archive only</string>
+    <string name="tweakbox_reddit_filter_activity_archive">Archived only</string>
     <string name="tweakbox_reddit_filter_date">Date</string>
     <string name="tweakbox_reddit_filter_date_any">Any time</string>
     <string name="tweakbox_reddit_filter_date_day">Past 24 hours</string>
