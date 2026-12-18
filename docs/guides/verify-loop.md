@@ -37,7 +37,7 @@ CI runs L0 (`checks.yml`) and L1 (`release.yml`) on every push. L2 and L3 need t
 
 1. Run `npm run brief -- <feature>` (or `npm run brief`) for pinned targets, decompile status, active `TODO.md` item, spec path, matching anchors, and local notes / `DEAD_END`s.
 2. Inspect `git status`; work on `dev` (or a `poc/<slug>` branch for exploratory work; see `docs/guides/release-process.md`). Preserve unrelated changes; stage explicit paths.
-3. Scratch, decompiles and captures go to `analysis/<package>/<version>/` and `artifacts/` (both git-ignored).
+3. Scratch, decompiles and captures go to `analysis/<package>/<version>/` and `artifacts/` (both git-ignored). `patch-apk.sh` retains the **3 newest** run dirs per APK and deletes the rest on success (`PATCH_KEEP=<n>` to change).
 
 ## 1. Spec first
 

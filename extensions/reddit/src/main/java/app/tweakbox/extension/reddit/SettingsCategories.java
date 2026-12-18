@@ -40,8 +40,11 @@ final class SettingsCategories {
             new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.PINS, ChatSpeed.PINS),
             new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.LOG, ChatSpeed.LOG),
             new Toggle(CHAT, "chat_search", ExtraFeatures.SEARCH),
-            new Toggle(CHAT, "reddit_slide", ExtraFeatures.REDDIT_SLIDE),
+            new Toggle(CHAT, "slide_chats", ExtraFeatures.SLIDE_CHATS),
             new Toggle(RECOVERY, "recover_profiles", ExtraFeatures.RECOVER_PROFILES),
+            new Toggle(RECOVERY, "feed_filters", ExtraFeatures.FEED_FILTERS),
+            new Toggle(RECOVERY, "comment_filters", ExtraFeatures.COMMENT_FILTERS),
+            new Toggle("tweakbox_reddit_settings_title", "settings_search", ExtraFeatures.SETTINGS_SEARCH),
             new Toggle(RECOVERY, "recover_threads", ExtraFeatures.RECOVER_THREADS),
             new Toggle(RECOVERY, "archive", ExtraFeatures.ARCHIVE),
             new Toggle(RECOVERY, "discover_replies", ExtraFeatures.DISCOVER),
@@ -62,6 +65,7 @@ final class SettingsCategories {
         list.addView(areas, new LinearLayout.LayoutParams(-1, -2));
         list.addView(results, new LinearLayout.LayoutParams(-1, -2));
         fillAreas(page, areas);
+        areas.addView(page.toggle("settings_search", ExtraFeatures.SETTINGS_SEARCH));
     }
 
     /** Shows the switches and areas whose names or descriptions contain every word typed, or the areas again. */
@@ -85,6 +89,7 @@ final class SettingsCategories {
             String summary = context.getString(SettingsPage.string(context, toggle.name + "_summary"));
             if (matches(words, title + " " + summary)) found.add(page.toggle(toggle.name, toggle.key));
         }
+        NativeSettingsSearch.append(page, words, found);
         for (View view : found) results.addView(view, new LinearLayout.LayoutParams(-1, -2));
         if (found.isEmpty()) results.addView(SettingsSearch.empty(context), new LinearLayout.LayoutParams(-1, -2));
     }
@@ -111,6 +116,7 @@ final class SettingsCategories {
     private static Area[] areas() {
         return new Area[]{
                 new Area(CHAT, "page_chats", "icon_chat", SettingsCategories::chats),
+                new Area(RECOVERY, "page_lists", "icon_save", PersonalListPage::settings),
                 new Area(RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery),
                 new Area(SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut),
                 new Area(BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked),
@@ -127,6 +133,7 @@ final class SettingsCategories {
 
     private static void fillAreas(SettingsPage page, LinearLayout list) {
         add(page, list, SettingsPage.installed(page.activity, CHAT) ? CHAT : ChatSpeedSettings.MARKER, "page_chats", "icon_chat", SettingsCategories::chats);
+        add(page, list, RECOVERY, "page_lists", "icon_save", PersonalListPage::settings);
         add(page, list, RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery);
         add(page, list, SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut);
         add(page, list, BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked);
@@ -146,7 +153,7 @@ final class SettingsCategories {
         if (!SettingsPage.installed(page.activity, CHAT)) return;
         if (SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)) page.section(list, SettingsPage.string(page.activity, "chat_search"));
         list.addView(page.toggle("chat_search", ExtraFeatures.SEARCH));
-        list.addView(page.toggle("reddit_slide", ExtraFeatures.REDDIT_SLIDE));
+        list.addView(page.toggle("slide_chats", ExtraFeatures.SLIDE_CHATS));
         page.section(list, SettingsPage.string(page.activity, "history_section"));
         ChatSettings history = new ChatSettings(page.activity);
         page.onFinish(history::close);

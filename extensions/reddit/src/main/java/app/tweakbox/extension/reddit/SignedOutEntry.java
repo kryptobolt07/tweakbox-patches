@@ -31,6 +31,8 @@ public final class SignedOutEntry {
         return ChatSearchUi.resource(context, "string", STRING_PREFIX + suffix);
     }
 
+    private static boolean incognito(Object session) { return true; }
+
     private static Object sessionId(Object session) { throw new IllegalStateException(); }
 
     /** Observes the active Session from Reddit's OAuth header helper so logged-out state is always current. */
@@ -42,6 +44,7 @@ public final class SignedOutEntry {
                     && !java.util.Objects.equals(sessionId(previous), sessionId(session))) SignedOutCommunity.clear();
             if (TweakboxNetwork.recoveryInstalled() && previous != session) {
                 Object id = sessionId(session);
+                PersonalLists.bind(id, isSessionLoggedOut(session) || incognito(session));
                 if (previous == null || !java.util.Objects.equals(sessionId(previous), id)) {
                     Archive.bind(id, previous != null);
                 }

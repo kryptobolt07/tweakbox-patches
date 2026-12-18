@@ -338,7 +338,7 @@ final class ChatQuery {
             boolean ascii = true;
             for (int i = 0; i < term.value.length(); i++) ascii &= term.value.charAt(i) < 128;
             if (!ascii) continue;
-            sql.append(" AND m.body LIKE ? ESCAPE '\\'");
+            sql.append(" AND (m.media IS NOT NULL OR m.body LIKE ? ESCAPE '\\')");
             values.add("%" + term.value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
         }
     }
@@ -638,7 +638,7 @@ final class ChatQuery {
                     return -1;
                 case KIND_TEXT:
                     if (value.isEmpty()) return -1;
-                    return message.foldedBody.indexOf(value);
+                    return message.find(value);
                 case KIND_FROM_ID:
                     if (message.senderId != null && !message.senderId.isEmpty()) {
                         hit = selection.contains(message.senderId);

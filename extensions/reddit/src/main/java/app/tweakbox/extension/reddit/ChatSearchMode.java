@@ -481,7 +481,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             mode.explicitContentTab = true;
         }
         mode.sampleHeaderColor();
-        return mode;
+        return mode.closing ? null : mode;
     }
 
     static ChatSearchMode openGlobal(View anchor, Object session, Object homeScreen,
@@ -495,7 +495,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                 ChatQuery.ScopeKind.GLOBAL, session, null, homeScreen, homeState, restore,
                 homeState.recentQueries, onClosed);
         mode.sampleHeaderColor();
-        return mode;
+        return mode.closing ? null : mode;
     }
 
     // ---- Scope helpers ------------------------------------------------------------------------
@@ -661,14 +661,19 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         content.getLocationInWindow(window);
         int x = window[0] + Math.max(0, content.getWidth() - dp(activity, 3));
         int y = window[1] + Math.max(0, geometry.top + dp(activity, 3));
+        // A lost PixelCopy callback must not leave an invisible owner blocking future taps.
+        Runnable timeout = () -> { if (!closing && root == null) show(fallback); };
+        ui.postDelayed(timeout, 120);
         Bitmap pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
         try {
             PixelCopy.request(activity.getWindow(), new Rect(x, y, x + 1, y + 1), pixel, result -> {
+                ui.removeCallbacks(timeout);
                 int sampled = result == PixelCopy.SUCCESS ? pixel.getPixel(0, 0) : fallback;
                 pixel.recycle();
-                if (!closing) show(Color.alpha(sampled) == 255 ? sampled : fallback);
+                if (!closing && root == null) show(Color.alpha(sampled) == 255 ? sampled : fallback);
             }, ui);
         } catch (RuntimeException exception) {
+            ui.removeCallbacks(timeout);
             pixel.recycle();
             show(fallback);
         }

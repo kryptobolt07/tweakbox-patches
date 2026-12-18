@@ -67,7 +67,7 @@ final class ChatSearchMotion {
     ChatSearchMotion(Activity activity, Handler ui) {
         this.activity = activity;
         this.ui = ui;
-        redditZoom = ExtraFeatures.enabled(activity, ExtraFeatures.REDDIT_SLIDE);
+        redditZoom = !ExtraFeatures.enabled(activity, ExtraFeatures.SLIDE_CHATS);
     }
 
     static boolean enabled() {

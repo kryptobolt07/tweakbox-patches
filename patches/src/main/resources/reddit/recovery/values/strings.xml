@@ -58,4 +58,8 @@
     <string name="tweakbox_reddit_filter_search_communities">Search subreddits</string>
     <string name="tweakbox_reddit_filter_no_communities">No matching subreddits</string>
     <string name="tweakbox_reddit_filter_clear_search">Clear search</string>
+    <string name="tweakbox_reddit_filter_comments">Comments</string>
+    <string name="tweakbox_reddit_filter_comments_all">All comments</string>
+    <string name="tweakbox_reddit_filter_flair">Post flair</string>
+    <string name="tweakbox_reddit_filter_all_flairs">All flairs</string>
 </resources>

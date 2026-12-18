@@ -128,11 +128,46 @@ final class Archive {
                 if (id != null && batch.contains(id)) page.put(kind.prefix + id, record);
             }
             synchronized (LOCK) {
-                for (String id : batch) cache.put(kind.prefix + id, page.get(kind.prefix + id));
+                for (String id : batch) remember(kind, kind.prefix + id, page.get(kind.prefix + id));
             }
             found.putAll(page);
         }
         return found;
+    }
+
+    // Called under LOCK. An overlapping empty or placeholder page cannot erase an earlier success.
+    private void remember(Kind kind, String key, JSONObject value) {
+        JSONObject old = cache.get(key);
+        if (old != null && value == null) return;
+        if (kind == Kind.COMMENT && old != null && ThreadRecovery.usable(old.optString("body", null))
+                && ThreadRecovery.allowed(value) && (!ThreadRecovery.usable(value.optString("body", null))
+                || value.isNull("author") && !old.isNull("author"))) return;
+        cache.put(key, value);
+    }
+
+    void rememberThread(String post, List<JSONObject> rows) {
+        if (rows == null) return;
+        synchronized (LOCK) {
+            for (JSONObject row : rows) {
+                String id = bare(row.optString("id"), "t1_");
+                if (id != null && post.equalsIgnoreCase(row.optString("link_id"))) remember(Kind.COMMENT, "t1_" + id, row);
+            }
+        }
+    }
+
+    JSONObject cachedPost(String id) {
+        synchronized (LOCK) { return cache.get(id); }
+    }
+
+    Map<String, JSONObject> knownComments(Collection<String> ids) {
+        Map<String, JSONObject> known = new HashMap<>();
+        synchronized (LOCK) {
+            for (String id : ids) {
+                JSONObject row = cache.get(id);
+                if (row != null) known.put(id, row);
+            }
+        }
+        return known;
     }
 
     /** Whether the archive already answered for this record, even if only to say it has none. */
@@ -181,7 +216,7 @@ final class Archive {
                 records.add(record);
                 if ((author == null || author.equalsIgnoreCase(record.optString("author")))
                         && (subreddit == null || subreddit.equalsIgnoreCase(record.optString("subreddit")))) {
-                    cache.put(kind.prefix + id, record);
+                    remember(kind, kind.prefix + id, record);
                 }
             }
         }

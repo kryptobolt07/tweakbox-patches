@@ -89,12 +89,12 @@ final class ChatSkeletons {
         row.setOrientation(LinearLayout.HORIZONTAL);
         int pad = dp(ctx, 12);
         int gap = dp(ctx, 4);
-        row.setPaddingRelative(pad, dp(ctx, 2), pad, dp(ctx, 2));
-        for (int i = 0; i < 3; i++) {
+        row.setPaddingRelative(pad, gap, pad, gap);
+        for (int i = 0; i < ChatMediaRows.MOST; i++) {
             SquareView tile = new SquareView(ctx);
             tile.setBackground(surface(ctx, false, 10));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-            lp.setMargins(i == 0 ? 0 : gap, 0, i == 2 ? 0 : gap, 0);
+            lp.setMargins(i == 0 ? 0 : gap, 0, i == ChatMediaRows.MOST - 1 ? 0 : gap, 0);
             row.addView(tile, lp);
         }
         return row;

@@ -28,6 +28,7 @@ val recoveryPatch = patch(
     execute {
         enableInterceptor("recoveryInstalled")
         installRecoveryBadges()
+        installArchiveVoting()
         installRecoveryIndicators()
         installReadOnlyJoin()
         installFeedOptionsFilters()

@@ -173,7 +173,7 @@ final class SearchRows {
     private static final int[] ICON_WIDTHS = {24, 32, 48, 64, 72, 96, 128, 144, 192, 288, 384};
 
     /** Minimal searchPersonFragment for archived comments: real name and avatar, null karma/profile so nothing is invented. */
-    private static Object searchPerson(JSONObject row, ArchiveModel.Icons icons) throws JSONException {
+    static Object searchPerson(JSONObject row, ArchiveModel.Icons icons) throws JSONException {
         String author = row.optString("author", "");
         if (ArchiveModel.deletedName(author)) return JSONObject.NULL;
         String fullname = row.optString("author_fullname", "");

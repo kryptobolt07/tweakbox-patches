@@ -208,7 +208,7 @@ final class ChatSearchIndex {
             if (lastPlainQuery != null && foldedQuery.startsWith(lastPlainQuery) && lastPlainMatches != null) {
                 for (Match candidate : lastPlainMatches) {
                     checkCancelled();
-                    int pos = candidate.message.foldedBody.indexOf(foldedQuery);
+                    int pos = candidate.message.find(foldedQuery);
                     if (pos >= 0) {
                         results.add(new Match(candidate.message, pos, query.positiveTerms));
                     }
@@ -216,7 +216,7 @@ final class ChatSearchIndex {
             } else {
                 for (Message candidate : messages) {
                     checkCancelled();
-                    int pos = candidate.foldedBody.indexOf(foldedQuery);
+                    int pos = candidate.find(foldedQuery);
                     if (pos >= 0) {
                         results.add(new Match(candidate, pos, query.positiveTerms));
                     }
@@ -361,6 +361,14 @@ final class ChatSearchIndex {
         String senderKey() {
             if (!senderId.isEmpty()) return senderId;
             return author;
+        }
+
+        /** Metadata matches have no corresponding span in the displayed caption. */
+        int find(String text) {
+            int offset = foldedBody.indexOf(text);
+            if (offset >= 0 || !isMedia()) return offset;
+            if (media.contains(text)) return 0;
+            return mediaWidth > 0 && mediaHeight > 0 && (mediaWidth + "x" + mediaHeight).contains(text) ? 0 : -1;
         }
 
         boolean isMedia() {

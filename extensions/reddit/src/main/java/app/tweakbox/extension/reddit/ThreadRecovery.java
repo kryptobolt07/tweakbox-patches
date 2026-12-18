@@ -158,6 +158,11 @@ final class ThreadRecovery {
      * on the post itself, when the reply holds the post's whole first level. Returns how many were added.
      */
     static int discover(Plan plan, List<JSONObject> records, String marker, boolean topLevel) {
+        return discover(plan, records, marker, topLevel, ArchiveModel.NO_ICONS);
+    }
+
+    static int discover(Plan plan, List<JSONObject> records, String marker, boolean topLevel,
+                        ArchiveModel.Icons icons) {
         if (plan.template == null || plan.postId == null || records == null || records.isEmpty()) return 0;
         List<JSONObject> sorted = new ArrayList<>(records);
         Collections.sort(sorted, (a, b) -> Long.compare(a.optLong("created_utc"), b.optLong("created_utc")));
@@ -200,7 +205,7 @@ final class ThreadRecovery {
                     Gap gap = new Gap(null, slot, id, post ? null : parent, record.optLong("created_utc"));
                     JSONObject tree = new JSONObject()
                             .put("childCount", 0).put("depth", depth).put("more", JSONObject.NULL)
-                            .put("node", rebuild(plan.template, gap, record, body, author, marker))
+                            .put("node", rebuild(plan.template, gap, record, body, author, marker, icons))
                             .put("parentId", post ? JSONObject.NULL : parent);
                     insert(trees, at, tree);
                     present.add(id);
@@ -280,6 +285,11 @@ final class ThreadRecovery {
      * archived comments around gaps without an id. Returns how many comments changed.
      */
     static int apply(Plan plan, Map<String, JSONObject> byId, List<JSONObject> window, String marker) {
+        return apply(plan, byId, window, marker, ArchiveModel.NO_ICONS);
+    }
+
+    static int apply(Plan plan, Map<String, JSONObject> byId, List<JSONObject> window, String marker,
+                     ArchiveModel.Icons icons) {
         Map<String, List<JSONObject>> byTime = index(window);
         Set<String> used = new HashSet<>(plan.present);
         int changed = 0;
@@ -298,9 +308,11 @@ final class ThreadRecovery {
             String author = usableName(record.optString("author", null)) ? record.optString("author") : null;
             try {
                 if (gap.deletedNode()) {
-                    if (plan.template == null) continue;
-                    gap.tree.put("node", rebuild(plan.template, gap, record, body, author, marker));
-                } else if (!restore(gap.node, plan.template, record, body, author, marker)) {
+                    JSONObject shape = plan.template;
+                    if (shape == null && gap.id != null) shape = ArchiveModel.comment(record, null, icons);
+                    if (shape == null) continue;
+                    gap.tree.put("node", rebuild(shape, gap, record, body, author, marker, icons));
+                } else if (!restore(gap.node, plan.template, record, body, author, marker, icons)) {
                     continue;
                 }
                 used.add(record.optString("id"));
@@ -313,28 +325,31 @@ final class ThreadRecovery {
     }
 
     private static boolean restore(JSONObject node, JSONObject template, JSONObject record, String body,
-                                   String author, String marker) throws JSONException {
+                                   String author, String marker, ArchiveModel.Icons icons) throws JSONException {
         JSONObject info = node.optJSONObject("authorInfo");
         String name = info == null ? null : text(info, "name");
         boolean authorMissing = info == null || name == null || name.isEmpty() || isPlaceholder(name)
                 || !REDDITOR.equals(info.optString("__typename"));
         JSONObject content = node.optJSONObject("content");
-        if (content == null || (authorMissing && author == null)) return false;
+        if (authorMissing && author == null) return false;
+        if (content == null) {
+            content = ArchiveModel.content(body, true, record.optJSONObject("media_metadata"));
+            node.put("content", content);
+        }
         // An author can disappear while Reddit still has the current (possibly edited) text.
         String live = text(content, "markdown");
         boolean preserve = usable(live) && !node.optBoolean("isRemoved") && node.isNull("removedByCategory");
-        writeBody(content, preserve ? live : body, marker);
+        writeBody(content, preserve ? live : body, marker, preserve ? null : record);
         clearRemoval(node);
-        putIfPresent(node, "isLocked", true);
-        putIfPresent(node, "isArchived", true);
+        node.put("isLocked", true).put("isArchived", true).put("isGildable", false);
         if (author != null && authorMissing) {
-            node.put("authorInfo", redditor(template, info, author, record.optString("author_fullname", null)));
+            node.put("authorInfo", redditor(template, info, author, record.optString("author_fullname", null), icons));
         }
         return true;
     }
 
     private static JSONObject rebuild(JSONObject template, Gap gap, JSONObject record, String body, String author,
-                                      String marker) throws JSONException {
+                                      String marker, ArchiveModel.Icons icons) throws JSONException {
         JSONObject node = new JSONObject(template.toString());
         node.put("__typename", COMMENT);
         node.put("id", "t1_" + Archive.bare(record.optString("id"), "t1_"));
@@ -343,17 +358,15 @@ final class ThreadRecovery {
         putIfPresent(node, "editedAt", JSONObject.NULL);
         JSONObject content = node.optJSONObject("content");
         if (content == null) throw new JSONException("no content");
-        writeBody(content, body, marker);
-        if (content.has("richtextMedia")) content.put("richtextMedia", new JSONArray());
+        writeBody(content, body, marker, record);
         putIfPresent(node, "annotations", JSONObject.NULL);
         putIfPresent(node, "commentStats", JSONObject.NULL);
-        putIfPresent(node, "isLocked", true);
-        putIfPresent(node, "isArchived", true);
+        node.put("isLocked", true).put("isArchived", true).put("isGildable", false);
         JSONObject translation = content.optJSONObject("translationInfo");
         if (translation != null) translation.put("isTranslated", false).put("translatedLanguage", JSONObject.NULL);
         putIfPresent(node, "languageCode", JSONObject.NULL);
         node.put("authorInfo", author != null
-                ? redditor(template, null, author, record.optString("author_fullname", null))
+                ? redditor(template, null, author, record.optString("author_fullname", null), icons)
                 : deletedAuthor(template));
         clearRemoval(node);
         putIfPresent(node, "score", record.optInt("score", 1));
@@ -374,10 +387,15 @@ final class ThreadRecovery {
         return node;
     }
 
-    private static void writeBody(JSONObject content, String body, String marker) throws JSONException {
+    private static void writeBody(JSONObject content, String body, String marker, JSONObject archive)
+            throws JSONException {
         String labelled = marker == null || marker.isEmpty() ? body : marker + "\n\n" + body;
         content.put("markdown", labelled);
-        content.put("richtext", richtext(marker, body));
+        JSONObject media = archive == null ? null : archive.optJSONObject("media_metadata");
+        String original = archive == null ? content.optString("richtext", "") : "";
+        String document = richtext(marker, body, media, original);
+        content.put("richtext", document);
+        if (archive != null) content.put("richtextMedia", ArchiveMedia.richtextMedia(media, ArchiveMedia.usedIds(document)));
         if (content.has("preview")) content.put("preview", labelled);
         if (content.has("html") && !content.isNull("html")) content.put("html", JSONObject.NULL);
     }
@@ -392,8 +410,8 @@ final class ThreadRecovery {
     }
 
     /** A named author shaped like the template's, with nothing of the template's person left in it. */
-    private static JSONObject redditor(JSONObject template, JSONObject current, String name, String fullname)
-            throws JSONException {
+    private static JSONObject redditor(JSONObject template, JSONObject current, String name, String fullname,
+                                       ArchiveModel.Icons icons) throws JSONException {
         JSONObject shape = template != null ? template.optJSONObject("authorInfo") : null;
         JSONObject author = shape != null ? new JSONObject(shape.toString()) : new JSONObject();
         author.put("__typename", REDDITOR);
@@ -412,7 +430,7 @@ final class ThreadRecovery {
         putIfPresent(author, "isPremiumAvatarTreatment", false);
         putIfPresent(author, "isBlocked", false);
         putIfPresent(author, "isCakeDayNow", false);
-        putIfPresent(author, "iconSmall", JSONObject.NULL);
+        author.put("iconSmall", new JSONObject().put("url", ArchiveModel.avatar(name, icons)));
         putIfPresent(author, "snoovatarIcon", JSONObject.NULL);
         return author;
     }
@@ -427,6 +445,10 @@ final class ThreadRecovery {
 
     /** Reddit's rich text, as the JSON string it sends: the marker in italics, then one paragraph per block. */
     static String richtext(String marker, String body) {
+        return richtext(marker, body, null, "");
+    }
+
+    private static String richtext(String marker, String body, JSONObject media, String original) {
         try {
             JSONArray document = new JSONArray();
             if (marker != null && !marker.isEmpty()) {
@@ -434,7 +456,13 @@ final class ThreadRecovery {
                         .put("f", new JSONArray().put(new JSONArray().put(2).put(0).put(marker.length())));
                 document.put(new JSONObject().put("e", "par").put("c", new JSONArray().put(text)));
             }
-            JSONArray blocks = new JSONObject(RichText.document(body)).getJSONArray("document");
+            JSONArray blocks = null;
+            if (!original.isEmpty()) {
+                try { blocks = new JSONObject(original).optJSONArray("document"); }
+                catch (JSONException malformed) { /* Rebuild below from live markdown. */ }
+            }
+            if (blocks == null || blocks.length() == 0)
+                blocks = new JSONObject(RichText.document(body, media)).getJSONArray("document");
             for (int i = 0; i < blocks.length(); i++) document.put(blocks.get(i));
             return new JSONObject().put("document", document).toString();
         } catch (JSONException impossible) {

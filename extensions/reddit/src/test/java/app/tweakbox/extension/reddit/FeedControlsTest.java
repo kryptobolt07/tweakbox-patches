@@ -16,6 +16,43 @@ import java.util.Set;
 import static org.junit.Assert.*;
 
 public class FeedControlsTest {
+    @Test public void archivedVotesExcludeLiveHiddenRows() {
+        assertFalse(ActivityBadges.archived(null));
+        assertFalse(ActivityBadges.archived(ActivityBadges.Kind.HIDDEN));
+        for (ActivityBadges.Kind kind : Arrays.asList(ActivityBadges.Kind.ARCHIVE,
+                ActivityBadges.Kind.DELETED, ActivityBadges.Kind.REMOVED)) assertTrue(ActivityBadges.archived(kind));
+    }
+
+    @Test public void flairMenuAppliesAndResetsOnlyItsOwnState() throws Exception {
+        ActivityFilters.State feed = new ActivityFilters.State();
+        feed.flairIds = Arrays.asList("first", "second");
+        int menu = command("MENU_FLAIR");
+        assertTrue(ActivityFilters.select(menu + 3, feed));
+        assertEquals("second", feed.flair);
+        assertFalse(feed.isDefault());
+        assertFalse(ActivityFilters.select(menu + 4, feed));
+        assertTrue(ActivityFilters.select(menu + 1, feed));
+        assertTrue(feed.isDefault());
+        assertTrue(ActivityFilters.select(menu + 2, feed));
+        assertTrue(ActivityFilters.select(command("ITEM_RESET"), feed));
+        assertNull(feed.flair);
+    }
+
+    @Test public void postAndCommentPredicatesHaveIndependentLifetimes() throws Exception {
+        ActivityFilters.State posts = ActivityFilters.getOrCreate("u/fixture");
+        ActivityFilters.State replies = ActivityFilters.getOrCreate("c/u/fixture");
+        assertTrue(ActivityFilters.select(command("TYPE_IMAGE"), posts));
+        assertTrue(ActivityFilters.select(command("ACT_ARCHIVE"), replies));
+        JSONObject row = ProfilePagesTest.row("abc", 100);
+        assertTrue(ActivityFilters.matchesRecord(replies, row, true, ActivityBadges.Kind.ARCHIVE));
+        assertFalse(ActivityFilters.matchesRecord(replies, row, true, ActivityBadges.Kind.HIDDEN));
+        ActivityFilters.disable(ExtraFeatures.COMMENT_FILTERS);
+        assertTrue(ActivityFilters.getOrCreate("c/u/fixture").isDefault());
+        assertSame(posts, ActivityFilters.getOrCreate("u/fixture"));
+        assertFalse(posts.isDefault());
+        ActivityFilters.clear();
+    }
+
     private static int command(String name) throws Exception {
         Field field = ActivityFilters.class.getDeclaredField(name);
         field.setAccessible(true);

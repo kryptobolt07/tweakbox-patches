@@ -1,7 +1,7 @@
 # Reddit — Restore Deleted Content
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-17`
+- **Updated:** `2026-12-18`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Find public profile activity through Reddit search and optionally show archived profiles, community posts and comments in Reddit’s screens.
@@ -12,6 +12,16 @@
 - **Decisions:** [ADR 0019](../decisions/0019-reddit-archive-recovery-in-native-screens.md), [ADR 0018](../decisions/0018-reddit-settings-home.md)
 
 # Part A — Product
+
+## 2026-12-18 follow-up
+
+Combined build applied with validation on 2649050 and 2649001. On API 35 the native vote targets were disabled on two r/TotalKalesh cards. No vote was sent. This does not verify comment or detail controls. The live comparison exposed different accessibility nodes. Test backlog T-019 retains the remaining comparisons.
+
+At @v2026.49.0, SearchComments uses a single post_ids filter. Match only held archive threads, scan shared link_id pages locally and return search.general.comments. Never send query text or a local cursor to Arctic Shift. At most two additional chunks are scanned per page. Check sparse matches and continuation on device.
+
+Live recovery rechecks session answers after concurrent work, preserves richer cache entries and builds an ID-known missing template from the archive model. Live body edits retain their document and assets. Rebuilt bodies use the markdown and media converters. Archived models are locked and the feed and footer use Reddit’s voting flags. Hidden live rows keep normal voting.
+
+Expanded post filters default on. Profile comment filters default off and use a separate Comments group in profile Feed Options, with independent date, source and community values applied on the next Comments load. The Comments feed has no separate native Feed Options sheet in this build. Archived community templates learned from rows also supply a Post flair submenu. Verify I34–I37 on device. Fixtures cover in-post paging and the late response path.
 
 ## Interaction contract
 
@@ -49,6 +59,10 @@
 | I31 | Open a banned or private community | One quiet line, "Banned community · archived posts" (or Private), above its archived description. No banner, repeated disclaimer or extra row. | — | Reddit's header and feed | No extra fetch | ActivityRecoveryTest and emulator |
 | I32 | Open a live post or a permalink to a deleted comment, such as `/r/AskReddit/comments/1r679nl/comment/o5o2gfo/` | Its deleted and removed comments show the archive's text and author, labelled, in Reddit's own rows. A `DeletedComment` takes the id its first reply or "more replies" row names as parent and is read by id. A slow or refused search of the thread never discards answers by id. | Archive lookups | Reddit's tree, live rows and paging | By-id read within 2.5 s | ThreadRecoveryTest and emulator |
 | I33 | Turn on Find comments Reddit leaves out, then open a post of up to 1,000 comments | Archived comments Reddit no longer lists are added, labelled, after the last reply of a comment whose replies Reddit sent in full, one level deeper, with their own archived replies under them. New first-level comments only when the reply holds the post's whole first level and is not a single comment's thread. Starts off. Larger posts are left as Reddit sends them. | Whole-thread read, once per post and session | Reddit's rows and order | Within 5 s, then cached | ThreadRecoveryTest |
+| I34 | Overlapping replies for a removed comment | Prefer a matching successful recovery over a late placeholder. Keep live edits, rich text and supported media. Grey out archived actions. | session cache on disable | thread identity | I32 deadline | repeated id, conflicting post and live control |
+| I35 | Toggle post and comment filters independently | Disabled means stock menu and no stale predicates. Comments omit post type. Clear search has a small glyph in a full tap area. | disabled state | native sort | next open | menu and filter fixtures, phone |
+| I36 | Search comments on a recovered post | Scope text and paging to that post. Native results, no unrelated thread or live interception. | old query | original post | bounded read | scoped fixture and phone |
+| I37 | Filter an archived community by flair where available | Match the selected flair, reset to all. | paging | sort | next load | two different flairs and reset |
 | I29 | Compare Feed Options on an ordinary profile, recovered profile and closed community | Keep sorts together. Group applicable filters once, show current choices, and let users change or clear them. Omit irrelevant actions and avoid a detached All chip or duplicate Filter heading. | Draft on cancellation | Applied selections and native view switch | No fetch for opening or typing | Compare grouping, apply two constraints, reopen, remove one, reset and inspect results |
 
 ### Native parity checklist
@@ -91,6 +105,9 @@ Only the chosen read operations may change. Filter activity on the device. Reddi
 | `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:48` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
 | `RequestBodyWriteToFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:55` | `class(Lokhttp3/RequestBody;)`, `name(writeTo)`; returns `V` |
 | `ResponseBodyCreateStringFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:63` | `class(Lokhttp3/ResponseBody$Companion;)`, `name(create)`, `call(okhttp3.ResponseBody$Companion.create)`; returns `Lokhttp3/ResponseBody;` |
+| `card` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:12` | `string("PostActionScoreBarElement(linkId=")`, `string(", disableVotingForPcpV2=")` |
+| `footer` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:13` | `string("RplLinkFooterActionBarState(postId=")`, `string(", voteEnabled=")` |
+| `ctor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:20` | `name(<init>)` |
 | `CanDismissOnBackFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:17` | `name(<init>)`, `string("canDismissOnBack")`, `string("canDismissOnBack()Z")` |
 | `FeedOptionsNavigateBackFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:23` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetScreen$sheetHeaderLeading$1$1$1;)`, `name(invoke)`; returns `V` |
 | `FeedOptionsViewModelGetterFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:29` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetScreen;)`; returns `Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetViewModel;` |

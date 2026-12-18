@@ -28,7 +28,7 @@ final class NsfwPolicy {
         return Boolean.FALSE.equals(shown);
     }
 
-    private static boolean allowed() {
+    static boolean allowed() {
         return Boolean.TRUE.equals(shown);
     }
 

@@ -47,7 +47,10 @@ public final class TweakboxSettings {
         if (screen == null) return;
         try {
             if (TweakboxNetwork.signedOutInstalled()) SignedOutCommunity.detach(screen);
-            if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) SettingsPage.dismiss();
+            if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) {
+                NativeSettingsSearch.clear();
+                SettingsPage.dismiss();
+            }
         } catch (RuntimeException | LinkageError unavailable) {
             Log.w(LOG_TAG, "Could not close extra features", unavailable);
         }

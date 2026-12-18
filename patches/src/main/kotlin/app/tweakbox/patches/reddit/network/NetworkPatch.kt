@@ -96,6 +96,14 @@ private fun installSessionAndCachePolicy() {
             return v0
         """
     }
+    replaceSignedOutBridge(ENTRY, "incognito", locals = 1) {
+        """
+            check-cast p0, $SESSION
+            invoke-interface {p0}, $SESSION->isIncognito()Z
+            move-result v0
+            return v0
+        """
+    }
     replaceSignedOutBridge(ENTRY, "sessionId", locals = 1) {
         """
             check-cast p0, $SESSION

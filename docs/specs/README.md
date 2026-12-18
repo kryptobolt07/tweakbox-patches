@@ -19,7 +19,7 @@ One living spec per feature, `docs/specs/<app>-<feature>.md` (or split into `doc
 | [Reddit — Removal Detection](reddit-removal-detection.md) | com.reddit.frontpage | brief | Detect silently removed posts and comments by comparing your signed-in view with the public signed-out view, shown in a Removed list and badges. |
 | [Reddit — Restore Deleted Content](reddit-restore-deleted.md) | com.reddit.frontpage | in-progress | Find public profile activity through Reddit search and optionally show archived profiles, community posts and comments in Reddit’s screens. |
 | [Reddit — Reverse Image Search](reddit-reverse-image-search.md) | com.reddit.frontpage | brief | Quick-win media-menu action opening image posts and gallery slides in Google Lens, Bing, Yandex, or TinEye via Custom Tab. |
-| [Reddit — Search Saved & Lists](reddit-saved-search.md) | com.reddit.frontpage | brief | Search inside your Saved, Upvoted, Downvoted, Hidden, and History lists on-device, starting with Saved. |
+| [Reddit — Search Saved & Lists](reddit-saved-search.md) | com.reddit.frontpage | in-progress | Search indexed Saved posts, comments and recently opened post details on this device. |
 | [Reddit — Signed-Out View](reddit-signed-out-view.md) | com.reddit.frontpage | in-progress | Use public read-only replies for eligible withheld posts and communities inside their native screens. |
 | [Reddit — Hide Update Prompts](reddit-update-prompt.md) | com.reddit.frontpage | in-progress | Keep Google Play's full-screen "Update available" page from opening every time a patched Reddit starts, with a switch to allow it again. |
 <!-- index:end -->

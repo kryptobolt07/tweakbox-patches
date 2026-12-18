@@ -3,6 +3,7 @@ package app.tweakbox.patches.reddit.settings
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.methodCall
+import app.morphe.patcher.util.registersUsed
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
@@ -32,6 +33,7 @@ private object SettingsRowsFingerprint : Fingerprint(
  * implement Reddit's row interface, so the list draws it with every default Reddit gives its rows.
  */
 internal fun installSettingsEntry() {
+    installSettingsSearch()
     val rows = SettingsRowsFingerprint.match()
     val row = rows.method.implementation!!.instructions.firstNotNullOf { instruction ->
         if (instruction.opcode != Opcode.INVOKE_INTERFACE) return@firstNotNullOf null
@@ -90,4 +92,22 @@ private fun implement(entry: ClassDef, name: String, parameters: List<String>, r
     )
     method.addInstructions(0, body)
     return method
+}
+
+/** The registry has already applied session and visibility checks when the settings screen builds its row slots. */
+private fun installSettingsSearch() {
+    val slots = Fingerprint(
+        parameters = listOf("L", "L", "Lkotlin/jvm/functions/Function0;", "L",
+            "L", "Ljava/lang/String;", "Lkotlin/jvm/functions/Function2;", "L", "I", "I"),
+        returnType = "V",
+        filters = listOf(methodCall(definingClass = "Lkotlin/collections/builders/MapBuilder;", name = "build")),
+    ).match()
+    val index = slots.instructionMatches.single().index + 1
+    val result = slots.method.implementation!!.instructions.elementAt(index)
+    require(result.opcode == Opcode.MOVE_RESULT_OBJECT)
+    val register = result.registersUsed.single()
+    slots.method.addInstructions(
+        index + 1,
+        "invoke-static/range {v$register .. v$register}, Lapp/tweakbox/extension/reddit/NativeSettingsSearch;->bind(Ljava/util/Map;)V",
+    )
 }
