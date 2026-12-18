@@ -54,7 +54,6 @@ public final class TweakboxSettings {
                 SignedOutProfile.detach(screen);
             }
             if (USER_SETTINGS_SCREEN.equals(screen.getClass().getName())) {
-                NativeSettingsSearch.clear();
                 SettingsPage.dismiss();
             }
         } catch (RuntimeException | LinkageError unavailable) {

@@ -44,7 +44,6 @@ final class SettingsCategories {
             new Toggle(RECOVERY, "recover_profiles", ExtraFeatures.RECOVER_PROFILES),
             new Toggle(RECOVERY, "feed_filters", ExtraFeatures.FEED_FILTERS),
             new Toggle(RECOVERY, "comment_filters", ExtraFeatures.COMMENT_FILTERS),
-            new Toggle("tweakbox_reddit_settings_title", "settings_search", ExtraFeatures.SETTINGS_SEARCH),
             new Toggle(RECOVERY, "recover_threads", ExtraFeatures.RECOVER_THREADS),
             new Toggle(RECOVERY, "archive", ExtraFeatures.ARCHIVE),
             new Toggle(RECOVERY, "discover_replies", ExtraFeatures.DISCOVER),
@@ -65,7 +64,6 @@ final class SettingsCategories {
         list.addView(areas, new LinearLayout.LayoutParams(-1, -2));
         list.addView(results, new LinearLayout.LayoutParams(-1, -2));
         fillAreas(page, areas);
-        areas.addView(page.toggle("settings_search", ExtraFeatures.SETTINGS_SEARCH));
     }
 
     /** Shows the switches and areas whose names or descriptions contain every word typed, or the areas again. */
@@ -89,7 +87,6 @@ final class SettingsCategories {
             String summary = context.getString(SettingsPage.string(context, toggle.name + "_summary"));
             if (matches(words, title + " " + summary)) found.add(page.toggle(toggle.name, toggle.key));
         }
-        NativeSettingsSearch.append(page, words, found);
         for (View view : found) results.addView(view, new LinearLayout.LayoutParams(-1, -2));
         if (found.isEmpty()) results.addView(SettingsSearch.empty(context), new LinearLayout.LayoutParams(-1, -2));
     }

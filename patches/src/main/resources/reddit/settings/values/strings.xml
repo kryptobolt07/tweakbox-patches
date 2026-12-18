@@ -34,8 +34,6 @@
     <string name="tweakbox_reddit_chat_search_action_back">Back</string>
     <string name="tweakbox_reddit_chat_search_apply">Apply</string>
     <string name="tweakbox_reddit_chat_search_cancel">Cancel</string>
-    <string name="tweakbox_reddit_settings_settings_search">Search Reddit settings</string>
-    <string name="tweakbox_reddit_settings_settings_search_summary">Include Reddit’s settings in Extra features search. Reopen Settings after enabling.</string>
     <string name="tweakbox_reddit_settings_feed_filters">Expanded post filters</string>
     <string name="tweakbox_reddit_settings_feed_filters_summary">Add date, post type and source filters to profile and archived community feeds.</string>
     <string name="tweakbox_reddit_settings_comment_filters">Profile comment filters</string>

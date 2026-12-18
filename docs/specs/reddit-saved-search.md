@@ -19,7 +19,7 @@ Open Extra features → Saved and History. Saved indexes the posts and comments 
 | I01 | Choose Saved or History limit | Bound the local working set per account. No automatic unsave or clearing Reddit history. | excess local rows | newest | next read | boundary and account tests |
 | I02 | Opt into NSFW history | Exclude by default. Respect Reddit settings, purge local mature entries on opt-out. | excluded rows | other history | next read | paired fixture |
 | I03 | Search a list and apply filters | Match title, body, author or community. Date and subreddit combine, type only for posts. Clear restores list. | cursor | active list | local filtering | match and miss, device |
-| I04 | Enable search for normal settings | Find Reddit rows by label, preserve native actions and restore full list on clear. | query on exit | settings | next frame | toggle, query, reset on phone |
+| I04 | Open Reddit Settings, then Extra features | Reddit keeps its native layout. Only Extra features offers patch search. No switch promises a search field on a different screen. | clear or exit restores categories | existing patch preferences | next frame | match a patch, miss a native-only setting, clear and go Back |
 | I05 | Opt into archived opens | Add recovered detail opens only to enabled local lists. Manual Save in History, optional automatic Saved indexing. No writes to Reddit. | new captures stop on disable | prior entries and limits | local queue | verify opened versus prefetched and mature exclusions |
 | I06 | Remove a saved item or clear history in Reddit | Remove only the corresponding local copies after Reddit confirms the change. Keep local-only archived saves and other accounts separate | affected rows | other lists | local queue | successful and rejected replies |
 
@@ -27,17 +27,23 @@ The browser reference uses 20, 100, 500, 1,000, 5,000 and unlimited for history.
 
 ## Implementation and checks
 
+- 2026-12-18 · 2026.50.0 `20261219-010736-61MSr3`. I04 on API 35. The retired switch was absent. Chats matched, Notifications returned no matches and Clear restored the categories. After removing the alias-only test, 188 Reddit tests and 57 tooling tests passed.
+
 - [2026.50.0 port](../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. History clear, Saved and settings entry hooks validated. Extra features opened from native Settings after upgrade. Save, unsave and clear remain user-only tests.
 
 At @v2026.49.0 the native reads are SavedPostsFeedSdui and SavedComments. History correlates AdaptivePDP with PostsByIds, never recording a post from a batch lookup alone. Missing metadata or a wholly cached open can leave gaps. Both indices start off. Limits apply only to the account’s local SQLite rows in no-backup storage. Newest entries win, with 1,000 Saved and 100 History by default when enabled. Search runs off the UI thread with 25 hits per page, using captured previews and the fields Reddit actually supplied. Results deep-link to Reddit. Dates filter by creation time. The web extension’s separate NSFW tab and DOM automation are omitted.
 
-Search Reddit settings adds matching host contributions to Extra features search after reopening Settings. Matching uses preference keys and common aliases. User-visible strings cannot always be read from a Compose slot. Only rows in the current screen's contribution map are eligible.
+Search stays within Extra features. The old host search preference is ignored, including after upgrade. No host row registry is retained.
 
 I05 uses the archive detail marker and the session's cached record. Only an opened post can enter local History or opt-in automatic Saved, with no new archive call. Manual Save on device is also available from History. This does not sync back to Reddit.
 
 I06 observes UpdatePostSaveState and UpdateCommentSaveState with NONE and a successful reply. A native Recent history clear drops only that session's local History, invalidates pending metadata joins and ignores older detail responses. Private browsing is excluded.
 
-I01–I06 pending live end-to-end checks. PersonalListsTest covers projection, route, rating, search predicates and confirmed versus rejected unsaves. The emulator showed the new list page and switches. No preferences were changed.
+I01–I03 and I05–I06 pending live end-to-end checks. PersonalListsTest covers projection, route, rating, search predicates and confirmed versus rejected unsaves. The emulator showed the new list page and switches. No preferences were changed.
+
+## Dead ends
+
+- @v2026.50.0 Searching Reddit preference keys from a different page did not create a search field in Reddit Settings. Matching aliases also could not cover localized labels. Retired the switch and contribution capture. A control promising a surface must be checked on that surface.
 
 ## Shared recovery patch anchors
 

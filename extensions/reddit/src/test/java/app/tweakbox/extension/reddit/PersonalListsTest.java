@@ -60,9 +60,4 @@ public class PersonalListsTest {
         }
     }
 
-    @Test public void nativePreferenceAliases() {
-        assertTrue(NativeSettingsSearch.terms("key_pref_over18").contains("mature"));
-        assertTrue(NativeSettingsSearch.terms("key_pref_default_comment_sort").contains("comment sort"));
-        assertFalse(NativeSettingsSearch.terms("key_pref_light_theme").contains("nsfw"));
-    }
 }

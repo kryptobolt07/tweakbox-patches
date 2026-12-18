@@ -9,7 +9,6 @@ import android.content.SharedPreferences;
  */
 final class ExtraFeatures {
     private static final String FILE = "tweakbox_features";
-    static final String SETTINGS_SEARCH = "settings_search";
     static final String FEED_FILTERS = "feed_filters";
     static final String COMMENT_FILTERS = "comment_filters";
     static final String SEARCH = "chat_search";
@@ -63,7 +62,6 @@ final class ExtraFeatures {
         if (!value && (FEED_FILTERS.equals(key) || COMMENT_FILTERS.equals(key))) ActivityFilters.disable(key);
         if (!value && (PersonalLists.SAVED.equals(key) || PersonalLists.HISTORY.equals(key)
                 || PersonalLists.ADULT.equals(key))) PersonalLists.clear(key);
-        if (!value && SETTINGS_SEARCH.equals(key)) NativeSettingsSearch.clear();
         if (!value && (ARCHIVE.equals(key) || RECOVER_PROFILES.equals(key) || COMMUNITIES.equals(key))) Archive.clear();
         SharedPreferences preferences = preferences();
         if (preferences != null) preferences.edit().putBoolean(key, value).apply();

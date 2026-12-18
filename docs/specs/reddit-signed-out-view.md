@@ -59,6 +59,7 @@ An eligible community or profile can use the same option. Reddit must return a r
 | I13 | Search a normal community, a profile, multiple scopes, or with typed text | Leave Reddit’s normal search and profile recovery alone. Never carry public routing across an account change | Public authorization at account change | Search settings | No extra request | Fixtures + normal community control |
 | I14 | Open a profile from a link or user card | Only a matching Redditor with a nested eligible UnavailableProfile may use the public header. Require the same account id, username and a readable Profile. Show the badge and use read-only Posts and Comments on that screen | Previous screen route | Signed-in session, media settings | One public retry only when withheld | ProfileRouteTest and API 35 |
 | I15 | Leave, switch account, disable the feature, or receive a late reply | Discard obsolete authorization. Ordinary profiles, other tabs and searches keep their signed-in results. Keep Reddit's own response on errors, account blocks, legal restrictions or a minor decision | Active route | Native Back stack | No extra lookups | Negative fixtures and navigation |
+| I16 | Read the Signed-out view setting | Explain that only content Reddit offers signed-out visitors without age verification can open this way. The public view is read-only and the account stays signed in. | — | Existing choice | On open | Check the visible summary and unchanged toggle |
 
 A signal belongs to the requested object. Check each supported union at its defined path before retrying. Never scan arbitrary nested content or replay an unknown operation. The public response must be independently readable and tied to the original target.
 
@@ -178,6 +179,8 @@ A signal belongs to the requested object. Check each supported union at its defi
 - **Calling `RedditAccessTokenOrchestrator.getLoIdAccessToken` via custom `ContinuationImpl` (`@v2026.49.0`):** Hooking `RedditAccessTokenOrchestrator.<init>` at `lastIndex` hit R8's `p0` reuse (`const/4 p0, 0x1`) causing ART `VerifyError` app-wide; even after fixing the hook and extending `ContinuationImpl`, invoking the orchestrator from a raw Java thread timed out after 15s waiting on coroutine/attestation machinery. Calling Reddit's own `POST https://www.reddit.com/auth/v2/oauth/access-token/loid` directly with `R.string.oauth_client_id` returns a fresh 24-hour `loid` JWT in ~180ms with zero session or coroutine side effects.
 
 ## Verification record
+
+- 2026-12-18 · 2026.50.0 `20261219-010736-61MSr3`. I16 on API 35. The setting displayed the public eligibility, age verification, read-only and signed-in account wording without changing the toggle. All seven patches validated on the new universal input and both previous inputs.
 
 - [2026.50.0 port](../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. Post attach now matches the keyed View tag instead of a numeric ID. The eligible profile loaded Posts and Comments with the badge. Back cleared it and the signed-in profile retained Saved and History.
 
