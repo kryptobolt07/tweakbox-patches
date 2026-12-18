@@ -13,10 +13,13 @@ private const val CALLBACK = "Lkotlin/jvm/functions/Function1;"
 private const val CLICK = "Lkotlin/jvm/functions/Function0;"
 private const val LIST_ITEM = "Lcom/reddit/ui/compose/ds/ListItemSize;"
 
+/** Kotlin's singleton field is renamed across builds. Resolve it against the current input. */
+internal fun kotlinUnitField() = Fingerprint(definingClass = "Lkotlin/Unit;", name = "<clinit>").match()
+    .classDef.fields.single { it.type == "Lkotlin/Unit;" }
+
 /** Reddit's own Compose host and design-system components, for every patch that draws Reddit UI. */
 internal fun wireRedditCompose() {
-    val unit = Fingerprint(definingClass = "Lkotlin/Unit;", name = "<clinit>").match()
-        .classDef.fields.single { it.type == "Lkotlin/Unit;" }
+    val unit = kotlinUnitField()
     replaceBridge(COMPOSE, "unit", 1) {
         """
             sget-object v0, $unit
@@ -121,7 +124,7 @@ private object SettingsRowFingerprint : Fingerprint(
     parameters = listOf(
         "Ljava/lang/String;", CLICK, "L", "Z", "Ljava/lang/String;", SLOT, SLOT, "L", "Z", "L", "I", "I",
     ),
-    filters = listOf(methodCall(definingClass = "Lcom/reddit/ui/compose/ds/y;", name = "d")),
+    filters = listOf(methodCall(name = "<init>", parameters = listOf("J", "J", SENTIMENT))),
 )
 
 private fun wireEntryRow(composer: String) {

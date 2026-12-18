@@ -1,8 +1,8 @@
 # Reddit — Hide Update Prompts
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-16`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Keep Google Play's full-screen "Update available" page from opening every time a patched Reddit starts, with a switch to allow it again.
 - **Reference:** none
@@ -69,7 +69,7 @@ No data stored beyond the switch. No network calls are added or removed: Reddit 
 
 | App | Package | APK type (APKMirror / Uptodown) | Pinned versions (validated) | Experimental | Minimum known |
 |---|---|---|---|---|---|
-| Reddit | `com.reddit.frontpage` | APKM | `2026.49.0` | yes | `2026.49.0` |
+| Reddit | `com.reddit.frontpage` | APKM | `2026.50.0`, `2026.49.0` | yes | `2026.49.0` |
 
 ## Fingerprints & hooks
 
@@ -104,7 +104,9 @@ Both of Reddit's update paths (forced and nudged) map Play's answer through one 
 
 ## Verification record
 
-- **Latest run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64): patch applies and validates with the other Reddit patches. A patched emulator install has a different signature, so Play never offers it an in-app update and the hook cannot be seen working there.
+- [2026.50.0 port](../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. Update hooks validated. A real forced-update response remains untested.
+
+- **Previous run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64): patch applies and validates with the other Reddit patches. A patched emulator install has a different signature, so Play never offers it an in-app update and the hook cannot be seen working there.
 - **Not verified:** I01, I02 on a root-mounted phone (next dev build).
 
 ## Known limits

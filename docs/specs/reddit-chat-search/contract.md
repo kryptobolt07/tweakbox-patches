@@ -1,8 +1,8 @@
 # Reddit — Chat Search interaction contract
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-15`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **Summary:** What each action on the search screens must do to the screen, its state and its timing. Written before code, walked on the phone in table order.
 
 This contract follows the [interaction-contract skill](../../../.agents/skills/interaction-contract/SKILL.md) ([ADR 0017](../../decisions/0017-interaction-contracts-before-ui-work.md)). Budgets are measured from the input to the first changed frame, and motion lengths come from the named constants in `ChatSearchMotion` and `ChatSectionPager`. Rows I01 to I08 and I13 to I16 record behaviour that phone testing had to correct before. They stay here so it cannot come back.
@@ -30,3 +30,9 @@ This contract follows the [interaction-contract skill](../../../.agents/skills/i
 | I17 | Leave Slide between chats off and open a global result, then Back | Match the native Chats list → chat route. Chat scales 90→100% and fades in while results enlarge 100→110%. Back shrinks and fades the chat while results return from 110%. Both pivots centred, no horizontal travel. Enable the slide option to restore I04 and I05. Preserve explicit earlier choices. | Motion only | I04 and I05 state, choice across restarts | Critical spring, stiffness 400, scale threshold 0.001 and alpha 0.01. Honour animator scale including zero and I05 capture cap. | ChatRoomMotionTest and paired phone recordings from Chats and search. Compare centre, edges and opacity on both legs |
 | I18 | Open global search before directory sync | First list includes known pins in account order. A stale launcher cannot eat the next tap. | stale owner | active session | no wait for room paging | code review only for missed taps, cold pin list on phone |
 | I19 | Search Media by filename, type or dimensions | Match metadata and captions, preserve aspect and fit even small thumbnails. | scroll | media tab, jump | same as I01 | match and miss fixtures, visual check |
+
+### Compatibility on upgrade
+
+| Action | Expected result | Check |
+|---|---|---|
+| Upgrade in place to 2026.50.0, open Extra features and Chats, then return | Reddit's rows keep their labels, icons and tap targets. Existing choices survive. Search opens once and Back returns to Chats. | Compare the enabled build with the prior installation and check the unselected package separately for unchanged DEX. |

@@ -7,6 +7,7 @@ The single active backlog and "what's next" list (review at 120 lines). Ids (`T-
 ## Active — Reddit Foundation & First Patches
 
 - [ ] **T-001** `[patches]` Replace template example patch with the first real Tweakbox patch, then delete `patches/src/main/kotlin/app/tweakbox/patches/example/`, `extensions/extension/`, `docs/apps/example/`, and `COMPATIBILITY_EXAMPLE*` — *Done when:* first real patch passes L0–L2 and no example code remains.
+- [ ] **T-024** `[reddit]` [2026.50.0 port](journal/2026-12-18-reddit-2026-50-port.md). Validate a separately sourced arm64 APKM before recommending it. On a phone repeat cold pin ordering, room return, settings toggles, recovery filters and scoped profile checks. Retain the earlier device cases below.
 - [ ] **T-023** `[reddit]` [Saved, History and settings search](specs/reddit-saved-search.md) and [chat](specs/reddit-chat-search/contract.md) follow-up. Local list switches and account data left unchanged during profile testing.
   - [ ] I05. Check opt-in archived opens, manual Save on device, automatic saving with History off, disabled controls, prefetch exclusion, mature policy and searchable metadata after restart.
   - [ ] Saved and History I01–I03. With user-enabled switches, verify Saved posts and comments, metadata before and after details, deduplication, limit reduction, restart, private browsing, account switch, NSFW opt-out purge, date/type/community intersections, empty results and deep links. Check whether history misses cached opens. Confirm local copies clear on disable.

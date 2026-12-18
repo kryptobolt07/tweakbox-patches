@@ -1,8 +1,8 @@
 # Reddit — Chat Search hooks
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-14`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **Summary:** Kotlin fingerprints, UI hooks, navigation and the read-only session cache bridge.
 
 ## Fingerprints & hooks
@@ -75,8 +75,8 @@
 | `BubbleTextFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/BubbleHighlight.kt:133` | `ChatSearchHighlight.highlight(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
 | `ChatHomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:50` | `ChatSearch.renderHome(Ljava/lang/Object;Ljava/lang/Object;)V` |
 | `ChatV2HomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:59` | `ChatSearch.renderHome(Ljava/lang/Object;Ljava/lang/Object;)V` |
-| `RemoveScreenFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReturn.kt:30` | `ChatSearch.leaving(Ljava/lang/Object;)V` |
-| `StartBackSwipeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReturn.kt:43` | `ChatSearch.returnsToResults(Ljava/lang/Object;)Z` |
+| `RemoveScreenFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReturn.kt:31` | `ChatSearch.leaving(Ljava/lang/Object;)V` |
+| `StartBackSwipeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReturn.kt:44` | `ChatSearch.returnsToResults(Ljava/lang/Object;)Z` |
 | `titled` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:119` | `ChatSearch.roomTitle(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String` |
 | `builder` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:139` | `ChatSearch.bindViewModel(Ljava/lang/Object;Ljava/lang/Object;)V` |
 | `ChatHeaderActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:253` | `ChatSearch.render(Ljava/lang/Object;Ljava/lang/Object;)V` |

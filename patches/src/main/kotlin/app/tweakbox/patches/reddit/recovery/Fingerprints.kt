@@ -58,7 +58,10 @@ internal object SavedCommentSectionFingerprint : Fingerprint(
 )
 
 /** Native CreditBar Row Composable ("Credit Bar") where trailing-right post status icons render before overflow. */
-internal object CreditBarComposableFingerprint : Fingerprint(
+internal object CreditBarComposableFingerprint : CreditBarFingerprint(listOf("Z", "Z"))
+internal object CreditBarComposableLegacyFingerprint : CreditBarFingerprint(listOf("Z"))
+
+internal open class CreditBarFingerprint(flags: List<String>) : Fingerprint(
     accessFlags = listOf(AccessFlags.PUBLIC, AccessFlags.STATIC, AccessFlags.FINAL),
     returnType = "V",
     strings = listOf("Credit Bar"),
@@ -69,8 +72,8 @@ internal object CreditBarComposableFingerprint : Fingerprint(
                 "Lkotlin/jvm/functions/Function0;", "Lkotlin/jvm/functions/Function0;",
                 "Lkotlin/jvm/functions/Function0;", "Lkotlin/jvm/functions/Function0;",
                 "Lkotlin/jvm/functions/Function0;", "Lkotlin/jvm/functions/Function0;",
-                "L", "Z", "L", "I", "I",
-            ),
+                "L",
+            ) + flags + listOf("L", "I", "I"),
             returnType = "V",
         ),
     ),
@@ -102,11 +105,15 @@ internal object FeedOptionsViewModelInitFingerprint : Fingerprint(
 )
 
 /** Native Feed Options bottom sheet item-tap event handler (handles Sort, Timeframe, and View mode taps). */
-internal object FeedOptionsTapHandlerFingerprint : Fingerprint(
-    name = "emit",
-    parameters = listOf("Ljava/lang/Object;", "L"),
+internal object FeedOptionsTapHandlerFingerprint : FeedTapFingerprint(null, listOf("L", "Ljava/lang/Object;"))
+internal object FeedOptionsTapHandlerLegacyFingerprint : FeedTapFingerprint("emit", listOf("Ljava/lang/Object;", "L"))
+
+internal open class FeedTapFingerprint(methodName: String?, arguments: List<String>) : Fingerprint(
+    name = methodName,
+    parameters = arguments,
     returnType = "Ljava/lang/Object;",
     filters = listOf(
+        fieldAccess(definingClass = FEED_OPTIONS_VM),
         fieldAccess(definingClass = SORT_TYPE, name = "BEST"),
         fieldAccess(definingClass = SORT_TYPE, name = "HOT"),
         fieldAccess(definingClass = SORT_TYPE, name = "NEW"),

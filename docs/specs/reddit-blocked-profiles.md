@@ -1,8 +1,8 @@
 # Reddit — Open Blocked Profiles Directly
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-16`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Let a profile the viewer blocked open without Reddit's "You have blocked" screen, switched on from a checkbox on that screen or from Extra features.
 - **Reference:** none
@@ -72,7 +72,7 @@ One stored switch. No requests are added.
 
 | App | Package | APK type (APKMirror / Uptodown) | Pinned versions (validated) | Experimental | Minimum known |
 |---|---|---|---|---|---|
-| Reddit | `com.reddit.frontpage` | APKM | `2026.49.0` | yes | `2026.49.0` |
+| Reddit | `com.reddit.frontpage` | APKM | `2026.50.0`, `2026.49.0` | yes | `2026.49.0` |
 
 ## Fingerprints & hooks
 
@@ -109,7 +109,9 @@ The profile view model decides the screen as `!continued && profile.isBlocked` i
 
 ## Verification record
 
-- **Latest run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64). The test account has blocked no one, and blocking would change the account, so a local test build forced the screen for every profile. Final build `20261217-004913-cfko0B` opens unblocked profiles unchanged.
+- [2026.50.0 port](../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. Interstitial hook validated. The test account has no blocked target. No account changes made.
+
+- **Previous run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64). The test account has blocked no one, and blocking would change the account, so a local test build forced the screen for every profile. Final build `20261217-004913-cfko0B` opens unblocked profiles unchanged.
 - **Fix (`2026-12-16`):** the first version inserted the decision hook before Reddit's `Boolean.valueOf`, which the "blocked" path reaches by a branch, so with the setting on a really blocked profile still showed the screen. The forced test only took the fall-through path. The hook now replaces that instruction; `dexdump` shows both paths reach it.
 - **Not verified:** X2 with a profile the account really blocked.
 

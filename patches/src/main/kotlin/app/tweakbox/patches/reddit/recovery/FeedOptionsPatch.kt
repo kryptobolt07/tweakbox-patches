@@ -3,6 +3,8 @@ package app.tweakbox.patches.reddit.recovery
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.patch.packageMetadata
+import app.tweakbox.patches.reddit.settings.kotlinUnitField
 import app.tweakbox.patches.reddit.signedout.replaceSignedOutBridge
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
@@ -50,7 +52,10 @@ internal fun installFeedOptionsFilters() {
     }.let { (vmInsns[it] as ReferenceInstruction).reference as FieldReference }
 
     // Resolve menu / group / item types and sort callback from the native tap handler.
-    val tapMatch = FeedOptionsTapHandlerFingerprint.match()
+    // 2026.50 extracts the sort branch into a helper with the continuation first.
+    val tapMatch = if (packageMetadata.versionName == "2026.49.0") {
+        FeedOptionsTapHandlerLegacyFingerprint.match()
+    } else FeedOptionsTapHandlerFingerprint.match()
     val tapMethod = tapMatch.method
     val tapInsns = tapMethod.instructions.toList()
 
@@ -89,7 +94,7 @@ internal fun installFeedOptionsFilters() {
     val onSortMethod = (tapInsns[onSortIdx] as ReferenceInstruction).reference as MethodReference
     val callbackReg = (tapInsns[onSortIdx] as FiveRegisterInstruction).registerC
 
-    // Find vmReg from `iget-object v3, v0, SubredditFeedOptionsBottomSheetViewModel;->v:Li0k0;` before bestConstIdx.
+    // Locate the view model that owns the sort callback.
     val callbackFieldLoadIdx = (bestConstIdx downTo maxOf(0, bestConstIdx - 60)).first { i ->
         val insn = tapInsns[i]
         insn.opcode == Opcode.IGET_OBJECT &&
@@ -100,7 +105,7 @@ internal fun installFeedOptionsFilters() {
     val vmReg = (tapInsns[callbackFieldLoadIdx] as TwoRegisterInstruction).registerB
     val callbackField = (tapInsns[callbackFieldLoadIdx] as ReferenceInstruction).reference as FieldReference
 
-    // Resolve menu (Lt0k0), group (Ls0k0), item (Lr0k0) types from the flattened item-lookup loop right before bestConstIdx.
+    // Resolve menu, group and item types from the flattened item-lookup loop right before bestConstIdx.
     val menuGroupsField = (callbackFieldLoadIdx until bestConstIdx).first { i ->
         val insn = tapInsns[i]
         insn.opcode == Opcode.IGET_OBJECT &&
@@ -135,7 +140,7 @@ internal fun installFeedOptionsFilters() {
         tapInsns[i].opcode == Opcode.INVOKE_VIRTUAL && ref != null && ref.name == "setValue"
     }.let { (tapInsns[it] as ReferenceInstruction).reference as MethodReference }
 
-    // Resolve exact fields & constructors of menuType (Lt0k0), groupType (Ls0k0), itemType (Lr0k0).
+    // Resolve exact fields & constructors of menu, group and item types.
     val menuCtorMatch = Fingerprint(
         definingClass = menuType,
         name = "<init>",
@@ -268,7 +273,7 @@ internal fun installFeedOptionsFilters() {
             invoke-static {v$itemIdReg, v$freeReg, v$vmReg}, $FILTERS->handleTap(ILjava/lang/Object;Ljava/lang/Object;)Z
             move-result v$freeReg
             if-eqz v$freeReg, :tweakbox_native_item
-            sget-object v$freeReg, Lkotlin/Unit;->a:Lkotlin/Unit;
+            sget-object v$freeReg, ${kotlinUnitField()}
             return-object v$freeReg
             :tweakbox_native_item
             iget-object v$freeReg, v$vmReg, $subredditField

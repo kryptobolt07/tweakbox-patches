@@ -1,8 +1,8 @@
 # Reddit — Chat Search implementation and verification
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-15`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **Summary:** Redesign tasks, prototype evidence, offline checks and remaining device tests.
 
 # Part B — Implementation
@@ -11,7 +11,7 @@
 
 | App | Package | APK type | Experimental pin | Device targets |
 |---|---|---|---|---|
-| Reddit | `com.reddit.frontpage` | APKMirror APKM | `2026.49.0` (2649050), min SDK 32 | Universal input for x86_64, arm64-v8a input for the phone |
+| Reddit | `com.reddit.frontpage` | APKMirror APKM | `2026.50.0` (2650001), `2026.49.0` (2649050), min SDK 32 | Universal input for x86_64, arm64-v8a input for the phone |
 
 ## Execution plan
 

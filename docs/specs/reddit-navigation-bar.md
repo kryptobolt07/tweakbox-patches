@@ -1,8 +1,8 @@
 # Reddit — Customize Navigation Bar
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-16`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Choose, order and add tabs in Reddit's bottom navigation bar, including the Chat tab older Reddit versions had.
 - **Reference:** none
@@ -76,7 +76,7 @@ Stores the tab order and which tabs are on. No requests.
 
 | App | Package | APK type (APKMirror / Uptodown) | Pinned versions (validated) | Experimental | Minimum known |
 |---|---|---|---|---|---|
-| Reddit | `com.reddit.frontpage` | APKM | `2026.49.0` | yes | `2026.49.0` |
+| Reddit | `com.reddit.frontpage` | APKM | `2026.50.0`, `2026.49.0` | yes | `2026.49.0` |
 
 ## Fingerprints & hooks
 
@@ -117,7 +117,9 @@ Reddit builds the bar's tab list in one method: it picks tab models, drops nulls
 
 ## Verification record
 
-- **Latest run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64, `-gpu guest`). Setting off: Reddit's bar. On: Chat added, reordered by drag, all eight tabs tried, tab cap, six labelled tabs, Reset. Emulator left with the setting off.
+- [2026.50.0 port](../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. Navigation hook validated. Default Home, Inbox and You navigation worked. Drag and reset remain phone checks.
+
+- **Previous run (`2026-12-16`):** `2026.49.0` emulator (API 35, x86_64, `-gpu guest`). Setting off: Reddit's bar. On: Chat added, reordered by drag, all eight tabs tried, tab cap, six labelled tabs, Reset. Emulator left with the setting off.
 - **Not verified:** the phone.
 
 ## Known limits
