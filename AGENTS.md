@@ -34,6 +34,7 @@ Use [.agents/skills](.agents/skills) for shared workflows. Read the relevant `SK
 | Feature brief → living spec | `docs/specs/README.md` |
 | Active backlog | `docs/TODO.md` |
 | Architecture decisions (ADRs) | `docs/decisions/README.md` |
+| Port an app version | [Port an app](.agents/skills/port-app/SKILL.md) |
 | Build & verify workflow | [Verify loop](.agents/skills/verify-loop/SKILL.md) · [Full guide](docs/guides/verify-loop.md) |
 | Plan UI behaviour before coding | [Interaction contract](.agents/skills/interaction-contract/SKILL.md) |
 | Spec a Reddit Tweaks feature | [Reddit feature spec](.agents/skills/reddit-feature-spec/SKILL.md) |
