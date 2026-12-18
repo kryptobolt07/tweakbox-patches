@@ -39,6 +39,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+      # The check task also builds a bundle with the previous version. Only publish the release build.
+      - name: Clear pre-release build outputs
+        run: ./gradlew :patches:clean --no-daemon
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
       # Semantic release runs its own Gradle build command.
       # Only dev and main branch will generate a release as specified by .releaserc
       - name: Release
