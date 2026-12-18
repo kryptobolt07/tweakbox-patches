@@ -42,12 +42,21 @@ final class RecoveryInterceptor implements Interceptor {
     private static final long MAX_REPLY_BYTES = 8L * 1024 * 1024;
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
-    private static final ExecutorService WORK = new java.util.concurrent.ThreadPoolExecutor(0, 6, 30, TimeUnit.SECONDS,
-            new java.util.concurrent.SynchronousQueue<>(), runnable -> {
-        Thread thread = new Thread(runnable, "tweakbox-recover");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ExecutorService WORK = workers();
+
+    /** Absorb one short burst of overlapping detail and comment reads without unbounded work. */
+    private static ExecutorService workers() {
+        final int concurrency = 6;
+        java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(
+                concurrency, concurrency, 30, TimeUnit.SECONDS,
+                new java.util.concurrent.ArrayBlockingQueue<>(concurrency), runnable -> {
+                    Thread thread = new Thread(runnable, "tweakbox-recover");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
     private static final Set<String> SHAPED = Collections.synchronizedSet(new HashSet<>());
 
     static boolean isolatedRead(String op) {
@@ -67,10 +76,12 @@ final class RecoveryInterceptor implements Interceptor {
         }
         if (PersonalListCapture.enabled(op)) {
             String owner = PersonalLists.owner();
+            if (owner == null) return route(chain, request, op);
+            long revision = PersonalLists.historyRevision();
             Object[] read = readVariables(request, op);
             request = (Request) read[0];
             Response response = route(chain, request, op);
-            PersonalListCapture.observe(owner, op, (JSONObject) read[1], response);
+            PersonalListCapture.observe(owner, op, (JSONObject) read[1], response, revision);
             return response;
         }
         return route(chain, request, op);

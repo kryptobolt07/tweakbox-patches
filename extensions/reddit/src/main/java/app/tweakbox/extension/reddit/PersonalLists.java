@@ -23,6 +23,23 @@ final class PersonalLists {
     private static final Map<String, Long> opened = new LinkedHashMap<>();
     private static SQLiteDatabase database;
     private static long lastStamp;
+    private static volatile long historyRevision;
+
+    static long historyRevision() { return historyRevision; }
+
+    static synchronized void historyCleared(String owner) {
+        if (owner == null) return;
+        if (owner.equals(account)) {
+            historyRevision++;
+            posts.clear();
+            opened.clear();
+        }
+        execute(() -> db().delete("entries", "owner=? AND list=?", new String[]{owner, HISTORY}));
+    }
+
+    static void unsaved(String owner, String id) {
+        execute(() -> db().delete("entries", "owner=? AND list=? AND id=?", new String[]{owner, SAVED, id}));
+    }
 
     private PersonalLists() {}
 
@@ -31,6 +48,7 @@ final class PersonalLists {
         if (java.util.Objects.equals(next, account)) return;
         posts.clear();
         opened.clear();
+        historyRevision++;
         account = next;
     }
 
@@ -60,8 +78,13 @@ final class PersonalLists {
         return database = db;
     }
 
-    static synchronized void detail(String owner, String id, ListRecord info) {
-        if (owner == null || !owner.equals(account) || !ExtraFeatures.read(HISTORY) || id == null) return;
+    static synchronized void archivedOpen(String owner, ListRecord row, long revision) {
+        if (revision == historyRevision && ExtraFeatures.read(HISTORY))
+            store(owner, HISTORY, java.util.Collections.singletonList(row), false);
+    }
+
+    static synchronized void detail(String owner, String id, ListRecord info, long revision) {
+        if (revision != historyRevision || owner == null || !owner.equals(account) || !ExtraFeatures.read(HISTORY) || id == null) return;
         if (info != null) {
             if (info.adult && (!ExtraFeatures.read(ADULT) || !NsfwPolicy.allowed())) return;
             posts.put(id, info);
@@ -108,7 +131,7 @@ final class PersonalLists {
     static synchronized void clear(String key) {
         boolean adult = ADULT.equals(key);
         String list = adult ? HISTORY : key;
-        if (HISTORY.equals(list)) { posts.clear(); opened.clear(); }
+        if (HISTORY.equals(list)) { historyRevision++; posts.clear(); opened.clear(); }
         execute(() -> db().delete("entries", adult ? "list=? AND adult=1" : "list=?", new String[]{list}));
     }
 

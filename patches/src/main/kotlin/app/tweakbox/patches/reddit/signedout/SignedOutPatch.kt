@@ -36,7 +36,7 @@ private object SignedOutResources
 @Suppress("unused")
 val signedOutViewPatch = patch(
     name = "View posts signed out",
-    description = "Loads eligible mature posts and communities from Reddit's public signed-out view, view only and inside their normal screens, and hides the mature banner.",
+    description = "Loads eligible mature posts, communities and profiles from Reddit's public signed-out view, view only and inside their normal screens, and hides the mature banner.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
@@ -55,6 +55,9 @@ val signedOutViewPatch = patch(
         wireNetworkAndCache()
         wirePostDetailLifecycle()
         wireCommunityScreen()
+        ProfileDetailsInitFingerprint.match().method.addInstruction(
+            1, "invoke-static {p0, p1}, Lapp/tweakbox/extension/reddit/SignedOutProfile;->created(Ljava/lang/Object;Landroid/os/Bundle;)V",
+        )
         wireSessionAndLinks()
         wireMatureBanner()
         wireReplyBar()

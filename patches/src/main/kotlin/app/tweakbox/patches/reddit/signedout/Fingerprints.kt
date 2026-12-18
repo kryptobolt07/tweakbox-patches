@@ -27,6 +27,11 @@ internal object UpdateCachedLinkFingerprint : Fingerprint(
     ),
 )
 
+internal object ProfileDetailsInitFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/profile/ui/screens/detail/ProfileDetailsScreen;",
+    name = "<init>", parameters = listOf("Landroid/os/Bundle;"), returnType = "V",
+)
+
 /** Native Post Detail screen Bundle constructor (`PostDetailPagerScreen.<init>(Bundle)`). */
 internal object PostDetailPagerInitFingerprint : Fingerprint(
     definingClass = POST_DETAIL_PAGER_SCREEN,

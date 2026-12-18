@@ -10,7 +10,7 @@
 
 ## Scope
 
-Open Extra features → Saved and History. Saved indexes the posts and comments Reddit returns while browsing those tabs. History matches a detail page to its post metadata in either arrival order. There is no background account export. Results are local snapshots, so old unsaves and clearing Reddit history do not automatically remove these copies. Turn off either index to remove that list for all accounts. Upvoted, Downvoted and Hidden remain future work.
+Open Extra features → Saved and History. Saved indexes the posts and comments Reddit returns while browsing those tabs. History matches a detail page to its post metadata in either arrival order. There is no background account export. This install observes confirmed unsaves and local history clears. Changes on another device can leave stale copies. Turn off either index to remove that list for all accounts. Upvoted, Downvoted and Hidden remain future work.
 
 ## Interaction contract
 
@@ -21,6 +21,7 @@ Open Extra features → Saved and History. Saved indexes the posts and comments 
 | I03 | Search a list and apply filters | Match title, body, author or community. Date and subreddit combine, type only for posts. Clear restores list. | cursor | active list | local filtering | match and miss, device |
 | I04 | Enable search for normal settings | Find Reddit rows by label, preserve native actions and restore full list on clear. | query on exit | settings | next frame | toggle, query, reset on phone |
 | I05 | Opt into archived opens | Add recovered detail opens only to enabled local lists. Manual Save in History, optional automatic Saved indexing. No writes to Reddit. | new captures stop on disable | prior entries and limits | local queue | verify opened versus prefetched and mature exclusions |
+| I06 | Remove a saved item or clear history in Reddit | Remove only the corresponding local copies after Reddit confirms the change. Keep local-only archived saves and other accounts separate | affected rows | other lists | local queue | successful and rejected replies |
 
 The browser reference uses 20, 100, 500, 1,000, 5,000 and unlimited for history. A local Saved limit cannot increase Reddit's server retention. Keep private lists off third-party services.
 
@@ -30,7 +31,11 @@ At @v2026.49.0 the native reads are SavedPostsFeedSdui and SavedComments. Histor
 
 Search Reddit settings adds matching host contributions to Extra features search after reopening Settings. Matching uses preference keys and common aliases. User-visible strings cannot always be read from a Compose slot. Only rows in the current screen's contribution map are eligible.
 
-I01–I04 pending live end-to-end checks. PersonalListsTest covers projection, route, rating and search predicates. The emulator showed the new list page and switches. No preferences were changed.
+I05 uses the archive detail marker and the session's cached record. Only an opened post can enter local History or opt-in automatic Saved, with no new archive call. Manual Save on device is also available from History. This does not sync back to Reddit.
+
+I06 observes UpdatePostSaveState and UpdateCommentSaveState with NONE and a successful reply. A native Recent history clear drops only that session's local History, invalidates pending metadata joins and ignores older detail responses. Private browsing is excluded.
+
+I01–I06 pending live end-to-end checks. PersonalListsTest covers projection, route, rating, search predicates and confirmed versus rejected unsaves. The emulator showed the new list page and switches. No preferences were changed.
 
 ## Shared recovery patch anchors
 
@@ -49,20 +54,27 @@ I01–I04 pending live end-to-end checks. PersonalListsTest covers projection, r
 | `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:139` | `name(<init>)` |
 | `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:152` | `name(<init>)` |
 | `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:164` | `name(<init>)` |
-| `SearchPostsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:8` | `name(name)`, `string("SearchPosts")`; returns `Ljava/lang/String;` |
-| `SearchCommentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:15` | `name(name)`, `string("SearchComments")`; returns `Ljava/lang/String;` |
-| `SavedCommentMetadataRowFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:33` | `string("saved_comment_metadata_row")`; returns `V` |
-| `SavedCommentSectionFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:46` | `string("saved_comment_section_layout")` |
-| `CreditBarComposableFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:51` | `string("Credit Bar")`; returns `V` |
-| `FeedCreditBarWrapperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:70` | `field(Lcom/reddit/feeds/impl/ui/converters/FeedCreditBarSurface;:Profile)`, `field(Lcom/reddit/ui/compose/ds/CreditBarActionPlacement;:Trailing)`; returns `V` |
-| `CreditBarModerationTintFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:80` | returns `J` |
-| `FeedOptionsViewModelInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:87` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetViewModel;)`, `name(<init>)`; returns `V` |
-| `FeedOptionsTapHandlerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:95` | `name(emit)`, `field(Lcom/reddit/listing/model/sort/SortType;:BEST)`, `field(Lcom/reddit/listing/model/sort/SortType;:HOT)`, `field(Lcom/reddit/listing/model/sort/SortType;:NEW)`, `field(Lcom/reddit/listing/common/ListingViewMode;:CARD)`; returns `Ljava/lang/Object;` |
-| `MetadataCellMapperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:113` | `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:PINNED)`, `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:LOCKED)`, `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:REMOVED)` |
+| `HistoryClearFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:8` | `class(Lcom/reddit/feeds/impl/data/RedditRecentPostHistory$clear$2;)`, `name(invokeSuspend)`, `string("news_returned_post_ids_v1")`, `call(java.util.AbstractCollection.clear)`, `call(com.reddit.session.Session.isIncognito)` |
+| `SearchPostsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:18` | `name(name)`, `string("SearchPosts")`; returns `Ljava/lang/String;` |
+| `SearchCommentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:25` | `name(name)`, `string("SearchComments")`; returns `Ljava/lang/String;` |
+| `SavedCommentMetadataRowFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:43` | `string("saved_comment_metadata_row")`; returns `V` |
+| `SavedCommentSectionFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:56` | `string("saved_comment_section_layout")` |
+| `CreditBarComposableFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:61` | `string("Credit Bar")`; returns `V` |
+| `FeedCreditBarWrapperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:80` | `field(Lcom/reddit/feeds/impl/ui/converters/FeedCreditBarSurface;:Profile)`, `field(Lcom/reddit/ui/compose/ds/CreditBarActionPlacement;:Trailing)`; returns `V` |
+| `CreditBarModerationTintFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:90` | returns `J` |
+| `FeedOptionsViewModelInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:97` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetViewModel;)`, `name(<init>)`; returns `V` |
+| `FeedOptionsTapHandlerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:105` | `name(emit)`, `field(Lcom/reddit/listing/model/sort/SortType;:BEST)`, `field(Lcom/reddit/listing/model/sort/SortType;:HOT)`, `field(Lcom/reddit/listing/model/sort/SortType;:NEW)`, `field(Lcom/reddit/listing/common/ListingViewMode;:CARD)`; returns `Ljava/lang/Object;` |
+| `MetadataCellMapperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:123` | `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:PINNED)`, `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:LOCKED)`, `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:REMOVED)` |
 | `HeaderStateToStringFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:23` | `name(toString)`, `string("SubredditHeaderState(displayName=")`, `string(", showJoinButton=")`; returns `Ljava/lang/String;` |
 | `JoinButtonStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:31` | `class(Lcom/reddit/subscriptions/state/SubscriptionViewModel$viewState$1$1$1;)`, `name(invokeSuspend)`, `call(kotlin.jvm.internal.Intrinsics.areEqual)`, `field(Lcom/reddit/subscriptions/JoinButtonState;:GONE)` |
 | `constructor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:66` | `name(<init>)` |
 | `CommunityRouteFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ProfileCommunityRoute.kt:13` | returns `V` |
 | `getLinkId` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/RecoveryBadges.kt:214` | `name(getLinkId)`; returns `Ljava/lang/String;` |
 | `constructors` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/RecoveryIndicators.kt:27` | `name(<init>)`, `field(Ljava/util/List;)` |
+
+### Hooks & extension bridges (from Kotlin)
+
+| Fingerprint | Source | Extension calls |
+|---|---|---|
+| `HistoryClearFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/RecoveryPatch.kt:35` | `SignedOutEntry.historyCleared(Ljava/lang/Object;)V` |
 <!-- code-ref:end -->

@@ -13,26 +13,47 @@ final class PersonalListCapture {
     private PersonalListCapture() {}
 
     static boolean enabled(String op) {
-        if ("SavedPostsFeedSdui".equals(op) || "SavedComments".equals(op)) return ExtraFeatures.read(PersonalLists.SAVED);
-        return ("AdaptivePDP".equals(op) || "PostsByIds".equals(op) || "AdaptivePDPFull".equals(op)
+        if ("SavedPostsFeedSdui".equals(op) || "SavedComments".equals(op)
+                || "UpdatePostSaveState".equals(op) || "UpdateCommentSaveState".equals(op)) return ExtraFeatures.read(PersonalLists.SAVED);
+        if ("PostsByIds".equals(op)) return ExtraFeatures.read(PersonalLists.HISTORY);
+        return ("AdaptivePDP".equals(op) || "AdaptivePDPFull".equals(op)
                 || "AdaptivePDPTruncated".equals(op)) && (ExtraFeatures.read(PersonalLists.HISTORY)
                 || ExtraFeatures.read(PersonalLists.ARCHIVED) && ExtraFeatures.read(PersonalLists.AUTO_SAVE)
                 && ExtraFeatures.read(PersonalLists.SAVED));
     }
 
-    static void observe(String owner, String op, JSONObject vars, Response response) {
+    static String unsavedId(String op, JSONObject vars, JSONObject data) {
+        boolean comment = "UpdateCommentSaveState".equals(op);
+        if (!comment && !"UpdatePostSaveState".equals(op)) return null;
+        JSONObject input = vars.optJSONObject("input");
+        JSONObject result = data.optJSONObject(comment ? "updateCommentSaveState" : "updatePostSaveState");
+        if (input == null || !"NONE".equals(input.optString("saveState")) || result == null
+                || !result.optBoolean("ok") || !result.isNull("errors")
+                && (result.optJSONArray("errors") == null || result.optJSONArray("errors").length() > 0)) return null;
+        String id = input.optString(comment ? "commentId" : "postId");
+        return id.matches(comment ? "t1_[a-z0-9]{1,13}" : "t3_[a-z0-9]{1,13}") ? id : null;
+    }
+
+    static void observe(String owner, String op, JSONObject vars, Response response, long revision) {
         if (owner == null || vars == null || !owner.equals(PersonalLists.owner())) return;
         try {
             JSONObject reply = RecoveryInterceptor.readJson(response);
             JSONObject data = reply == null ? null : reply.optJSONObject("data");
-            if (data == null || reply.has("errors")) return;
+            if (data == null || !reply.isNull("errors")
+                    && (reply.optJSONArray("errors") == null || reply.optJSONArray("errors").length() != 0)) return;
+            if (op.startsWith("Update")) {
+                String id = unsavedId(op, vars, data);
+                if (id != null) PersonalLists.unsaved(owner, id);
+                return;
+            }
             if ("PostsByIds".equals(op)) {
+                if (revision != PersonalLists.historyRevision()) return;
                 JSONArray posts = data.optJSONArray("postsInfoByIds");
                 for (int i = 0; posts != null && i < posts.length(); i++) {
                     JSONObject node = posts.optJSONObject(i);
                     if (node == null || node.optBoolean("tweakboxArchive")) continue;
                     ListRecord row = ListRecord.history(node);
-                    if (row != null) PersonalLists.detail(owner, row.id, row);
+                    if (row != null) PersonalLists.detail(owner, row.id, row, revision);
                 }
             } else if (op.startsWith("AdaptivePDP")) {
                 JSONObject post = data.optJSONObject("postInfoById");
@@ -45,11 +66,10 @@ final class PersonalListCapture {
                         if (raw == null || !ThreadRecovery.allowed(raw) || !NsfwPolicy.visible(raw)) return;
                         ListRecord row = ListRecord.archived(raw);
                         if (row == null || !id.equals(row.id) || row.adult && !NsfwPolicy.allowed()) return;
-                        List<ListRecord> rows = java.util.Collections.singletonList(row);
-                        if (ExtraFeatures.read(PersonalLists.HISTORY)) PersonalLists.store(owner, PersonalLists.HISTORY, rows, false);
+                        PersonalLists.archivedOpen(owner, row, revision);
                         if (ExtraFeatures.read(PersonalLists.AUTO_SAVE) && ExtraFeatures.read(PersonalLists.SAVED))
-                            PersonalLists.store(owner, PersonalLists.SAVED, rows, false);
-                    } else PersonalLists.detail(owner, id, null);
+                            PersonalLists.store(owner, PersonalLists.SAVED, java.util.Collections.singletonList(row), false);
+                    } else PersonalLists.detail(owner, id, null, revision);
                 }
             } else {
                 boolean comments = "SavedComments".equals(op);

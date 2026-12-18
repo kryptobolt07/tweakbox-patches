@@ -1,5 +1,6 @@
 package app.tweakbox.extension.reddit;
 
+import org.json.JSONObject;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,6 +29,16 @@ enum SignedOutReply {
         Matcher reason = REASON.matcher(body);
         if (!reason.find(withheld.end())) return UNEXPLAINED;
         return reason(reason.group(1));
+    }
+
+    static JSONObject header(String json, String field) {
+        try {
+            JSONObject root = new JSONObject(json);
+            if (!root.isNull("errors") && (root.optJSONArray("errors") == null || root.getJSONArray("errors").length() > 0)) return null;
+            return root.getJSONObject("data").getJSONObject(field);
+        } catch (org.json.JSONException invalid) {
+            return null;
+        }
     }
 
     static SignedOutReply reason(String reason) {

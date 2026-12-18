@@ -41,6 +41,25 @@ public class PersonalListsTest {
         assertFalse(ExtraFeatures.startsOn(PersonalLists.AUTO_SAVE));
     }
 
+    @Test public void onlyConfirmedUnsavesRemoveTheMatchingKind() throws Exception {
+        for (boolean comment : new boolean[]{true, false}) {
+            String op = comment ? "UpdateCommentSaveState" : "UpdatePostSaveState";
+            String id = comment ? "t1_xyz" : "t3_abc";
+            JSONObject input = new JSONObject().put(comment ? "commentId" : "postId", id).put("saveState", "NONE");
+            JSONObject vars = new JSONObject().put("input", input);
+            JSONObject result = new JSONObject().put("ok", true).put("errors", new JSONArray());
+            JSONObject data = new JSONObject().put(comment ? "updateCommentSaveState" : "updatePostSaveState", result);
+            assertEquals(id, PersonalListCapture.unsavedId(op, vars, data));
+            result.put("ok", false);
+            assertNull(PersonalListCapture.unsavedId(op, vars, data));
+            result.put("ok", true).put("errors", new JSONArray().put("denied"));
+            assertNull(PersonalListCapture.unsavedId(op, vars, data));
+            result.remove("errors");
+            input.put("saveState", "SAVED");
+            assertNull(PersonalListCapture.unsavedId(op, vars, data));
+        }
+    }
+
     @Test public void nativePreferenceAliases() {
         assertTrue(NativeSettingsSearch.terms("key_pref_over18").contains("mature"));
         assertTrue(NativeSettingsSearch.terms("key_pref_default_comment_sort").contains("comment sort"));

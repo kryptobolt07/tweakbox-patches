@@ -1,7 +1,7 @@
 # Reddit — Chat Speed
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-17`
+- **Updated:** `2026-12-18`
 - **Verified:** `2026.49.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Shorten the wait after joining or creating a chat and include cached pins in the first Chats page.
@@ -83,6 +83,7 @@ Experimental Reddit 2026.49.0 APKM, builds 2649050 and 2649001.
 | X3 | Faster first send and earlier pins under user load | L3 | T-022 | Pending |
 
 ## Verification record
+- 2026-12-18. Applied with Chat Search and Signed-Out View on both 2026.49.0 APKMs. Search has its own initial pin ordering check in T-023. Joining, creating and sending remain user-only checks in T-022.
 
 - Combined validation passed on 2649050 (`20261218-010529-XwIro3`, installed on the emulator) and 2649001 (`20261218-010540-wQ9uZT`). The older build also validated standalone (`20261218-005957-eSGx6e`).
 

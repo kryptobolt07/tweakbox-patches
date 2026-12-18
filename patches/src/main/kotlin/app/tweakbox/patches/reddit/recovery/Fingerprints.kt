@@ -5,6 +5,16 @@ import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.methodCall
 import com.android.tools.smali.dexlib2.AccessFlags
 
+internal object HistoryClearFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/feeds/impl/data/RedditRecentPostHistory\$clear\$2;",
+    name = "invokeSuspend",
+    strings = listOf("news_returned_post_ids_v1"),
+    filters = listOf(
+        methodCall(definingClass = "Ljava/util/AbstractCollection;", name = "clear"),
+        methodCall(definingClass = "Lcom/reddit/session/Session;", name = "isIncognito"),
+    ),
+)
+
 internal object SearchPostsFingerprint : Fingerprint(
     name = "name",
     parameters = emptyList(),
