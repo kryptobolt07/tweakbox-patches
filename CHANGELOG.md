@@ -1,3 +1,9 @@
+## [1.2.0-dev.4](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.3...v1.2.0-dev.4) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* keep search in Extra features and clarify signed-out viewing ([8419c52](https://github.com/kryptobolt07/tweakbox-patches/commit/8419c52efaec0819ca6b6e9052fc6934714c580b))
+
 ## [1.2.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.2...v1.2.0-dev.3) (2026-12-18)
 
 ### ✨ New Features
