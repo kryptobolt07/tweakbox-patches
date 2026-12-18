@@ -1,6 +1,5 @@
 package app.tweakbox.extension.reddit;
 
-import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.util.Log;
@@ -16,7 +15,6 @@ import java.util.concurrent.Executors;
 final class PersonalLists {
     static final String SAVED = "saved_index", HISTORY = "history_index", ADULT = "history_adult";
     static final String ARCHIVED = "index_archived", AUTO_SAVE = "save_archived";
-    static final int[] LIMITS = {20, 100, 500, 1000, 5000, 0};
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static volatile String account;
     private static final Map<String, ListRecord> posts = new LinkedHashMap<>();
@@ -54,12 +52,6 @@ final class PersonalLists {
 
     static String owner() { return account; }
 
-    static int limit(String list) {
-        Context context = AppContext.get();
-        return context == null ? 100 : context.getSharedPreferences("tweakbox_list_limits", 0)
-                .getInt(list, SAVED.equals(list) ? 1000 : 100);
-    }
-
     static void execute(Runnable work) {
         IO.execute(() -> {
             try { work.run(); }
@@ -79,14 +71,14 @@ final class PersonalLists {
     }
 
     static synchronized void archivedOpen(String owner, ListRecord row, long revision) {
-        if (revision == historyRevision && ExtraFeatures.read(HISTORY))
+        if (revision == historyRevision && PersonalListOptions.enabled(owner, HISTORY))
             store(owner, HISTORY, java.util.Collections.singletonList(row), false);
     }
 
     static synchronized void detail(String owner, String id, ListRecord info, long revision) {
-        if (revision != historyRevision || owner == null || !owner.equals(account) || !ExtraFeatures.read(HISTORY) || id == null) return;
+        if (revision != historyRevision || owner == null || !owner.equals(account) || !PersonalListOptions.enabled(owner, HISTORY) || id == null) return;
         if (info != null) {
-            if (info.adult && (!ExtraFeatures.read(ADULT) || !NsfwPolicy.allowed())) return;
+            if (info.adult && (!PersonalListOptions.enabled(owner, ADULT) || !NsfwPolicy.allowed())) return;
             posts.put(id, info);
         } else opened.put(id, System.currentTimeMillis());
         if (posts.size() > 100) posts.remove(posts.keySet().iterator().next());
@@ -97,9 +89,9 @@ final class PersonalLists {
     }
 
     static void store(String owner, String list, List<ListRecord> rows, boolean older) {
-        if (rows.isEmpty()) return;
+        if (owner == null || rows.isEmpty()) return;
         execute(() -> {
-            if (!owner.equals(account) || !ExtraFeatures.read(list)) return;
+            if (!owner.equals(account) || !PersonalListOptions.enabled(owner, list)) return;
             SQLiteDatabase db = db();
             db.beginTransaction();
             try {
@@ -109,8 +101,9 @@ final class PersonalLists {
                         + ("COMMENT".equals(rows.get(0).type) ? "=" : "<>") + "'COMMENT'", new String[]{owner, list})) {
                     if (c.moveToFirst() && !c.isNull(0)) stamp = c.getLong(0) - 1;
                 }
+                boolean allowAdult = !HISTORY.equals(list) || PersonalListOptions.enabled(owner, ADULT) && NsfwPolicy.allowed();
                 for (ListRecord row : rows) {
-                    if (row.adult && HISTORY.equals(list) && (!ExtraFeatures.read(ADULT) || !NsfwPolicy.allowed())) continue;
+                    if (row.adult && !allowAdult) continue;
                     db.execSQL("INSERT OR " + (older ? "IGNORE" : "REPLACE") + " INTO entries VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                             new Object[]{owner,list,row.id,row.post,row.title,row.author,row.community,row.type,
                                     row.preview,row.created,row.adult ? 1 : 0,stamp--});
@@ -122,22 +115,23 @@ final class PersonalLists {
     }
 
     static void trim(String owner, String list) {
-        int max = limit(list);
+        int max = PersonalListOptions.limit(owner, list);
         if (max == 0 || owner == null) return;
         db().execSQL("DELETE FROM entries WHERE rowid IN (SELECT rowid FROM entries WHERE owner=? AND list=?"
                 + " ORDER BY stamp DESC LIMIT -1 OFFSET ?)", new Object[]{owner,list,max});
     }
 
-    static synchronized void clear(String key) {
+    static synchronized void clear(String owner, String key) {
         boolean adult = ADULT.equals(key);
         String list = adult ? HISTORY : key;
         if (HISTORY.equals(list)) { historyRevision++; posts.clear(); opened.clear(); }
-        execute(() -> db().delete("entries", adult ? "list=? AND adult=1" : "list=?", new String[]{list}));
+        execute(() -> db().delete("entries", "owner=? AND list=?" + (adult ? " AND adult=1" : ""),
+                new String[]{owner, list}));
     }
 
     static void scan(String owner, String list, java.util.function.Consumer<ListRecord> visitor) {
-        if (owner == null || !owner.equals(account) || !ExtraFeatures.read(list)) return;
-        boolean adult = HISTORY.equals(list) ? ExtraFeatures.read(ADULT) && NsfwPolicy.allowed() : !NsfwPolicy.hidden();
+        if (owner == null || !owner.equals(account) || !PersonalListOptions.enabled(owner, list)) return;
+        boolean adult = HISTORY.equals(list) ? PersonalListOptions.enabled(owner, ADULT) && NsfwPolicy.allowed() : !NsfwPolicy.hidden();
         try (Cursor c = db().rawQuery("SELECT id,post,title,author,sub,kind,preview,created,adult FROM entries"
                 + " WHERE owner=? AND list=?" + (adult ? "" : " AND adult=0") + " ORDER BY stamp DESC",
                 new String[]{owner,list})) {

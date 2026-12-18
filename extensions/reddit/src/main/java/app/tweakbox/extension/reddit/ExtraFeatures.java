@@ -60,8 +60,6 @@ final class ExtraFeatures {
         bind(context);
         KNOWN.put(key, value);
         if (!value && (FEED_FILTERS.equals(key) || COMMENT_FILTERS.equals(key))) ActivityFilters.disable(key);
-        if (!value && (PersonalLists.SAVED.equals(key) || PersonalLists.HISTORY.equals(key)
-                || PersonalLists.ADULT.equals(key))) PersonalLists.clear(key);
         if (!value && (ARCHIVE.equals(key) || RECOVER_PROFILES.equals(key) || COMMUNITIES.equals(key))) Archive.clear();
         SharedPreferences preferences = preferences();
         if (preferences != null) preferences.edit().putBoolean(key, value).apply();

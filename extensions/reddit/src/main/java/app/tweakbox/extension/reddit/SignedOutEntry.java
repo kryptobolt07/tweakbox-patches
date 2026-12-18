@@ -37,10 +37,11 @@ public final class SignedOutEntry {
 
     public static void historyCleared(Object session) {
         try {
-            if (!ExtraFeatures.read(PersonalLists.HISTORY) || session == null || incognito(session)
+            if (session == null || incognito(session)
                     || isSessionLoggedOut(session)) return;
             Object id = sessionId(session);
-            if (id != null) PersonalLists.historyCleared(ArchiveStore.digest(id.toString()));
+            String owner = id == null ? null : ArchiveStore.digest(id.toString());
+            if (PersonalListOptions.enabled(owner, PersonalLists.HISTORY)) PersonalLists.historyCleared(owner);
         } catch (RuntimeException | LinkageError failure) {
             android.util.Log.w("Tweakbox", "Local history clear unavailable");
         }

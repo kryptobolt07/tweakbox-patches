@@ -60,4 +60,23 @@ public class PersonalListsTest {
         }
     }
 
+    @Test public void limitsAndSwitchesAreIsolatedAndStaleActionsCannotMoveBetweenAccounts() {
+        String saved = PersonalLists.SAVED, history = PersonalLists.HISTORY;
+        assertNotEquals(PersonalListOptions.scoped("a", saved), PersonalListOptions.scoped("b", saved));
+        assertNotEquals(PersonalListOptions.scoped("a", saved), PersonalListOptions.scoped("a", history));
+        assertFalse(PersonalListOptions.canChange(null, null, true));
+        assertFalse(PersonalListOptions.canChange("a", "b", true));
+        assertFalse(PersonalListOptions.canChange("a", "a", false));
+        assertTrue(PersonalListOptions.canChange("a", "a", true));
+    }
+
+    @Test public void savedAndHistoryKeepSeparateDefaultsAndExplicitUnlimited() {
+        assertEquals(1000, PersonalListOptions.validLimit(PersonalLists.SAVED, -1));
+        assertEquals(100, PersonalListOptions.validLimit(PersonalLists.HISTORY, -1));
+        assertEquals(100, PersonalListOptions.validLimit(PersonalLists.HISTORY, 123));
+        for (int limit : new int[]{20, 100, 500, 1000, 5000, 0}) {
+            assertEquals(limit, PersonalListOptions.validLimit(PersonalLists.SAVED, limit));
+            assertEquals(limit, PersonalListOptions.validLimit(PersonalLists.HISTORY, limit));
+        }
+    }
 }

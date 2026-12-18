@@ -10,13 +10,14 @@
 
 ## Scope
 
-Open Extra features → Saved and History. Saved indexes the posts and comments Reddit returns while browsing those tabs. History matches a detail page to its post metadata in either arrival order. There is no background account export. This install observes confirmed unsaves and local history clears. Changes on another device can leave stale copies. Turn off either index to remove that list for all accounts. Upvoted, Downvoted and Hidden remain future work.
+Open Extra features → Saved and History. Saved indexes the posts and comments Reddit returns while browsing those tabs. History matches a detail page to its post metadata in either arrival order. There is no background account export. This install observes confirmed unsaves and local history clears. Changes on another device can leave stale copies. Turning off either index removes only that account’s local copy of the list. Upvoted, Downvoted and Hidden remain future work.
 
 ## Interaction contract
 
 | ID | Action | Expected result | Resets | Keeps | Budget | Check |
 |---|---|---|---|---|---|---|
-| I01 | Choose Saved or History limit | Bound the local working set per account. No automatic unsave or clearing Reddit history. | excess local rows | newest | next read | boundary and account tests |
+| I01 | Enable a local list, choose a limit, then disable it | Show the limit row and Search only while indexing. A native row displays the current count or No limit. Cancel keeps it. A smaller limit removes excess local rows for this account only. Never change Reddit’s own retention. | oldest local rows | limit after re-enable | immediate row, queued trim | choose, cancel, reopen, switch accounts |
+| I07 | Switch accounts or enter private mode | Each account owns its switches and limits. Ignore stale picker callbacks. An unbound session cannot open or write either list. | stale page actions | other account’s records | on session bind | paired accounts and no active owner |
 | I02 | Opt into NSFW history | Exclude by default. Respect Reddit settings, purge local mature entries on opt-out. | excluded rows | other history | next read | paired fixture |
 | I03 | Search a list and apply filters | Match title, body, author or community. Date and subreddit combine, type only for posts. Clear restores list. | cursor | active list | local filtering | match and miss, device |
 | I04 | Open Reddit Settings, then Extra features | Reddit keeps its native layout. Only Extra features offers patch search. No switch promises a search field on a different screen. | clear or exit restores categories | existing patch preferences | next frame | match a patch, miss a native-only setting, clear and go Back |
@@ -25,7 +26,12 @@ Open Extra features → Saved and History. Saved indexes the posts and comments 
 
 The browser reference uses 20, 100, 500, 1,000, 5,000 and unlimited for history. A local Saved limit cannot increase Reddit's server retention. Keep private lists off third-party services.
 
+Dependent controls appear only when their local storage is enabled. Show NSFW history only with History and automatic archive saving only with local Saved and archive inclusion. Keep the previous installation’s shared values as defaults until the account makes its own choice.
+
 ## Implementation and checks
+
+- 2026-12-18 · 2026.50.0 `20261219-011335-rmf25r`. The API 35 emulator showed both switches off and hid their limit, search and archive controls. No index was enabled during the test. Unit tests cover defaults, valid choices and stale owners. In-memory SQLite reduced one account’s 140 Saved rows to its newest 20. Clearing that list and removing mature History left the other account’s 280 rows intact. Phone checks remain in T-023.
+- `PersonalListSettings` uses Reddit’s settings rows and a single-choice dialog. `PersonalListOptions` uses the account digest for both switches and limits. Old shared preferences supply fallback values. Reducing a cap queues an owner-scoped trim on the existing writer. Switching off retains the selected cap.
 
 - 2026-12-18 · 2026.50.0 `20261219-010736-61MSr3`. I04 on API 35. The retired switch was absent. Chats matched, Notifications returned no matches and Clear restored the categories. After removing the alias-only test, 188 Reddit tests and 57 tooling tests passed.
 
@@ -42,6 +48,8 @@ I06 observes UpdatePostSaveState and UpdateCommentSaveState with NONE and a succ
 I01–I03 and I05–I06 pending live end-to-end checks. PersonalListsTest covers projection, route, rating, search predicates and confirmed versus rejected unsaves. The emulator showed the new list page and switches. No preferences were changed.
 
 ## Dead ends
+
+- @v2026.50.0 A clickable label looked like static text and appeared even when the list was off. Bind the complete settings row to the enabled list and the account that opened the picker.
 
 - @v2026.50.0 Searching Reddit preference keys from a different page did not create a search field in Reddit Settings. Matching aliases also could not cover localized labels. Retired the switch and contribution capture. A control promising a surface must be checked on that surface.
 

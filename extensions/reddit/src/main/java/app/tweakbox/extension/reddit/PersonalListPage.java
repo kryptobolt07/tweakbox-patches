@@ -28,49 +28,12 @@ final class PersonalListPage {
     private boolean closed;
     private static final int PAGE = 25;
 
-    static void settings(SettingsPage page, LinearLayout list) {
-        Activity a = page.activity;
-        addList(page, list, PersonalLists.SAVED, "saved_limit", "search_saved", "icon_save");
-        addList(page, list, PersonalLists.HISTORY, "history_limit", "search_visits", "icon_clock");
-        list.addView(page.toggle(PersonalLists.ARCHIVED, PersonalLists.ARCHIVED));
-        list.addView(page.toggle(PersonalLists.AUTO_SAVE, PersonalLists.AUTO_SAVE));
-        list.addView(page.toggle(PersonalLists.ADULT, PersonalLists.ADULT));
-        list.addView(label(a, string(a, "list_guide")));
-    }
-
-    private static void addList(SettingsPage page, LinearLayout list, String key, String limit,
-                                String search, String icon) {
-        Activity a = page.activity;
-        list.addView(page.toggle(key, key));
-        int[] limits = PersonalLists.LIMITS;
-        String[] labels = new String[limits.length];
-        int selected = 0;
-        for (int i = 0; i < limits.length; i++) {
-            labels[i] = limits[i] == 0 ? string(a, "unlimited") : String.valueOf(limits[i]);
-            if (PersonalLists.limit(key) == limits[i]) selected = i;
-        }
-        TextView action = label(a, string(a, limit) + " · " + labels[selected]);
-        action.setOnClickListener(v -> {
-            int current = 0;
-            for (int i = 0; i < limits.length; i++) if (limits[i] == PersonalLists.limit(key)) current = i;
-            new AlertDialog.Builder(a).setTitle(string(a, limit)).setSingleChoiceItems(labels, current, (dialog, n) -> {
-                a.getSharedPreferences("tweakbox_list_limits", 0).edit().putInt(key, limits[n]).apply();
-                action.setText(string(a, limit) + " · " + labels[n]);
-                String owner = PersonalLists.owner();
-                if (ExtraFeatures.read(key)) PersonalLists.execute(() -> PersonalLists.trim(owner, key));
-                dialog.dismiss();
-            }).show();
-        });
-        list.addView(action);
-        list.addView(page.navigation(string(a, search), icon, (child, column) -> new PersonalListPage(child, column, key)));
-    }
-
-    private PersonalListPage(SettingsPage page, LinearLayout list, String key) {
+    PersonalListPage(SettingsPage page, LinearLayout list, String key) {
         activity = page.activity;
         this.key = key;
         results = new LinearLayout(activity);
         results.setOrientation(LinearLayout.VERTICAL);
-        if (!ExtraFeatures.read(key) || owner == null) {
+        if (!PersonalListOptions.enabled(owner, key) || owner == null) {
             list.addView(label(activity, string(activity, "list_disabled")));
             return;
         }
@@ -169,8 +132,8 @@ final class PersonalListPage {
             } catch (RuntimeException error) { android.util.Log.w("Tweakbox", "List link unavailable"); }
         });
         results.addView(item);
-        if (PersonalLists.HISTORY.equals(key) && ExtraFeatures.read(PersonalLists.ARCHIVED)
-                && ExtraFeatures.read(PersonalLists.SAVED)) {
+        if (PersonalLists.HISTORY.equals(key) && PersonalListOptions.enabled(PersonalLists.ARCHIVED)
+                && PersonalListOptions.enabled(PersonalLists.SAVED)) {
             TextView save = label(activity, string(activity, "save_local"));
             save.setOnClickListener(v -> {
                 if (!owner.equals(PersonalLists.owner())) return;

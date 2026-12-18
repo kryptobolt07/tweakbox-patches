@@ -39,12 +39,16 @@
     <string name="tweakbox_reddit_settings_comment_filters">Profile comment filters</string>
     <string name="tweakbox_reddit_settings_comment_filters_summary">Filter profile comments by date, source and subreddit independently of posts.</string>
     <string name="tweakbox_reddit_settings_saved_index">Index Saved on this device</string>
-    <string name="tweakbox_reddit_settings_saved_index_summary">Remember posts and comments when you load Saved. Turning this off clears local copies for all accounts.</string>
+    <string name="tweakbox_reddit_settings_saved_index_summary">Remember posts and comments when you load Saved. Turning this off clears local copies for this account.</string>
     <string name="tweakbox_reddit_settings_history_index">Keep searchable history</string>
-    <string name="tweakbox_reddit_settings_history_index_summary">Remember opened post details on this device. Turning this off clears local history for all accounts.</string>
+    <string name="tweakbox_reddit_settings_history_index_summary">Remember opened post details on this device. Turning this off clears local history for this account.</string>
     <string name="tweakbox_reddit_settings_history_adult">Include NSFW history</string>
     <string name="tweakbox_reddit_settings_history_adult_summary">Only when Reddit shows mature content. Turning this off removes mature entries from local history.</string>
     <string name="tweakbox_reddit_settings_page_lists">Saved and History</string>
+    <string name="tweakbox_reddit_settings_list_account">This account</string>
+    <string name="tweakbox_reddit_settings_list_unavailable">Open this page from a signed-in account.</string>
+    <string name="tweakbox_reddit_settings_list_storage">On this device</string>
+    <string name="tweakbox_reddit_settings_list_limit_count">%,d items</string>
     <string name="tweakbox_reddit_settings_saved_limit">Saved limit</string>
     <string name="tweakbox_reddit_settings_history_limit">History limit</string>
     <string name="tweakbox_reddit_settings_unlimited">No limit</string>
@@ -58,7 +62,7 @@
     <string name="tweakbox_reddit_settings_list_type">Type</string>
     <string name="tweakbox_reddit_settings_list_all">All</string>
     <string name="tweakbox_reddit_settings_list_count">%d items</string>
-    <string name="tweakbox_reddit_settings_list_guide">Results cover locally indexed items. Load Saved posts and comments in Reddit to add them. History starts when enabled.</string>
+    <string name="tweakbox_reddit_settings_list_guide">Limits apply only to this account’s local copies. Lowering a limit removes the oldest copies. Your Reddit saves stay unchanged.</string>
     <string name="tweakbox_reddit_settings_index_archived">Include archived posts</string>
     <string name="tweakbox_reddit_settings_index_archived_summary">Add opened archive posts to local History. Save individual results locally from History when both lists are enabled.</string>
     <string name="tweakbox_reddit_settings_save_archived">Automatically save archived posts</string>

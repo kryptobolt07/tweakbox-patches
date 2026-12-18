@@ -113,7 +113,7 @@ final class SettingsCategories {
     private static Area[] areas() {
         return new Area[]{
                 new Area(CHAT, "page_chats", "icon_chat", SettingsCategories::chats),
-                new Area(RECOVERY, "page_lists", "icon_save", PersonalListPage::settings),
+                new Area(RECOVERY, "page_lists", "icon_save", PersonalListSettings::fill),
                 new Area(RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery),
                 new Area(SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut),
                 new Area(BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked),
@@ -130,7 +130,7 @@ final class SettingsCategories {
 
     private static void fillAreas(SettingsPage page, LinearLayout list) {
         add(page, list, SettingsPage.installed(page.activity, CHAT) ? CHAT : ChatSpeedSettings.MARKER, "page_chats", "icon_chat", SettingsCategories::chats);
-        add(page, list, RECOVERY, "page_lists", "icon_save", PersonalListPage::settings);
+        add(page, list, RECOVERY, "page_lists", "icon_save", PersonalListSettings::fill);
         add(page, list, RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery);
         add(page, list, SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut);
         add(page, list, BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked);

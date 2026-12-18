@@ -14,12 +14,12 @@ final class PersonalListCapture {
 
     static boolean enabled(String op) {
         if ("SavedPostsFeedSdui".equals(op) || "SavedComments".equals(op)
-                || "UpdatePostSaveState".equals(op) || "UpdateCommentSaveState".equals(op)) return ExtraFeatures.read(PersonalLists.SAVED);
-        if ("PostsByIds".equals(op)) return ExtraFeatures.read(PersonalLists.HISTORY);
+                || "UpdatePostSaveState".equals(op) || "UpdateCommentSaveState".equals(op)) return PersonalListOptions.enabled(PersonalLists.SAVED);
+        if ("PostsByIds".equals(op)) return PersonalListOptions.enabled(PersonalLists.HISTORY);
         return ("AdaptivePDP".equals(op) || "AdaptivePDPFull".equals(op)
-                || "AdaptivePDPTruncated".equals(op)) && (ExtraFeatures.read(PersonalLists.HISTORY)
-                || ExtraFeatures.read(PersonalLists.ARCHIVED) && ExtraFeatures.read(PersonalLists.AUTO_SAVE)
-                && ExtraFeatures.read(PersonalLists.SAVED));
+                || "AdaptivePDPTruncated".equals(op)) && (PersonalListOptions.enabled(PersonalLists.HISTORY)
+                || PersonalListOptions.enabled(PersonalLists.ARCHIVED) && PersonalListOptions.enabled(PersonalLists.AUTO_SAVE)
+                && PersonalListOptions.enabled(PersonalLists.SAVED));
     }
 
     static String unsavedId(String op, JSONObject vars, JSONObject data) {
@@ -61,13 +61,13 @@ final class PersonalListCapture {
                 if (post != null && id.equals(post.optString("id")) && vars.isNull("after")
                         && !post.isNull("title") && id.matches("t3_[a-z0-9]{1,13}")) {
                     if (post.optBoolean("tweakboxArchive")) {
-                        if (!ExtraFeatures.read(PersonalLists.ARCHIVED)) return;
+                        if (!PersonalListOptions.enabled(PersonalLists.ARCHIVED)) return;
                         JSONObject raw = Archive.session().cachedPost(id);
                         if (raw == null || !ThreadRecovery.allowed(raw) || !NsfwPolicy.visible(raw)) return;
                         ListRecord row = ListRecord.archived(raw);
                         if (row == null || !id.equals(row.id) || row.adult && !NsfwPolicy.allowed()) return;
                         PersonalLists.archivedOpen(owner, row, revision);
-                        if (ExtraFeatures.read(PersonalLists.AUTO_SAVE) && ExtraFeatures.read(PersonalLists.SAVED))
+                        if (PersonalListOptions.enabled(PersonalLists.AUTO_SAVE) && PersonalListOptions.enabled(PersonalLists.SAVED))
                             PersonalLists.store(owner, PersonalLists.SAVED, java.util.Collections.singletonList(row), false);
                     } else PersonalLists.detail(owner, id, null, revision);
                 }
