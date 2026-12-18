@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.2.0-dev.1** (`dev`) · **8 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.2.0-dev.2** (`dev`) · **8 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -16,7 +16,7 @@
 | **Open blocked profiles directly** | Adds a checkbox and a setting to open profiles you blocked without Reddit's warning screen. |
 | **Recover hidden and deleted content** | Finds public profile activity and optionally restores comments, accounts and community posts from Arctic Shift. |
 | **Search chat messages** | Adds scoped search on Chats home and inside Reddit conversations. |
-| **View posts signed out** | Loads eligible mature posts and communities from Reddit's public signed-out view, view only and inside their normal screens, and hides the mature banner. |
+| **View posts signed out** | Loads eligible mature posts, communities and profiles from Reddit's public signed-out view, view only and inside their normal screens, and hides the mature banner. |
 
 ---
 

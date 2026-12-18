@@ -1,3 +1,9 @@
+## [1.2.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.1...v1.2.0-dev.2) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* scope signed-out profile reads and reconcile local Reddit lists ([425522c](https://github.com/kryptobolt07/tweakbox-patches/commit/425522c3e2acbe236789afc704cddb96e654afea))
+
 ## [1.2.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0...v1.2.0-dev.1) (2026-12-18)
 
 ### ✨ New Features
