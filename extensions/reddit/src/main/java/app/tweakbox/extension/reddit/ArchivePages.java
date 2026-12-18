@@ -119,6 +119,7 @@ final class ArchivePages {
             if (record == null || !NsfwPolicy.visible(record) || !ThreadRecovery.allowed(record)) continue;
             JSONObject post = ArchiveModel.post(record, where(archive, record), icons);
             if (post == null) continue;
+            post.put("tweakboxArchive", true);
             posts.put(i, post);
             ActivityBadges.mark(post.getString("id"), ActivityBadges.Kind.ARCHIVE);
             changed = true;
@@ -132,7 +133,7 @@ final class ArchivePages {
         JSONObject record = record(archive, fullname);
         JSONObject page = record == null ? null : ArchiveModel.pagePost(record, where(archive, record));
         if (page == null) return false;
-        data.put("postInfoById", page);
+        data.put("postInfoById", page.put("tweakboxArchive", true));
         return true;
     }
 

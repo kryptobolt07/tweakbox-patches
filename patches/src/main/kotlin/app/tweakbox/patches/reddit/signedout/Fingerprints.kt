@@ -2,7 +2,6 @@ package app.tweakbox.patches.reddit.signedout
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.fieldAccess
-import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.newInstance
 import app.morphe.patcher.opcode
@@ -27,6 +26,11 @@ internal object UpdateCachedLinkFingerprint : Fingerprint(
     ),
 )
 
+internal object ProfileDetailsInitFingerprint : Fingerprint(
+    definingClass = "Lcom/reddit/profile/ui/screens/detail/ProfileDetailsScreen;",
+    name = "<init>", parameters = listOf("Landroid/os/Bundle;"), returnType = "V",
+)
+
 /** Native Post Detail screen Bundle constructor (`PostDetailPagerScreen.<init>(Bundle)`). */
 internal object PostDetailPagerInitFingerprint : Fingerprint(
     definingClass = POST_DETAIL_PAGER_SCREEN,
@@ -42,7 +46,7 @@ internal object PostDetailPagerAttachFingerprint : Fingerprint(
     returnType = "V",
     filters = listOf(
         string("achievementsNotificationsProxy"),
-        literal(0x7f0b010b),
+        methodCall(definingClass = "Landroid/view/View;", name = "setTag", parameters = listOf("I", "Ljava/lang/Object;")),
     ),
 )
 

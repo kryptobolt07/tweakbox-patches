@@ -34,6 +34,20 @@ public final class ActivityBadges {
         BADGES.put(fullname, kind);
     }
 
+    public static boolean readOnlyVote(String id) {
+        if (id == null || BADGES.isEmpty()) return false;
+        try {
+            Kind kind = ofIdentifier(id);
+            if (kind == null && !id.startsWith("t3_")) kind = of("t3_" + id);
+            return archived(kind) && ExtraFeatures.archive();
+        } catch (RuntimeException error) {
+            android.util.Log.w("Tweakbox", "Could not check archived vote state");
+            return false;
+        }
+    }
+
+    static boolean archived(Kind kind) { return kind != null && kind != Kind.HIDDEN; }
+
     static Kind of(String fullname) {
         return fullname == null ? null : BADGES.get(fullname);
     }

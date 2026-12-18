@@ -30,8 +30,21 @@ final class SignedOutInterceptor implements Interceptor {
 
         Request request = routed.newBuilder().removeHeader(ROUTE_HEADER).build();
         int colon = route.indexOf(':');
+        if (colon <= 0) return chain.proceed(request);
         String postId = route.substring(colon + 1);
         switch (route.substring(0, colon)) {
+            case ProfileRoute.INFO:
+            case ProfileRoute.READ:
+                ProfileRoute profile = SignedOutProfile.lookup(postId);
+                if (profile == null) return chain.proceed(request);
+                if (ProfileRoute.INFO.equals(route.substring(0, colon))) {
+                    synchronized (profile) {
+                        return header(chain, request, null, profile);
+                    }
+                }
+                if (profile.publicId == null || NsfwPolicy.hidden() || !ProfileRoute.feed(operation(request)))
+                    return chain.proceed(request);
+                return publicRead(chain, request);
             case CommunityRoute.SEARCH:
                 if (!"DynamicSearch".equals(operation(request))
                         || SignedOutCommunity.searchScope(null, postId) == null) return chain.proceed(request);
@@ -40,7 +53,7 @@ final class SignedOutInterceptor implements Interceptor {
             case CommunityRoute.READ:
                 CommunityRoute scope = SignedOutCommunity.lookup(postId);
                 if (scope == null) return chain.proceed(request);
-                if (CommunityRoute.INFO.equals(route.substring(0, colon))) return community(chain, request, scope);
+                if (CommunityRoute.INFO.equals(route.substring(0, colon))) return header(chain, request, scope, null);
                 if (scope.publicId == null) return chain.proceed(request);
                 return publicRead(chain, request);
             case SignedOutScope.CHECK:
@@ -51,36 +64,69 @@ final class SignedOutInterceptor implements Interceptor {
                 Log.i(LOG_TAG, "Blocked signed-out write op=" + operation(request));
                 SignedOutSession.notifyReadOnlyBlocked();
                 return json(request, 403, "{\"errors\":[{\"message\":\"Signed-out view is read-only\"}]}");
-            default:
+            case SignedOutScope.READ:
                 return publicRead(chain, request);
+            default:
+                return chain.proceed(request);
         }
     }
 
-    private static Response community(Chain chain, Request request, CommunityRoute scope) throws IOException {
+    /** Only the expected top-level object can authorize a second, public read. */
+    private static Response header(Chain chain, Request request, CommunityRoute community,
+                                   ProfileRoute profile) throws IOException {
         Response live = chain.proceed(request);
-        if (live.code() != 200 || !"SubredditInfoByName".equals(operation(request))) return live;
-        org.json.JSONObject header = CommunityRoute.header(live.peekBody(SignedOutReply.PEEK_BYTES).string());
-        if (!CommunityRoute.eligible(header)) {
-            SignedOutCommunity.revoke(scope);
-            if (header != null && "UnavailableSubreddit".equals(header.optString("__typename")))
-                Log.i(LOG_TAG, "Community withheld, reason ineligible");
+        String op = profile == null ? "SubredditInfoByName" : "UserProfileDetails";
+        String field = profile == null ? "subredditInfoByName" : "redditorInfoByName";
+        if (live.code() != 200 || !op.equals(operation(request))) return live;
+        org.json.JSONObject header = SignedOutReply.header(live.peekBody(SignedOutReply.PEEK_BYTES).string(), field);
+        if (profile == null ? !CommunityRoute.eligible(header) : !profile.eligible(header) || NsfwPolicy.hidden()) {
+            if (profile == null) SignedOutCommunity.revoke(community);
+            else SignedOutProfile.update(profile, null);
             return live;
+        }
+        if (profile == null ? SignedOutCommunity.lookup(community.generation) != community
+                : SignedOutProfile.lookup(profile.generation) != profile) return live;
+        byte[] key = profile == null ? null : profileKey(request);
+        if (profile != null) {
+            String cached = profile.reuse(key, header.optString("id"), android.os.SystemClock.elapsedRealtime());
+            if (cached != null && SignedOutProfile.lookup(profile.generation) == profile) {
+                live.close();
+                return json(request, 200, cached);
+            }
         }
         Response saved = buffered(live);
         Response fallback = null;
         try {
             fallback = anonymous(chain, request);
-            org.json.JSONObject result = fallback != null && fallback.code() == 200
-                    ? CommunityRoute.header(fallback.peekBody(SignedOutReply.PEEK_BYTES).string()) : null;
-            if (scope.readable(result) && SignedOutCommunity.activate(scope, result.optString("id"))) {
+            String body = fallback != null && fallback.code() == 200
+                    ? fallback.peekBody(SignedOutReply.PEEK_BYTES).string() : null;
+            org.json.JSONObject result = body == null ? null : SignedOutReply.header(body, field);
+            boolean usable = profile == null
+                    ? community.readable(result) && SignedOutCommunity.activate(community, result.optString("id"))
+                    : profile.readable(header, result) && !NsfwPolicy.hidden()
+                    && SignedOutProfile.update(profile, result.optString("id"), key, body);
+            if (usable) {
                 saved.close();
                 return fallback;
             }
         } catch (IOException | RuntimeException failure) {
-            Log.w(LOG_TAG, "Community public read unavailable");
+            Log.w(LOG_TAG, "Public header unavailable");
         }
         if (fallback != null) fallback.close();
+        if (profile == null) SignedOutCommunity.revoke(community);
+        else SignedOutProfile.update(profile, null);
         return saved;
+    }
+
+    private static byte[] profileKey(Request request) {
+        okhttp3.RequestBody body = request.body();
+        try {
+            if (body == null || body.isOneShot() || body.isDuplex()
+                    || body.contentLength() <= 0 || body.contentLength() > 8192) return null;
+            return java.security.MessageDigest.getInstance("SHA-256").digest(TweakboxNetwork.requestBytes(body));
+        } catch (IOException | java.security.NoSuchAlgorithmException | RuntimeException failure) {
+            return null;
+        }
     }
 
     private static Response publicRead(Chain chain, Request request) throws IOException {

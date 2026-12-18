@@ -42,7 +42,7 @@ final class ProfileRecovery {
         String plain = ArchiveModel.previewText(record);
         if (plain == null) return null;
         String preview = marker == null || marker.isEmpty() ? plain : marker + " · " + plain;
-        JSONObject content = new JSONObject().put("preview", preview).put("richtextMedia", new JSONArray());
+        JSONObject content = ArchiveModel.content(body, true, record.optJSONObject("media_metadata")).put("preview", preview);
         JSONObject subreddit = new JSONObject().put("prefixedName", ArchiveModel.prefixed(community));
         JSONObject postInfo = new JSONObject()
                 .put("__typename", "SubredditPost")
@@ -58,7 +58,7 @@ final class ProfileRecovery {
                 .put("createdAt", Instant.ofEpochSecond(created).toString())
                 .put("score", record.optInt("score", 1))
                 .put("content", content)
-                .put("voteState", "NONE")
+                .put("isArchived", true).put("isLocked", true).put("voteState", "NONE")
                 .put("postInfo", postInfo);
     }
 }

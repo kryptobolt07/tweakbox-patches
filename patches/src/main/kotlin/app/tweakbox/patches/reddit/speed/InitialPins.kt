@@ -2,6 +2,7 @@ package app.tweakbox.patches.reddit.speed
 
 import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
+import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.util.findFreeRegister
 import app.morphe.patcher.util.registersUsed
 import app.tweakbox.patches.reddit.signedout.replaceSignedOutBridge
@@ -12,12 +13,20 @@ import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 private const val PINS = "Lapp/tweakbox/extension/reddit/ChatPins;"
 
 internal fun wireInitialPins() {
-    val initial = InitialPinsFingerprint.match()
+    val legacy = packageMetadata.versionName == "2026.49.0"
+    val initial = if (legacy) InitialPinsLegacyFingerprint.match() else InitialPinsFingerprint.match()
     val steps = initial.instructionMatches
     val update = steps[4]
-    val (loader, ids) = update.instruction.registersUsed.toList()
+    // The new loader constructs the queued update inline. Read its operands before
+    // construction and leave Reddit's original job and continuation untouched.
+    val args = update.instruction.registersUsed.toList()
+    val loader = args[if (legacy) 0 else 2]
+    val ids = args[1]
     val state = (steps[3].instruction as TwoRegisterInstruction).registerB
     val rows = initial.method.findFreeRegister(update.index)
+    check(rows != state && listOf(rows, state, loader, ids).all { it in 0..15 }) {
+        "Cannot safely prime the pinned room list in ${initial.method}"
+    }
     initial.method.addInstructions(update.index, """
         iget-object v$rows, v$state, ${steps[0].fieldReference}
         invoke-static {v$loader, v$ids, v$rows, v$state}, $PINS->prime(Ljava/lang/Object;$LIST${LIST}Ljava/lang/Object;)V

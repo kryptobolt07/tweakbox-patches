@@ -1,8 +1,8 @@
 # Reddit — Complete chat directory
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-14`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **Summary:** Account-wide room inventory with independent type, status and access, saved between restarts and reconciled by counts.
 
 ## Product behaviour
@@ -23,7 +23,7 @@ Default **Chats** lists all of them, pins first, then recent activity. A tempora
 
 ## Where rooms come from
 
-Static findings `@v2026.49.0` [note:chat-room-directory]. Server behaviour is unverified.
+The v3 rooms endpoint, account data and directory reads were rechecked at `@v2026.50.0`. Earlier static findings `@v2026.49.0` [note:chat-room-directory]. Server behaviour is unverified.
 
 - **The native cache cannot be a complete list.** Sync sends rooms the server calls inactive, and the SDK then deletes their rows. Absence is not evidence of departure. Sync still delivers every later new, changed or departed room.
 - **Android never pages the room list.** Its one caller asks for a direct room with a given user. The paged request comes from the browser extension's behaviour. Whether it omits some types is unknown.

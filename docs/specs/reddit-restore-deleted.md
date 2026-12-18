@@ -1,8 +1,8 @@
 # Reddit — Restore Deleted Content
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-17`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Find public profile activity through Reddit search and optionally show archived profiles, community posts and comments in Reddit’s screens.
 - **Reference:** Reddit Tweaks P1, P8 and public author search
@@ -12,6 +12,20 @@
 - **Decisions:** [ADR 0019](../decisions/0019-reddit-archive-recovery-in-native-screens.md), [ADR 0018](../decisions/0018-reddit-settings-home.md)
 
 # Part A — Product
+
+## Recovery worker queue
+
+@v2026.49.0 Overlapping PostComments work produced RejectedExecutionException on API 35. The six recovery workers now accept one extra batch of six pending tasks and retire after idle time. Under sustained load the existing timeouts and native fallback still apply. Repeat burst comparisons remain in T-019.
+
+## 2026-12-18 follow-up
+
+Combined build applied with validation on 2649050 and 2649001. On API 35 the native vote targets were disabled on two r/TotalKalesh cards. No vote was sent. This does not verify comment or detail controls. The live comparison exposed different accessibility nodes. Test backlog T-019 retains the remaining comparisons.
+
+At @v2026.49.0, SearchComments uses a single post_ids filter. Match only held archive threads, scan shared link_id pages locally and return search.general.comments. Never send query text or a local cursor to Arctic Shift. At most two additional chunks are scanned per page. Check sparse matches and continuation on device.
+
+Live recovery rechecks session answers after concurrent work, preserves richer cache entries and builds an ID-known missing template from the archive model. Live body edits retain their document and assets. Rebuilt bodies use the markdown and media converters. Archived models are locked and the feed and footer use Reddit’s voting flags. Hidden live rows keep normal voting.
+
+Expanded post filters default on. Profile comment filters default off and use a separate Comments group in profile Feed Options, with independent date, source and community values applied on the next Comments load. The Comments feed has no separate native Feed Options sheet in this build. Archived community templates learned from rows also supply a Post flair submenu. Verify I34–I37 on device. Fixtures cover in-post paging and the late response path.
 
 ## Interaction contract
 
@@ -49,6 +63,10 @@
 | I31 | Open a banned or private community | One quiet line, "Banned community · archived posts" (or Private), above its archived description. No banner, repeated disclaimer or extra row. | — | Reddit's header and feed | No extra fetch | ActivityRecoveryTest and emulator |
 | I32 | Open a live post or a permalink to a deleted comment, such as `/r/AskReddit/comments/1r679nl/comment/o5o2gfo/` | Its deleted and removed comments show the archive's text and author, labelled, in Reddit's own rows. A `DeletedComment` takes the id its first reply or "more replies" row names as parent and is read by id. A slow or refused search of the thread never discards answers by id. | Archive lookups | Reddit's tree, live rows and paging | By-id read within 2.5 s | ThreadRecoveryTest and emulator |
 | I33 | Turn on Find comments Reddit leaves out, then open a post of up to 1,000 comments | Archived comments Reddit no longer lists are added, labelled, after the last reply of a comment whose replies Reddit sent in full, one level deeper, with their own archived replies under them. New first-level comments only when the reply holds the post's whole first level and is not a single comment's thread. Starts off. Larger posts are left as Reddit sends them. | Whole-thread read, once per post and session | Reddit's rows and order | Within 5 s, then cached | ThreadRecoveryTest |
+| I34 | Overlapping replies for a removed comment | Prefer a matching successful recovery over a late placeholder. Keep live edits, rich text and supported media. Grey out archived actions. | session cache on disable | thread identity | I32 deadline | repeated id, conflicting post and live control |
+| I35 | Toggle post and comment filters independently | Disabled means stock menu and no stale predicates. Comments omit post type. Clear search has a small glyph in a full tap area. | disabled state | native sort | next open | menu and filter fixtures, phone |
+| I36 | Search comments on a recovered post | Scope text and paging to that post. Native results, no unrelated thread or live interception. | old query | original post | bounded read | scoped fixture and phone |
+| I37 | Filter an archived community by flair where available | Match the selected flair, reset to all. | paging | sort | next load | two different flairs and reset |
 | I29 | Compare Feed Options on an ordinary profile, recovered profile and closed community | Keep sorts together. Group applicable filters once, show current choices, and let users change or clear them. Omit irrelevant actions and avoid a detached All chip or duplicate Filter heading. | Draft on cancellation | Applied selections and native view switch | No fetch for opening or typing | Compare grouping, apply two constraints, reopen, remove one, reset and inspect results |
 
 ### Native parity checklist
@@ -75,7 +93,7 @@ Only the chosen read operations may change. Filter activity on the device. Reddi
 
 ## Target
 
-[Reddit Android](../apps/reddit/README.md) @v2026.49.0, version codes 2649050 (Android 12L+) and 2649001 (Android 10+, arm64). Experimental, separate universal and arm64 bundles.
+[Reddit Android](../apps/reddit/README.md) @v2026.50.0 (2650001, Android 12L+) and @v2026.49.0, version codes 2649050 (Android 12L+) and 2649001 (Android 10+, arm64). Experimental, separate universal and arm64 bundles.
 
 ## Fingerprints & hooks
 
@@ -91,29 +109,39 @@ Only the chosen read operations may change. Filter activity on the device. Reddi
 | `ApolloCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:48` | `string("android_trace_seq_network_sample_rate")`, `string("memory-cache-only")`, `string("__REQUEST_TAG_")`; returns `Lcom/apollographql/apollo/a;` |
 | `RequestBodyWriteToFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:55` | `class(Lokhttp3/RequestBody;)`, `name(writeTo)`; returns `V` |
 | `ResponseBodyCreateStringFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/Fingerprints.kt:63` | `class(Lokhttp3/ResponseBody$Companion;)`, `name(create)`, `call(okhttp3.ResponseBody$Companion.create)`; returns `Lokhttp3/ResponseBody;` |
+| `card` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:12` | `string("PostActionScoreBarElement(linkId=")`, `string(", disableVotingForPcpV2=")` |
+| `footer` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:13` | `string("RplLinkFooterActionBarState(postId=")`, `string(", voteEnabled=")` |
+| `ctor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:20` | `name(<init>)` |
 | `CanDismissOnBackFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:17` | `name(<init>)`, `string("canDismissOnBack")`, `string("canDismissOnBack()Z")` |
 | `FeedOptionsNavigateBackFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:23` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetScreen$sheetHeaderLeading$1$1$1;)`, `name(invoke)`; returns `V` |
 | `FeedOptionsViewModelGetterFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:29` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetScreen;)`; returns `Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetViewModel;` |
 | `FeedOptionsBack#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:94` | returns `Z` |
-| `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:139` | `name(<init>)` |
-| `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:152` | `name(<init>)` |
-| `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:164` | `name(<init>)` |
-| `SearchPostsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:8` | `name(name)`, `string("SearchPosts")`; returns `Ljava/lang/String;` |
-| `SearchCommentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:15` | `name(name)`, `string("SearchComments")`; returns `Ljava/lang/String;` |
-| `SavedCommentMetadataRowFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:33` | `string("saved_comment_metadata_row")`; returns `V` |
-| `SavedCommentSectionFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:46` | `string("saved_comment_section_layout")` |
-| `CreditBarComposableFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:51` | `string("Credit Bar")`; returns `V` |
-| `FeedCreditBarWrapperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:70` | `field(Lcom/reddit/feeds/impl/ui/converters/FeedCreditBarSurface;:Profile)`, `field(Lcom/reddit/ui/compose/ds/CreditBarActionPlacement;:Trailing)`; returns `V` |
-| `CreditBarModerationTintFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:80` | returns `J` |
-| `FeedOptionsViewModelInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:87` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetViewModel;)`, `name(<init>)`; returns `V` |
-| `FeedOptionsTapHandlerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:95` | `name(emit)`, `field(Lcom/reddit/listing/model/sort/SortType;:BEST)`, `field(Lcom/reddit/listing/model/sort/SortType;:HOT)`, `field(Lcom/reddit/listing/model/sort/SortType;:NEW)`, `field(Lcom/reddit/listing/common/ListingViewMode;:CARD)`; returns `Ljava/lang/Object;` |
-| `MetadataCellMapperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:113` | `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:PINNED)`, `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:LOCKED)`, `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:REMOVED)` |
+| `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:144` | `name(<init>)` |
+| `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:157` | `name(<init>)` |
+| `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:169` | `name(<init>)` |
+| `HistoryClearFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:8` | `class(Lcom/reddit/feeds/impl/data/RedditRecentPostHistory$clear$2;)`, `name(invokeSuspend)`, `string("news_returned_post_ids_v1")`, `call(java.util.AbstractCollection.clear)`, `call(com.reddit.session.Session.isIncognito)` |
+| `SearchPostsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:18` | `name(name)`, `string("SearchPosts")`; returns `Ljava/lang/String;` |
+| `SearchCommentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:25` | `name(name)`, `string("SearchComments")`; returns `Ljava/lang/String;` |
+| `SavedCommentMetadataRowFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:43` | `string("saved_comment_metadata_row")`; returns `V` |
+| `SavedCommentSectionFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:56` | `string("saved_comment_section_layout")` |
+| `CreditBarFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:64` | `string("Credit Bar")`; returns `V` |
+| `FeedCreditBarWrapperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:83` | `field(Lcom/reddit/feeds/impl/ui/converters/FeedCreditBarSurface;:Profile)`, `field(Lcom/reddit/ui/compose/ds/CreditBarActionPlacement;:Trailing)`; returns `V` |
+| `CreditBarModerationTintFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:93` | returns `J` |
+| `FeedOptionsViewModelInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:100` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetViewModel;)`, `name(<init>)`; returns `V` |
+| `FeedTapFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:111` | `field(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetViewModel;)`, `field(Lcom/reddit/listing/model/sort/SortType;:BEST)`, `field(Lcom/reddit/listing/model/sort/SortType;:HOT)`, `field(Lcom/reddit/listing/model/sort/SortType;:NEW)`, `field(Lcom/reddit/listing/common/ListingViewMode;:CARD)`; returns `Ljava/lang/Object;` |
+| `MetadataCellMapperFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:130` | `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:PINNED)`, `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:LOCKED)`, `field(Lcom/reddit/feeds/model/PostMetadataModActionIndicator;:REMOVED)` |
 | `HeaderStateToStringFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:23` | `name(toString)`, `string("SubredditHeaderState(displayName=")`, `string(", showJoinButton=")`; returns `Ljava/lang/String;` |
 | `JoinButtonStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:31` | `class(Lcom/reddit/subscriptions/state/SubscriptionViewModel$viewState$1$1$1;)`, `name(invokeSuspend)`, `call(kotlin.jvm.internal.Intrinsics.areEqual)`, `field(Lcom/reddit/subscriptions/JoinButtonState;:GONE)` |
 | `constructor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:66` | `name(<init>)` |
 | `CommunityRouteFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ProfileCommunityRoute.kt:13` | returns `V` |
-| `getLinkId` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/RecoveryBadges.kt:214` | `name(getLinkId)`; returns `Ljava/lang/String;` |
+| `getLinkId` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/RecoveryBadges.kt:218` | `name(getLinkId)`; returns `Ljava/lang/String;` |
 | `constructors` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/RecoveryIndicators.kt:27` | `name(<init>)`, `field(Ljava/util/List;)` |
+
+### Hooks & extension bridges (from Kotlin)
+
+| Fingerprint | Source | Extension calls |
+|---|---|---|
+| `HistoryClearFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/RecoveryPatch.kt:35` | `SignedOutEntry.historyCleared(Ljava/lang/Object;)V` |
 <!-- code-ref:end -->
 
 ## Search and recovery boundaries
@@ -204,6 +232,8 @@ A filter can empty whole pages, and Reddit asks for the next page only while the
 - @v2026.49.0 Hijacking `CreditBarModerationStatus.Blocked` without suppressing the text label renders the word `"Blocked"` beside the icon; use icon-only rendering (forcing the `showLabel` flag off or drawing the icon directly).
 
 ## Verification record
+
+- [2026.50.0 port](../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. Match the extra post header flag and the new continuation-first Feed Options helper. Read the composer from the argument range. On API 35 the Text choice persisted on reopening the sheet, Reset restored the larger list, and profile Comments populated.
 
 2026-12-18 · API 35 emulator, build `2649050`, `20261218-030242-iAk0rR` with fingerprint validation. Archived-post handling had taken PostComments and AdaptivePDP first, so live threads were never filled. Fixed. The AskReddit permalink above showed TheTerminalLnce's deleted comment from the archive, with Reddit's "10 more replies" row beneath it. The thread-window search returned HTTP 422 on this 12.7k-comment post and no longer blocks the by-id answers. Extra features search found "Find comments Reddit leaves out" by one word, switched off. Discovery was not seen on a device: no small thread with left-out comments was at hand.
 

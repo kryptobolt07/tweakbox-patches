@@ -315,7 +315,6 @@ final class ChatDirectory {
             String me = local.currentUserId;
             if (me == null || me.isEmpty()) throw new IOException();
             check(me);
-            if (snapshot == null) publish(local);
             // Oldest evidence first: saved rooms, then the native cache, then the server.
             if (keep == ChatPreferences.Keep.SAVED) {
                 try {
@@ -336,11 +335,12 @@ final class ChatDirectory {
             if (keep != ChatPreferences.Keep.OFF) {
                 if (pages.resting() && System.currentTimeMillis() >= pages.due) pages.restart();
                 traversing = !pages.resting();
-                if (traversing && storage.saving()) commit();
+                // Never publish the SDK-only list before applying account pins.
+                pins(me, traversing);
+                if (snapshot == null || traversing && storage.saving()) commit();
                 // A chat that is already open does not wait for the whole list.
                 if (traversing) catalog.seed();
                 if (!pages.partial() || traversing) list(me);
-                pins(me, traversing);
             }
             check(me);
             catalog.seed();
@@ -460,7 +460,7 @@ final class ChatDirectory {
     }
 
     private void commit() {
-        if (revoked || snapshot == null) return;
+        if (revoked || !catalog.ready()) return;
         long start = SystemClock.elapsedRealtime();
         eager = false;
         report = catalog.rooms.report(pages.complete);

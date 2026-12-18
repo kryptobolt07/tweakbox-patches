@@ -1,8 +1,8 @@
 # Reddit — Chat Speed
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-17`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Shorten the wait after joining or creating a chat and include cached pins in the first Chats page.
 - **Patch(es):** `Faster chats` (`patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/`)
@@ -44,7 +44,7 @@ Observe only Matrix join, create, sync and send routes. Emit no body, URL, ident
 
 ## Target
 
-Experimental Reddit 2026.49.0 APKM, builds 2649050 and 2649001.
+Experimental Reddit APKMs, 2026.50.0 (2650001) and 2026.49.0 (2649050 and 2649001).
 
 ## Fingerprints & hooks
 
@@ -58,10 +58,11 @@ Experimental Reddit 2026.49.0 APKM, builds 2649050 and 2649001.
 | `cancel` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/ChatSpeedPatch.kt:57` | returns `V` |
 | `SyncLoopFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/Fingerprints.kt:18` | `name(run)`, `string("Execute sync request with timeout ")`, `string("...Continue")`, `call($JOB$sync$1;-><init>)`, `call($JOB$6;-><init>)`, `field(J)`; returns `V` |
 | `ChatsPageFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/Fingerprints.kt:34` | `class(Lcom/reddit/matrix/domain/usecases/GetPagedChatsUseCase$invoke$$inlined$flatMapLatest$1;)`, `name(invokeSuspend)`, `field($membership$inlined:Ljava/util/List;)`, `field(I)` |
-| `InitialPinsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/Fingerprints.kt:44` | `class($PAGING$loadMore$2$1$1;)`, `name(invokeSuspend)`, `string("com.reddit.pinned_rooms")`, `call(Lorg/matrix/android/sdk/api/session/accountdata/UserAccountDataPinnedRoomsContent;)`, `field($$this$updateRooms:Ljava/util/List;)`, `field(this$0)` |
-| `PinLookupFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/Fingerprints.kt:56` | `class($PAGING$onPinnedRoomsUpdated$1;)`, `name(invokeSuspend)`, `call($PAGING$onPinnedRoomsUpdated$1$1;-><init>)`, `call(Lorg/matrix/android/sdk/internal/database/RoomSessionDatabase;)`, `field(Ljava/lang/String;)`, `field(Lorg/matrix/android/sdk/internal/database/RoomSessionDatabase;)` |
-| `constructor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/InitialPins.kt:52` | `name(<init>)` |
-| `invoke` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/InitialPins.kt:55` | `name(invoke)` |
+| `InitialPinsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/Fingerprints.kt:44` | `class($PAGING$loadMore$2$1$1;)`, `name(invokeSuspend)`, `string("com.reddit.pinned_rooms")`, `call($PAGING$onPinnedRoomsUpdated$1;-><init>)`, `field($$this$updateRooms:Ljava/util/List;)`, `field(Lorg/matrix/android/sdk/api/session/accountdata/UserAccountDataPinnedRoomsContent;:Ljava/util/List;)`, `field(this$0)` |
+| `InitialPinsLegacyFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/Fingerprints.kt:56` | `class($PAGING$loadMore$2$1$1;)`, `name(invokeSuspend)`, `string("com.reddit.pinned_rooms")`, `call(Lorg/matrix/android/sdk/api/session/accountdata/UserAccountDataPinnedRoomsContent;)`, `field($$this$updateRooms:Ljava/util/List;)`, `field(this$0)` |
+| `PinLookupFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/Fingerprints.kt:68` | `class($PAGING$onPinnedRoomsUpdated$1;)`, `name(invokeSuspend)`, `call($PAGING$onPinnedRoomsUpdated$1$1;-><init>)`, `call(Lorg/matrix/android/sdk/internal/database/RoomSessionDatabase;)`, `field(Ljava/lang/String;)`, `field(Lorg/matrix/android/sdk/internal/database/RoomSessionDatabase;)` |
+| `constructor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/InitialPins.kt:61` | `name(<init>)` |
+| `invoke` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/InitialPins.kt:64` | `name(invoke)` |
 
 ### Hooks & extension bridges (from Kotlin)
 
@@ -71,7 +72,7 @@ Experimental Reddit 2026.49.0 APKM, builds 2649050 and 2649001.
 | `SyncLoopFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/ChatSpeedPatch.kt:72` | `ChatSpeed.finished()V` |
 | `SyncLoopFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/ChatSpeedPatch.kt:73` | `ChatSpeed.started(Ljava/lang/Object;)V` |
 | `SyncLoopFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/ChatSpeedPatch.kt:75` | `ChatSpeed.timeout(J)J` |
-| `InitialPinsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/InitialPins.kt:21` | `ChatPins.prime(Ljava/lang/Object;$LIST${LIST}Ljava/lang/Object;)V` |
+| `InitialPinsLegacyFingerprint / InitialPinsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/InitialPins.kt:30` | `ChatPins.prime(Ljava/lang/Object;$LIST${LIST}Ljava/lang/Object;)V` |
 <!-- code-ref:end -->
 
 ## Expectations
@@ -83,6 +84,9 @@ Experimental Reddit 2026.49.0 APKM, builds 2649050 and 2649001.
 | X3 | Faster first send and earlier pins under user load | L3 | T-022 | Pending |
 
 ## Verification record
+
+- [2026.50.0 port](../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. The SDK reads pins from a field and constructs the queued update inline. Prime the original mutable page before that constructor. Chats and global search opened on API 35. Pin order at cold start and sync wake timing still need a phone.
+- 2026-12-18. Applied with Chat Search and Signed-Out View on both 2026.49.0 APKMs. Search has its own initial pin ordering check in T-023. Joining, creating and sending remain user-only checks in T-022.
 
 - Combined validation passed on 2649050 (`20261218-010529-XwIro3`, installed on the emulator) and 2649001 (`20261218-010540-wQ9uZT`). The older build also validated standalone (`20261218-005957-eSGx6e`).
 

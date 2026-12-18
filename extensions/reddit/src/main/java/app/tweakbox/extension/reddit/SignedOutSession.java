@@ -93,11 +93,13 @@ public final class SignedOutSession {
     /** Called by the GraphQL call factory. Null keeps Reddit's own call as it is. */
     public static String routeFor(Object operation) {
         try {
+            String profile = SignedOutProfile.route(operation);
+            if (profile != null) return profile;
             String community = SignedOutCommunity.route(operation);
             if (community != null) return community;
             String route = SCOPE.classify(operation, now());
             return route != null && isEnabled() ? route : null;
-        } catch (RuntimeException failure) {
+        } catch (RuntimeException | LinkageError failure) {
             Log.w(LOG_TAG, "routeFor failed (" + failure.getClass().getSimpleName() + ")");
             return null;
         }

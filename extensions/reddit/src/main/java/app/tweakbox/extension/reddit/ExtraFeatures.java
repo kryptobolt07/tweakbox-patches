@@ -9,8 +9,10 @@ import android.content.SharedPreferences;
  */
 final class ExtraFeatures {
     private static final String FILE = "tweakbox_features";
+    static final String FEED_FILTERS = "feed_filters";
+    static final String COMMENT_FILTERS = "comment_filters";
     static final String SEARCH = "chat_search";
-    static final String REDDIT_SLIDE = "reddit_slide";
+    static final String SLIDE_CHATS = "slide_chats";
     /** Content recovery (ADR 0019). The archive is a third-party service, so it starts off. */
     static final String ARCHIVE = "archive";
     static final String RECOVER_THREADS = "recover_threads";
@@ -33,7 +35,7 @@ final class ExtraFeatures {
      * data elsewhere or changes how Reddit lays out or orders things. A value the user saved always wins.
      */
     private static final java.util.Set<String> STARTS_ON = new java.util.HashSet<>(java.util.Arrays.asList(
-            SEARCH, ChatSpeed.JOIN, ChatSpeed.CREATE, RECOVER_PROFILES, RECOVER_THREADS, HIDE_UPDATE_PROMPT));
+            SEARCH, FEED_FILTERS, ChatSpeed.JOIN, ChatSpeed.CREATE, RECOVER_PROFILES, RECOVER_THREADS, HIDE_UPDATE_PROMPT));
 
     private static volatile Context app;
     private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
@@ -57,6 +59,7 @@ final class ExtraFeatures {
     static void set(Context context, String key, boolean value) {
         bind(context);
         KNOWN.put(key, value);
+        if (!value && (FEED_FILTERS.equals(key) || COMMENT_FILTERS.equals(key))) ActivityFilters.disable(key);
         if (!value && (ARCHIVE.equals(key) || RECOVER_PROFILES.equals(key) || COMMUNITIES.equals(key))) Archive.clear();
         SharedPreferences preferences = preferences();
         if (preferences != null) preferences.edit().putBoolean(key, value).apply();
@@ -68,6 +71,8 @@ final class ExtraFeatures {
         SharedPreferences preferences = preferences();
         boolean fallback = startsOn(key);
         if (preferences == null) return fallback;
+        if (SLIDE_CHATS.equals(key) && preferences.contains("reddit_slide"))
+            fallback = !preferences.getBoolean("reddit_slide", true);
         boolean value = preferences.getBoolean(key, fallback);
         Boolean concurrent = KNOWN.putIfAbsent(key, value);
         return concurrent == null ? value : concurrent;

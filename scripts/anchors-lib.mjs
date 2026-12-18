@@ -233,7 +233,7 @@ export function extractFingerprintsFromKotlin(rel, text, constants = stringConst
 
     let name = '';
     let declStart = index;
-    const objMatch = prefix.match(/(?:(?:internal|private|public)\s+)?object\s+([A-Za-z0-9_]+)\s*:\s*$/);
+    const objMatch = prefix.match(/(?:(?:internal|private|public)\s+)?(?:object|(?:open|abstract)\s+class)\s+(\w+)(?:\s*\([^()]*\))?\s*:\s*$/);
     const valMatch = prefix.match(/(?:(?:internal|private|public)\s+)?val\s+([A-Za-z0-9_]+)\s*(?::[^=]+)?=\s*$/);
     if (objMatch) {
       name = objMatch[1];
@@ -349,6 +349,11 @@ export function extractHooksFromKotlin(rel, text) {
   const aliases = new Map();
   for (const m of text.matchAll(/\bval\s+(\w+)\s*=\s*(\w+Fingerprint)\s*\.match\s*\(/g)) {
     aliases.set(m[1], m[2]);
+  }
+  // Both sides of an explicit version switch feed the same injection site.
+  const variant = /\bval\s+(\w+)\s*=\s*if\s*\([^()\n]*\)\s*(\w+Fingerprint)\.match\(\)\s*else\s*(\w+Fingerprint)\.match\(\)/g;
+  for (const m of text.matchAll(variant)) {
+    aliases.set(m[1], m[2] + ' / ' + m[3]);
   }
   for (const m of text.matchAll(/\bval\s+(\w+)\s*=\s*(?:Fingerprint|fingerprint)\s*\(/g)) {
     aliases.set(m[1], m[1]);

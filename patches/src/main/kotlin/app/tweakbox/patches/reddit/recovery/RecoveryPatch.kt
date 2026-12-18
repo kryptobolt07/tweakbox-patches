@@ -1,6 +1,8 @@
 package app.tweakbox.patches.reddit.recovery
 
 import app.morphe.patcher.Fingerprint
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
+import app.morphe.patcher.util.registersUsed
 import app.tweakbox.patches.reddit.chat.redditImagesPatch
 import app.morphe.patcher.patch.patch
 import app.tweakbox.patches.reddit.signedout.replaceSignedOutBridge
@@ -27,7 +29,16 @@ val recoveryPatch = patch(
 
     execute {
         enableInterceptor("recoveryInstalled")
+        // Local history has been cleared. Match its owning session before dropping indexed rows.
+        val clear = HistoryClearFingerprint.match()
+        val session = clear.instructionMatches.last()
+        clear.method.addInstruction(
+            session.index,
+            "invoke-static {v${session.instruction.registersUsed.first()}}, " +
+                "Lapp/tweakbox/extension/reddit/SignedOutEntry;->historyCleared(Ljava/lang/Object;)V",
+        )
         installRecoveryBadges()
+        installArchiveVoting()
         installRecoveryIndicators()
         installReadOnlyJoin()
         installFeedOptionsFilters()

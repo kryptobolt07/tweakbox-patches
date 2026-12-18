@@ -31,7 +31,21 @@ public final class SignedOutEntry {
         return ChatSearchUi.resource(context, "string", STRING_PREFIX + suffix);
     }
 
+    private static boolean incognito(Object session) { return true; }
+
     private static Object sessionId(Object session) { throw new IllegalStateException(); }
+
+    public static void historyCleared(Object session) {
+        try {
+            if (session == null || incognito(session)
+                    || isSessionLoggedOut(session)) return;
+            Object id = sessionId(session);
+            String owner = id == null ? null : ArchiveStore.digest(id.toString());
+            if (PersonalListOptions.enabled(owner, PersonalLists.HISTORY)) PersonalLists.historyCleared(owner);
+        } catch (RuntimeException | LinkageError failure) {
+            android.util.Log.w("Tweakbox", "Local history clear unavailable");
+        }
+    }
 
     /** Observes the active Session from Reddit's OAuth header helper so logged-out state is always current. */
     public static void observeSession(Object session) {
@@ -39,9 +53,13 @@ public final class SignedOutEntry {
         Object previous = FEED_SESSION.getAndSet(session);
         try {
             if (previous != null && previous != session && TweakboxNetwork.signedOutInstalled()
-                    && !java.util.Objects.equals(sessionId(previous), sessionId(session))) SignedOutCommunity.clear();
+                    && !java.util.Objects.equals(sessionId(previous), sessionId(session))) {
+                SignedOutCommunity.clear();
+                SignedOutProfile.clear();
+            }
             if (TweakboxNetwork.recoveryInstalled() && previous != session) {
                 Object id = sessionId(session);
+                PersonalLists.bind(id, isSessionLoggedOut(session) || incognito(session));
                 if (previous == null || !java.util.Objects.equals(sessionId(previous), id)) {
                     Archive.bind(id, previous != null);
                 }

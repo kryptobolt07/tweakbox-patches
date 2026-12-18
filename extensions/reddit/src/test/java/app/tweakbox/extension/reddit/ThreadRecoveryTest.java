@@ -10,6 +10,24 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class ThreadRecoveryTest {
+    @Test public void latePlaceholderKeepsCachedMediaAndAuthor() throws Exception {
+        JSONObject meta = new JSONObject("{'img1':{'status':'valid','e':'Image','m':'image/png',"
+                + "'s':{'x':10,'y':10,'u':'https://i.redd.it/img1.png'}}}");
+        JSONObject row = record("abc123").put("body", "**Photo**\n\n![img](img1)").put("media_metadata", meta);
+        Archive owner = Archive.session();
+        owner.rememberThread("t3_abc", Collections.singletonList(row));
+        owner.rememberThread("t3_abc", Collections.singletonList(record("abc123").put("body", "[deleted]")));
+        ThreadRecovery.Plan small = plan(deleted().put("id", "t1_abc123"));
+        assertEquals(1, ThreadRecovery.apply(small, owner.knownComments(small.ids()), null, "Source"));
+        JSONObject restored = small.gaps.get(0).tree.getJSONObject("node");
+        assertEquals("archived", restored.getJSONObject("authorInfo").getString("name"));
+        assertEquals(1, restored.getJSONObject("content").getJSONArray("richtextMedia").length());
+        assertTrue(restored.getJSONObject("content").getString("richtext").contains("img1"));
+        assertTrue(restored.getBoolean("isArchived"));
+        small.postId = "t3_wrong";
+        assertEquals(0, ThreadRecovery.apply(small, owner.knownComments(small.ids()), null, "Source"));
+    }
+
     private static JSONObject comment(String id) throws Exception {
         return new JSONObject().put("__typename", "Comment").put("id", "t1_" + id)
                 .put("authorInfo", new JSONObject().put("__typename", "Redditor")
@@ -125,6 +143,24 @@ public class ThreadRecoveryTest {
                 Arrays.asList(record("b"), record("c")), "Source"));
         assertEquals(0, ThreadRecovery.apply(plan, Collections.emptyMap(),
                 Collections.singletonList(record("b").put("link_id", "t3_other")), "Source"));
+    }
+
+    @Test public void recoveredAuthorUsesTheirOwnAvatar() throws Exception {
+        ThreadRecovery.Plan plan = plan(deleted().put("id", "t1_abc123"));
+        ArchiveModel.Icons icons = name -> "archived".equals(name)
+                ? "https://styles.redditmedia.com/t5_archived.png" : null;
+        assertEquals(1, ThreadRecovery.apply(plan, Collections.singletonMap("t1_abc123", record("abc123")),
+                null, "Source", icons));
+        JSONObject author = plan.gaps.get(0).tree.getJSONObject("node").getJSONObject("authorInfo");
+        assertEquals("https://styles.redditmedia.com/t5_archived.png",
+                author.getJSONObject("iconSmall").getString("url"));
+
+        ThreadRecovery.Plan fallback = plan(deleted().put("id", "t1_abc123"));
+        assertEquals(1, ThreadRecovery.apply(fallback, Collections.singletonMap("t1_abc123", record("abc123")),
+                null, "Source"));
+        assertTrue(fallback.gaps.get(0).tree.getJSONObject("node").getJSONObject("authorInfo")
+                .getJSONObject("iconSmall").getString("url")
+                .startsWith("https://www.redditstatic.com/avatars/defaults/v2/avatar_default_"));
     }
 
     @Test public void skipTakedownsAndUnusableBodies() throws Exception {

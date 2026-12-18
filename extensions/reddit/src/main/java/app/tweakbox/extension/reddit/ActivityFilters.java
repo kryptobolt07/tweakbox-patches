@@ -29,6 +29,9 @@ public final class ActivityFilters {
     private static final int GROUP_FILTERS = 0x7f9000f0;
     private static final int GROUP_SUBMENU_BASE = 0x7f9000f1;
 
+    private static final int COMMENTS = 0x1000;
+    private static final int ITEM_FLAIR = 0x7f900007;
+    private static final int MENU_FLAIR = 0x7f900400;
     private static final int MENU_ACTIVITY = 0x7f900100;
     private static final int MENU_DATE = 0x7f900200;
     private static final int MENU_POST_TYPE = 0x7f900300;
@@ -65,6 +68,8 @@ public final class ActivityFilters {
         volatile boolean allTime;
         volatile DateSheet.Choice dates;
         volatile String subreddit;
+        volatile String flair;
+        List<String> flairIds = Collections.emptyList();
         volatile List<String> choices = Collections.emptyList();
         ActivityMode activity = ActivityMode.ALL;
         DateRange date = DateRange.ANY;
@@ -72,7 +77,7 @@ public final class ActivityFilters {
         boolean oldestFirst;
 
         boolean isDefault() {
-            return dates == null && subreddit == null && activity == ActivityMode.ALL && date == DateRange.ANY
+            return flair == null && dates == null && subreddit == null && activity == ActivityMode.ALL && date == DateRange.ANY
                     && postType == PostType.ALL && !oldestFirst;
         }
 
@@ -112,6 +117,17 @@ public final class ActivityFilters {
         STATES.clear();
         lastProfile = null;
         lastCommunity = null;
+    }
+
+    static void disable(String option) {
+        boolean comments = ExtraFeatures.COMMENT_FILTERS.equals(option);
+        synchronized (STATES) { STATES.keySet().removeIf(k -> k.startsWith("c/") == comments); }
+    }
+
+    static State forFeed(String name, boolean community, boolean comments) {
+        if (!ExtraFeatures.read(comments ? ExtraFeatures.COMMENT_FILTERS : ExtraFeatures.FEED_FILTERS)) return null;
+        String key = scopeKey(name, community);
+        return STATES.get(comments ? "c/" + key : key);
     }
 
     static void recordScope(String name, boolean community) {
@@ -266,12 +282,15 @@ public final class ActivityFilters {
                     : !CommunityPages.enabled() || !Archive.session().activity.isArchivedCommunity(scope.substring(2))) {
                 return menus;
             }
-            State state = getOrCreate(scope);
+            boolean posts = ExtraFeatures.read(ExtraFeatures.FEED_FILTERS);
+            boolean comments = isProfile && ExtraFeatures.read(ExtraFeatures.COMMENT_FILTERS);
+            if (!posts && !comments) return menus;
+            State state = posts ? getOrCreate(scope) : new State();
 
             List<Object> groups = new ArrayList<>(origGroups);
             Object listStyle = groupStyle(groups.get(0));
             // If archive is enabled, append "Oldest (Archive)" to the first Sort group when present.
-            if (ExtraFeatures.archive() && !groups.isEmpty()) {
+            if (posts && ExtraFeatures.archive() && !groups.isEmpty()) {
                 Object firstGroup = groups.get(0);
                 ArrayList<Object> sortItems = groupItems(firstGroup);
                 if (sortItems != null && isSortGroup(sortItems)) {
@@ -333,16 +352,46 @@ public final class ActivityFilters {
                 String title = groupTitle(group);
                 if (title != null && title.trim().equalsIgnoreCase(filterTitle)) titled = true;
             }
-            groups.add(newGroup(GROUP_FILTERS, titled ? null : filterTitle, listStyle, filterItems));
+            Object flairs = null;
+            if (!isProfile && posts) {
+                ActivityRecovery.Scope room = Archive.session().activity.archivedCommunity(scope.substring(2));
+                if (room != null && !room.flairs.isEmpty())
+                    flairs = flairMenu(room, rootId, listStyle, state, filterItems);
+            }
+            if (posts) groups.add(newGroup(GROUP_FILTERS, titled ? null : filterTitle, listStyle, filterItems));
+            State replies = comments ? getOrCreate("c/" + scope) : null;
+            if (comments) {
+                replies.choices = state.choices;
+                ArrayList<Object> items = new ArrayList<>();
+                items.add(newItem(ITEM_DATE + COMMENTS, null, str("filter_date", "Date"),
+                        iconLambda("icon_clock"), MENU_DATE + COMMENTS, replies.dates != null || replies.date != DateRange.ANY,
+                        false, replies.dates == null ? dateLabel(replies.date) : FeedCalendar.label(replies.dates)));
+                items.add(newItem(ITEM_ACTIVITY + COMMENTS, null, str("filter_activity", "Show"),
+                        iconLambda("icon_hide"), MENU_ACTIVITY + COMMENTS, replies.activity != ActivityMode.ALL,
+                        false, replies.activity == ActivityMode.ALL ? str("filter_comments_all", "All comments")
+                                : activityLabel(replies.activity)));
+                if (!replies.choices.isEmpty() && FeedCalendar.available()) items.add(newItem(ITEM_SUB + COMMENTS,
+                        null, str("filter_community", "Subreddit"), iconLambda("icon_community"), null,
+                        replies.subreddit != null, false, replies.subreddit == null ? str("filter_everywhere", "All subreddits")
+                                : ArchiveModel.prefixed(replies.subreddit)));
+                if (!replies.isDefault()) items.add(newItem(ITEM_RESET + COMMENTS, null, str("filter_reset", "Reset filters"),
+                        iconLambda("icon_undo"), null, false, false, null));
+                groups.add(newGroup(GROUP_FILTERS + COMMENTS, str("filter_comments", "Comments"), listStyle, items));
+            }
 
             List<Object> result = new ArrayList<>(menus);
             result.set(0, newMenu(rootId, rootTitleRes, null, groups));
 
-            if (isProfile) {
-                result.add(buildActivitySubmenu(rootId, listStyle, state));
+            if (posts) {
+                if (isProfile) result.add(buildActivitySubmenu(rootId, listStyle, state, 0));
+                result.add(buildDateSubmenu(rootId, listStyle, state, 0));
+                result.add(buildPostTypeSubmenu(rootId, listStyle, state));
+                if (flairs != null) result.add(flairs);
             }
-            result.add(buildDateSubmenu(rootId, listStyle, state));
-            result.add(buildPostTypeSubmenu(rootId, listStyle, state));
+            if (comments) {
+                result.add(buildActivitySubmenu(rootId, listStyle, replies, COMMENTS));
+                result.add(buildDateSubmenu(rootId, listStyle, replies, COMMENTS));
+            }
             // Compose hashes every menu when it animates to a submenu. Validate the complete model here.
             result.hashCode();
             return result;
@@ -356,8 +405,12 @@ public final class ActivityFilters {
     public static boolean handleTap(int itemId, Object subreddit, Object vm) {
         if (itemId < ITEM_RANGE_START || itemId > ITEM_RANGE_END) return false;
         try {
-            String key = resolveScope(subreddit);
-            State state = key == null ? null : STATES.get(key);
+            String base = resolveScope(subreddit);
+            if (base == null) return false;
+            boolean comments = (itemId & COMMENTS) != 0;
+            if (comments) itemId -= COMMENTS;
+            String key = comments ? "c/" + base : base;
+            State state = STATES.get(key);
             if (state == null) return false;
             if (itemId == ITEM_SUB) {
                 SubredditPicker.show(state.choices, state.subreddit, selected -> {
@@ -396,12 +449,18 @@ public final class ActivityFilters {
     private static void refresh(Object vm, boolean allTime) {}
 
     static boolean select(int itemId, State state) {
+        if (itemId > MENU_FLAIR && itemId <= MENU_FLAIR + 1 + state.flairIds.size()) {
+            int index = itemId - MENU_FLAIR - 2;
+            state.flair = index < 0 ? null : state.flairIds.get(index);
+            return true;
+        }
         if (itemId >= DATE_ANY && itemId <= DATE_YEAR) state.dates = null;
         switch (itemId) {
             case ITEM_SORT_OLDEST:
                 state.oldestFirst = !state.oldestFirst;
                 return true;
             case ITEM_RESET:
+                state.flair = null;
                 state.dates = null;
                 state.subreddit = null;
                 state.activity = ActivityMode.ALL;
@@ -449,31 +508,52 @@ public final class ActivityFilters {
         if (state != null) state.oldestFirst = false;
     }
 
-    private static Object buildActivitySubmenu(int rootId, Object listStyle, State state) {
+    private static Object flairMenu(ActivityRecovery.Scope scope, int root, Object style, State state,
+                                    ArrayList<Object> filters) {
+        List<String> ids = new ArrayList<>(scope.flairs.keySet());
+        ids.sort(java.util.Comparator.comparing(id -> scope.flairs.get(id).optString("link_flair_text"),
+                String.CASE_INSENSITIVE_ORDER));
+        state.flairIds = ids;
         ArrayList<Object> items = new ArrayList<>();
-        items.add(choice(ACT_ALL, ITEM_ACTIVITY, str("filter_activity_all", "All posts"),
-                state.activity == ActivityMode.ALL));
-        items.add(choice(ACT_HIDDEN, ITEM_ACTIVITY, str("filter_activity_hidden", "Hidden only"),
-                state.activity == ActivityMode.HIDDEN));
-        if (ExtraFeatures.archive()) {
-            items.add(choice(ACT_ARCHIVE, ITEM_ACTIVITY, str("filter_activity_archive", "Archived only"),
-                    state.activity == ActivityMode.ARCHIVE));
+        String label = str("filter_all_flairs", "All flairs");
+        items.add(choice(MENU_FLAIR + 1, ITEM_FLAIR, label, state.flair == null));
+        for (int i = 0; i < ids.size(); i++) {
+            String text = scope.flairs.get(ids.get(i)).optString("link_flair_text");
+            boolean selected = ids.get(i).equals(state.flair);
+            if (selected) label = text;
+            items.add(choice(MENU_FLAIR + 2 + i, ITEM_FLAIR, text, selected));
         }
-        List<Object> groups = Collections.singletonList(newGroup(GROUP_SUBMENU_BASE, null, listStyle, items));
-        return newMenu(MENU_ACTIVITY, stringId("filter_activity", 0), Integer.valueOf(rootId), groups);
+        filters.add(newItem(ITEM_FLAIR, null, str("filter_flair", "Post flair"), iconLambda("icon_tag"),
+                MENU_FLAIR, state.flair != null, false, label));
+        return newMenu(MENU_FLAIR, stringId("filter_flair", 0), root, Collections.singletonList(
+                newGroup(GROUP_SUBMENU_BASE + 3, null, style, items)));
     }
 
-    private static Object buildDateSubmenu(int rootId, Object listStyle, State state) {
+    private static Object buildActivitySubmenu(int rootId, Object listStyle, State state, int offset) {
         ArrayList<Object> items = new ArrayList<>();
-        items.add(choice(DATE_ANY, ITEM_DATE, str("filter_date_any", "Any time"), state.dates == null && state.date == DateRange.ANY));
-        if (FeedCalendar.available()) items.add(choice(DATE_CUSTOM, ITEM_DATE,
+        items.add(choice(ACT_ALL + offset, ITEM_ACTIVITY + offset, offset == 0 ? str("filter_activity_all", "All posts") : str("filter_comments_all", "All comments"),
+                state.activity == ActivityMode.ALL));
+        items.add(choice(ACT_HIDDEN + offset, ITEM_ACTIVITY + offset, str("filter_activity_hidden", "Hidden only"),
+                state.activity == ActivityMode.HIDDEN));
+        if (ExtraFeatures.archive()) {
+            items.add(choice(ACT_ARCHIVE + offset, ITEM_ACTIVITY + offset, str("filter_activity_archive", "Archived only"),
+                    state.activity == ActivityMode.ARCHIVE));
+        }
+        List<Object> groups = Collections.singletonList(newGroup(GROUP_SUBMENU_BASE + offset, null, listStyle, items));
+        return newMenu(MENU_ACTIVITY + offset, stringId("filter_activity", 0), Integer.valueOf(rootId), groups);
+    }
+
+    private static Object buildDateSubmenu(int rootId, Object listStyle, State state, int offset) {
+        ArrayList<Object> items = new ArrayList<>();
+        items.add(choice(DATE_ANY + offset, ITEM_DATE + offset, str("filter_date_any", "Any time"), state.dates == null && state.date == DateRange.ANY));
+        if (FeedCalendar.available()) items.add(choice(DATE_CUSTOM + offset, ITEM_DATE + offset,
                 str("filter_custom_dates", "Custom dates"), state.dates != null));
-        items.add(choice(DATE_DAY, ITEM_DATE, str("filter_date_day", "Past 24 hours"), state.date == DateRange.DAY));
-        items.add(choice(DATE_WEEK, ITEM_DATE, str("filter_date_week", "Past week"), state.date == DateRange.WEEK));
-        items.add(choice(DATE_MONTH, ITEM_DATE, str("filter_date_month", "Past month"), state.date == DateRange.MONTH));
-        items.add(choice(DATE_YEAR, ITEM_DATE, str("filter_date_year", "Past year"), state.date == DateRange.YEAR));
-        List<Object> groups = Collections.singletonList(newGroup(GROUP_SUBMENU_BASE + 1, null, listStyle, items));
-        return newMenu(MENU_DATE, stringId("filter_date", 0), Integer.valueOf(rootId), groups);
+        items.add(choice(DATE_DAY + offset, ITEM_DATE + offset, str("filter_date_day", "Past 24 hours"), state.date == DateRange.DAY));
+        items.add(choice(DATE_WEEK + offset, ITEM_DATE + offset, str("filter_date_week", "Past week"), state.date == DateRange.WEEK));
+        items.add(choice(DATE_MONTH + offset, ITEM_DATE + offset, str("filter_date_month", "Past month"), state.date == DateRange.MONTH));
+        items.add(choice(DATE_YEAR + offset, ITEM_DATE + offset, str("filter_date_year", "Past year"), state.date == DateRange.YEAR));
+        List<Object> groups = Collections.singletonList(newGroup(GROUP_SUBMENU_BASE + offset + 1, null, listStyle, items));
+        return newMenu(MENU_DATE + offset, stringId("filter_date", 0), Integer.valueOf(rootId), groups);
     }
 
     private static Object buildPostTypeSubmenu(int rootId, Object listStyle, State state) {
@@ -494,6 +574,7 @@ public final class ActivityFilters {
     }
 
     static String choiceIcon(int id, int parent) {
+        if (parent == ITEM_FLAIR) return "icon_tag";
         switch (id) {
             case TYPE_TEXT: return "icon_text_post";
             case TYPE_IMAGE: return "icon_image";

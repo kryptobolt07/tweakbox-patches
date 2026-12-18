@@ -1,8 +1,8 @@
 # Reddit — Chat Search verification
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-14`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **Summary:** Acceptance expectations (X1–X14), standing checks (S1–S8), offline fixtures, and run-ID verification log.
 
 ## Expectations
@@ -39,12 +39,14 @@
 
 ## Verification record
 
+- [2026.50.0 port](../../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. All seven patches validated together. Global search showed Chats and Messages. Back dismissed the keyboard then returned to Chats. All 11 default DEX hashes matched stock.
+
 - **2026-12-09** — The dropdown prototype ran on the signed-in Android 15 x86_64 emulator. See the [journal](../../journal/2026-12-09-reddit-chat-search-screen-and-details.md).
 - **2026-12-12** — `./gradlew buildAndroid check` passed. Morphe Desktop 2.6.3 validated both builds from the universal `2026.49.0` APKM. Reproduce with:
 
 ```bash
-scripts/patch-apk.sh --quiet analysis/com.reddit.frontpage/2026.49.0/original.apkm -- --striplibs=x86_64 -e "Search chat messages"
-scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.49.0/original.apkm -- --striplibs=x86_64
+scripts/patch-apk.sh --quiet analysis/com.reddit.frontpage/2026.50.0/original.apkm -- --striplibs=x86_64 -e "Search chat messages"
+scripts/patch-apk.sh --quiet --no-build analysis/com.reddit.frontpage/2026.50.0/original.apkm -- --striplibs=x86_64
 ```
 
 | Run ID | Selection | Result |
@@ -112,7 +114,7 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 
 ### Chat transition comparison
 
-- I04/I17. Open the same chat from Chats and from global search with Reddit-style transitions on. Compare frame recordings for centre pivot, scale and fade on entry and return. No sideways travel. Check the target is settled.
+- I04/I17. Open the same chat from Chats and from global search with Slide between chats off. Compare frame recordings for centre pivot, scale and fade on entry and return. No sideways travel. Check the target is settled.
 - I05. Turn the option off. At 60 Hz and the highest available refresh, check the first change after Back, frame spacing, stationary results, restored date and no home flash. Test arrow, system Back, cancelled gesture, animation scale zero and rapid return. No phone measurements yet.
 
 ### On-demand fetching, limits, deleted accounts and transitions
@@ -137,6 +139,10 @@ Its phone test is replaced by the [automatic history check](#automatic-history-n
 4. Check avatars on Chats, Messages, and From filter against native Reddit chats, and check stickers in Messages and Media (transparent background, no box/border) plus image/GIF shimmer fade-in.
 5. Press system Back (3-button and gesture) from both Global search and single-room search: confirm Back closes only the search overlay and returns to Chats home or the same chat room without exiting it.
 6. Search `deleted`, `from:deleted`, or **Deleted account**; tap a global result and press Back to verify the push and `PixelCopy` slide-back; test **Storage limit** and **Keep messages for** in **Tweakbox settings → Chat search**.
+
+### 2026-12-18 follow-up
+
+Both combined builds validated. ChatSearchRegressionTest covers filename, caption, dimensions, type and misses. ChatMediaRowsTest covers two-column sizing and a partial tail. The launch fix is code review only per request. Device work deferred to T-023.
 
 ## Known limits
 

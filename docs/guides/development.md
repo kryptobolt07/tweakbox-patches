@@ -26,6 +26,8 @@ Contributor setup for **Tweakbox Patches**. For the patch workflow see `docs/gui
 
 Decompiles (1–3 GB per app version), Gradle caches, SDK images and the IDE add up quickly. Put them on a disk with room via these variables. `artifacts/` may also be a symlink to another disk (it is git-ignored).
 
+`scripts/patch-apk.sh` automatically prunes `artifacts/patched/<apk>/` to the **3 newest run directories** after each successful run (one patched APK + logs per run). Override with `PATCH_KEEP=<n>` or `PATCH_KEEP=0` to disable. The emulator's `userdata-qemu.img.qcow2` grows independently and must be wiped manually when you want a clean device state.
+
 ## Commands
 
 ```bash

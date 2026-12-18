@@ -768,6 +768,12 @@ final class ChatCache {
                 return null;
             }
             if (body.isEmpty() && media.isEmpty()) return null;
+            if (!media.isEmpty()) {
+                String filename = content.optString("filename", "").trim();
+                if (!filename.isEmpty() && !body.contains(filename)) {
+                    body = body.isEmpty() ? filename : body + "\n" + filename;
+                }
+            }
 
             String displaySender = (senderName != null && !senderName.isEmpty())
                     ? senderName : fallbackSenderName(senderId);

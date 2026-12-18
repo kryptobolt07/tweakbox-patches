@@ -1,5 +1,6 @@
 package app.tweakbox.extension.reddit;
 
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -15,6 +16,46 @@ import java.util.List;
 import java.util.Set;
 
 public class ArchiveCommentPagingTest {
+    @Test public void inPostSearchUsesOnlyHeldPostAndReusesPages() throws Exception {
+        JSONObject vars = new JSONObject("{'query':'text','filters':[{'key':'post_ids','value':'t3_abc'}],'pageSize':1}");
+        JSONObject parent = post(2).put("created_utc", 1234).put("title", "Two").put("subreddit_id","t5_xyz");
+        ArchiveComments.Held held = ArchiveComments.begin("t3_abc", parent, null);
+        JSONObject first = ArchivedCommentSearch.reply(held, vars, flat(2)).getJSONObject("data")
+                .getJSONObject("search").getJSONObject("general").getJSONObject("comments");
+        assertEquals(1, first.getJSONArray("edges").length());
+        vars.put("afterCursor", first.getJSONObject("pageInfo").getString("endCursor"));
+        JSONObject last = ArchivedCommentSearch.reply(held, vars, (id, after) -> { throw new AssertionError(); })
+                .getJSONObject("data").getJSONObject("search").getJSONObject("general").getJSONObject("comments");
+        assertFalse(last.getJSONObject("pageInfo").getBoolean("hasNextPage"));
+        assertEquals("t1_c2", last.getJSONArray("edges").getJSONObject(0).getJSONObject("node").getString("id"));
+        assertNull(ArchivedCommentSearch.scope(new JSONObject().put("query","global")));
+        vars.getJSONArray("filters").getJSONObject(0).put("value","t3_other");
+        assertNull(ArchivedCommentSearch.reply(held,vars,flat(2)));
+    }
+
+    @Test public void inPostSearchShowsAuthorAvatars() throws Exception {
+        JSONObject vars = new JSONObject("{'query':'text','filters':[{'key':'post_ids','value':'t3_abc'}],'pageSize':1}");
+        ArchiveComments.Held held = ArchiveComments.begin("t3_abc", post(2)
+                .put("created_utc", 1234).put("title", "Two"), null);
+        ArchiveModel.Icons icons = name -> "https://styles.redditmedia.com/" + name + ".png";
+        JSONObject page = ArchivedCommentSearch.reply(held, vars, flat(2), icons).getJSONObject("data")
+                .getJSONObject("search").getJSONObject("general").getJSONObject("comments");
+        JSONObject node = page.getJSONArray("edges").getJSONObject(0).getJSONObject("node");
+        assertEquals("https://styles.redditmedia.com/uc1.png",
+                node.getJSONObject("authorInfo").getJSONObject("icon_384").getString("url"));
+    }
+
+    @Test public void inPostSearchWithoutIconsUsesDefaultAvatar() throws Exception {
+        JSONObject vars = new JSONObject("{'query':'text','filters':[{'key':'post_ids','value':'t3_abc'}],'pageSize':1}");
+        ArchiveComments.Held held = ArchiveComments.begin("t3_abc", post(1)
+                .put("created_utc", 1234).put("title", "One"), null);
+        JSONObject page = ArchivedCommentSearch.reply(held, vars, flat(1)).getJSONObject("data")
+                .getJSONObject("search").getJSONObject("general").getJSONObject("comments");
+        JSONObject node = page.getJSONArray("edges").getJSONObject(0).getJSONObject("node");
+        assertTrue(node.getJSONObject("authorInfo").getJSONObject("icon_384").getString("url")
+                .startsWith("https://www.redditstatic.com/avatars/defaults/v2/avatar_default_"));
+    }
+
     private static JSONObject post(int comments) throws Exception {
         return new JSONObject().put("id", "abc").put("author", "op").put("subreddit", "x")
                 .put("permalink", "/r/x/comments/abc/t/").put("num_comments", comments);

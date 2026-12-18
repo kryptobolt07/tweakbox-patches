@@ -137,17 +137,12 @@ final class ChatSearchRows extends BaseAdapter {
             return item;
         }
 
-        /** Media in justified rows, keeping their shapes. */
+        /** Media in the same two columns as Reddit Search. */
         static List<Item> media(List<ChatSearchIndex.Match> matches) {
             List<Item> out = new ArrayList<>();
-            for (ChatMediaRows.Row<ChatSearchIndex.Match> row : ChatMediaRows.pack(matches, SHAPE)) out.add(mediaRow(row));
+            for (ChatMediaRows.Row<ChatSearchIndex.Match> row : ChatMediaRows.pack(matches)) out.add(mediaRow(row));
             return out;
         }
-
-        private static final ChatMediaRows.Shape<ChatSearchIndex.Match> SHAPE = new ChatMediaRows.Shape<ChatSearchIndex.Match>() {
-            @Override public int width(ChatSearchIndex.Match match) { return match.message.mediaWidth; }
-            @Override public int height(ChatSearchIndex.Match match) { return match.message.mediaHeight; }
-        };
 
         static Item pin(ChatSearchIndex.Match match) {
             return new Item(TYPE_PIN, null, null, null, null, null, null, match, null, null, null, false, false, false);
@@ -884,8 +879,8 @@ final class ChatSearchRows extends BaseAdapter {
         MediaGridRow(Context context) {
             super(context);
             pad = dp(context, 12);
-            gap = dp(context, 4);
-            setPaddingRelative(pad, dp(context, 2), pad, dp(context, 2));
+            gap = dp(context, 8);
+            setPaddingRelative(pad, gap / 2, pad, gap / 2);
             java.util.Arrays.fill(boundUrls, UNBOUND);
             for (int i = 0; i < ChatMediaRows.MOST; i++) {
                 FrameLayout tile = new FrameLayout(context);
@@ -899,7 +894,7 @@ final class ChatSearchRows extends BaseAdapter {
 
                 ChatSkeletons.MediaImageView img = new ChatSkeletons.MediaImageView(context);
                 img.attachShimmer(shimmer);
-                img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                img.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 tile.addView(img, new FrameLayout.LayoutParams(-1, -1));
 
                 TextView gif = text(context, "Meta");
@@ -931,13 +926,12 @@ final class ChatSearchRows extends BaseAdapter {
                 setMeasuredDimension(width, getPaddingTop() + getPaddingBottom());
                 return;
             }
-            int height = ChatMediaRows.height(row, inner, gap);
+            int height = ChatMediaRows.size(inner, gap);
             int used = 0;
             for (int i = 0; i < ChatMediaRows.MOST; i++) {
                 if (i >= count) continue;
                 // A full row ends exactly at the edge, so the last tile takes what rounding left over.
-                int tileWidth = row.fill && i == count - 1 ? inner - used
-                        : Math.round(row.aspects[i] * height);
+                int tileWidth = i == ChatMediaRows.MOST - 1 ? inner - used : height;
                 used += tileWidth + gap;
                 tiles[i].measure(MeasureSpec.makeMeasureSpec(Math.max(1, tileWidth), MeasureSpec.EXACTLY),
                         MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
@@ -998,7 +992,7 @@ final class ChatSearchRows extends BaseAdapter {
                         boundUrls[i] = bindKey;
                         images[i].prepare(sticker, !url.isEmpty());
                         ChatPeople.bindMedia(images[i], session, url, sizePx,
-                                sticker ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+                                ImageView.ScaleType.FIT_CENTER);
                     }
                 } else {
                     tiles[i].setVisibility(View.GONE);

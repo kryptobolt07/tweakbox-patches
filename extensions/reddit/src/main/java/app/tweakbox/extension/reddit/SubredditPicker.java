@@ -97,6 +97,7 @@ final class SubredditPicker extends BaseAdapter {
         input.setPaddingRelative(margin / 2, 0, margin / 2, 0);
         bar.addView(input, new LinearLayout.LayoutParams(0, -1, 1));
         ImageView clear = new ImageView(a);
+        clear.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
         clear.setImageResource(icon(a, "icon_close"));
         clear.setContentDescription(str("filter_clear_search", "Clear search"));
         clear.setColorFilter(meta);

@@ -35,6 +35,7 @@ final class ChatHomeLauncher extends FrameLayout {
     private HomeBinding binding;
     /** One global search at a time. It can start before Reddit has built this view again. See {@link #returning}. */
     private static ChatSearchMode mode;
+    private static long generation;
 
     ChatHomeLauncher(Context context) {
         super(context);
@@ -152,17 +153,29 @@ final class ChatHomeLauncher extends FrameLayout {
     }
 
     private void open(GlobalReturnState restore) {
-        if (binding == null || mode != null || !isAttachedToWindow()) return;
-        Object session = binding.session();
-        Object screen = binding.screen.get();
-        if (session == null || screen == null) return;
+        if (mode != null || !isAttachedToWindow()) return;
+        Object session = binding == null ? null : binding.session();
+        Object screen = binding == null ? null : binding.screen.get();
+        if (session == null || screen == null) {
+            HomeBinding latest = ChatSearch.latestHomeBinding();
+            if (latest == null) return;
+            Object next = latest.session();
+            if (next == null || session != null && session != next) return;
+            screen = latest.screen.get();
+            if (screen == null || restore != null && !restore.matches(next)) return;
+            binding = latest;
+            session = next;
+        }
         HOME_STATE.syncSession(session);
         start(this, session, screen, restore);
     }
 
     private static void start(View anchor, Object session, Object screen, GlobalReturnState restore) {
         try {
-            mode = ChatSearchMode.openGlobal(anchor, session, screen, HOME_STATE, restore, () -> mode = null);
+            final long owner = ++generation;
+            mode = ChatSearchMode.openGlobal(anchor, session, screen, HOME_STATE, restore, () -> {
+                if (generation == owner) mode = null;
+            });
         } catch (RuntimeException exception) {
             if (mode != null) mode.close(false);
             mode = null;

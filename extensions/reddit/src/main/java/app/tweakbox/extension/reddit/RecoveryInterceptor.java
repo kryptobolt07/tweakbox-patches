@@ -42,12 +42,21 @@ final class RecoveryInterceptor implements Interceptor {
     private static final long MAX_REPLY_BYTES = 8L * 1024 * 1024;
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
 
-    private static final ExecutorService WORK = new java.util.concurrent.ThreadPoolExecutor(0, 6, 30, TimeUnit.SECONDS,
-            new java.util.concurrent.SynchronousQueue<>(), runnable -> {
-        Thread thread = new Thread(runnable, "tweakbox-recover");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ExecutorService WORK = workers();
+
+    /** Absorb one short burst of overlapping detail and comment reads without unbounded work. */
+    private static ExecutorService workers() {
+        final int concurrency = 6;
+        java.util.concurrent.ThreadPoolExecutor pool = new java.util.concurrent.ThreadPoolExecutor(
+                concurrency, concurrency, 30, TimeUnit.SECONDS,
+                new java.util.concurrent.ArrayBlockingQueue<>(concurrency), runnable -> {
+                    Thread thread = new Thread(runnable, "tweakbox-recover");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
     private static final Set<String> SHAPED = Collections.synchronizedSet(new HashSet<>());
 
     static boolean isolatedRead(String op) {
@@ -65,6 +74,48 @@ final class RecoveryInterceptor implements Interceptor {
                 || (!"gql-fed.reddit.com".equals(host) && !"cf.gql-fed.reddit.com".equals(host))) {
             return chain.proceed(request);
         }
+        if (PersonalListCapture.enabled(op)) {
+            String owner = PersonalLists.owner();
+            if (owner == null) return route(chain, request, op);
+            long revision = PersonalLists.historyRevision();
+            Object[] read = readVariables(request, op);
+            request = (Request) read[0];
+            Response response = route(chain, request, op);
+            PersonalListCapture.observe(owner, op, (JSONObject) read[1], response, revision);
+            return response;
+        }
+        return route(chain, request, op);
+    }
+
+    private Response route(Chain chain, Request request, String op) throws IOException {
+        if ("SearchComments".equals(op) && ArchivePages.enabled()) {
+            Object[] read = readVariables(request, op);
+            request = (Request) read[0];
+            JSONObject vars = (JSONObject) read[1];
+            String scope = ArchivedCommentSearch.scope(vars);
+            Archive owner = Archive.session();
+            ArchiveComments.Held held = scope == null ? null : ArchiveComments.cached(scope);
+            if (held != null && owner.active()) {
+                try {
+                    final Request searchRequest = request;
+                    final JSONObject searchVars = vars;
+                    final Archive searchOwner = owner;
+                    final ArchiveComments.Held searchHeld = held;
+                    AuthorIcons icons = AuthorIcons.forRequest(chain, searchRequest);
+                    JSONObject result = icons.run(() -> ArchivedCommentSearch.reply(searchHeld, searchVars,
+                            (post, from) -> searchOwner.active()
+                                    ? searchOwner.threadFrom(post, from, ArchiveComments.CHUNK_PAGES) : null, icons));
+                    if (result != null && owner.active()) {
+                        return new Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                                .code(200).message("OK").header("Cache-Control", "no-store")
+                                .body(ResponseBody.create(result.toString(), JSON)).build();
+                    }
+                } catch (Exception failure) {
+                    if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
+                    Log.w(LOG_TAG, "Archived comment search unavailable");
+                }
+            }
+        }
         if ("DynamicSearch".equals(op)) {
             return search(chain, request);
         }
@@ -73,12 +124,13 @@ final class RecoveryInterceptor implements Interceptor {
             request = (Request) read[0];
             if (ArchivePages.local(op, (JSONObject) read[1])) return localComments(chain, request, op, (JSONObject) read[1]);
         }
-        if (NsfwPolicy.OPERATION.equals(op) && ExtraFeatures.archive()) {
+        if (NsfwPolicy.OPERATION.equals(op) && (ExtraFeatures.archive() || PersonalListOptions.enabled(PersonalLists.HISTORY)
+                || PersonalListOptions.enabled(PersonalLists.SAVED))) {
             Archive owner = Archive.session();
             Response response = chain.proceed(request);
             try {
                 JSONObject preferences = readJson(response);
-                if (owner.active()) NsfwPolicy.read(preferences);
+                if (owner == Archive.session()) NsfwPolicy.read(preferences);
             } catch (Exception unreadable) {
                 // Keep Reddit's default of blurring NSFW media.
             }
@@ -208,7 +260,8 @@ final class RecoveryInterceptor implements Interceptor {
                 }
                 if (!changed || archive != Archive.session() || !ActivityRecovery.enabled(op)) return original;
                 return withBody(original, reply.toString());
-            } else if (!archive.active() || !threads(archive, reply.optJSONObject("data"), op)) {
+            } else if (!archive.active() || !threads(archive, AuthorIcons.forRequest(chain, request),
+                    reply.optJSONObject("data"), op)) {
                 return original;
             }
             return archive.active() ? withBody(original, reply.toString()) : original;
@@ -496,7 +549,7 @@ final class RecoveryInterceptor implements Interceptor {
     }
 
     /** Fills deleted and removed comments of a live thread from the archive. Returns whether any changed. */
-    private static boolean threads(Archive archive, JSONObject data, String op) throws Exception {
+    private static boolean threads(Archive archive, AuthorIcons icons, JSONObject data, String op) throws Exception {
         if (data == null || !(archiveOn(ExtraFeatures.RECOVER_THREADS) || archiveOn(ExtraFeatures.DISCOVER))) return false;
         ThreadRecovery.Plan plan = ThreadRecovery.plan(data);
         if (plan.postId == null) return false;
@@ -507,20 +560,40 @@ final class RecoveryInterceptor implements Interceptor {
         String label = label("recovered_marker");
         boolean wholePost = !ArchivePages.THREAD.equals(op);
         // Each archive question runs on its own, so a slow or refused one never discards the others' answers.
-        Future<Map<String, JSONObject>> ids = fill ? submit(() -> archive.byIds(Archive.Kind.COMMENT, plan.ids())) : null;
+        java.util.List<String> keys = plan.ids();
+        boolean missing = false;
+        for (String key : keys) if (!archive.answered(Archive.Kind.COMMENT, key)) { missing = true; break; }
+        Future<Map<String, JSONObject>> ids = fill && missing
+                ? submit(() -> archive.byIds(Archive.Kind.COMMENT, keys)) : null;
         long[] range = fill && plan.template != null ? plan.window() : null;
         Future<List<JSONObject>> window = range == null ? null
                 : submit(() -> archive.threadWindow(plan.postId, range[0], range[1], 3));
         Future<List<JSONObject>> thread = find ? submit(() -> archive.discoveryThread(plan.postId)) : null;
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(find ? DISCOVER_WAIT_MS : THREAD_WAIT_MS);
         int changed = 0;
+        Map<String, JSONObject> fetched = within(ids, deadline);
+        List<JSONObject> nearby = within(window, deadline);
+        List<JSONObject> discovered = within(thread, deadline);
+        archive.rememberThread(plan.postId, nearby);
+        archive.rememberThread(plan.postId, discovered);
+        Map<String, JSONObject> known = null;
         if (fill) {
-            Map<String, JSONObject> byId = within(ids, deadline);
-            changed += ThreadRecovery.apply(plan, byId == null ? Collections.emptyMap() : byId,
-                    within(window, deadline), label);
+            // Re-read after waiting, including answers from other requests or a saturated executor.
+            known = archive.knownComments(keys);
+            if (fetched != null) fetched.forEach(known::putIfAbsent);
         }
-        if (find) changed += ThreadRecovery.discover(plan, within(thread, deadline), label, wholePost);
+        java.util.Set<String> authors = new java.util.LinkedHashSet<>();
+        if (known != null) for (JSONObject record : known.values()) addLookupAuthor(authors, record);
+        if (find && discovered != null) for (JSONObject record : discovered) addLookupAuthor(authors, record);
+        if (!authors.isEmpty()) icons.prefetch(authors);
+        if (fill) changed += ThreadRecovery.apply(plan, known, nearby != null ? nearby : discovered, label, icons);
+        if (find) changed += ThreadRecovery.discover(plan, discovered, label, wholePost, icons);
         return changed > 0 && archive.active();
+    }
+
+    private static void addLookupAuthor(java.util.Set<String> authors, JSONObject record) {
+        String author = record == null ? "" : record.optString("author", "");
+        if (!ArchiveModel.deletedName(author)) authors.add(author);
     }
 
     private static <T> Future<T> submit(java.util.concurrent.Callable<T> work) {
@@ -558,7 +631,7 @@ final class RecoveryInterceptor implements Interceptor {
                     data, icons)));
             if (!work.get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS) || !archive.active()) {
                 // A live post: Reddit's own thread, with its deleted and removed comments filled.
-                if (!ThreadRecovery.OPERATIONS.contains(op) || !threads(archive, data, op)) return original;
+                if (!ThreadRecovery.OPERATIONS.contains(op) || !threads(archive, icons, data, op)) return original;
                 return withBody(original, reply.toString());
             }
             reply.remove("errors");
@@ -729,7 +802,7 @@ final class RecoveryInterceptor implements Interceptor {
     }
 
     /** Peek only. Any failed recovery returns the original, still readable response. */
-    private static JSONObject readJson(Response response) throws IOException {
+    static JSONObject readJson(Response response) throws IOException {
         if (response.code() != 200) return null;
         ResponseBody body = response.body();
         if (body == null || body.contentLength() > MAX_REPLY_BYTES) return null;

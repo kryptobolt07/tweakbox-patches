@@ -50,13 +50,7 @@ final class CommunityRoute {
     }
 
     static JSONObject header(String json) {
-        try {
-            JSONObject root = new JSONObject(json);
-            if (!root.isNull("errors") && (root.optJSONArray("errors") == null || root.getJSONArray("errors").length() > 0)) return null;
-            return root.getJSONObject("data").getJSONObject("subredditInfoByName");
-        } catch (org.json.JSONException invalid) {
-            return null;
-        }
+        return SignedOutReply.header(json, "subredditInfoByName");
     }
 
     static boolean eligible(JSONObject header) {

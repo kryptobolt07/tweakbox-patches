@@ -1,3 +1,34 @@
+## [1.2.0-dev.5](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.4...v1.2.0-dev.5) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* publish only the current patch bundle ([992498b](https://github.com/kryptobolt07/tweakbox-patches/commit/992498b358e714aeec25695a07a20d3e8957b8dd))
+* scope Saved and History controls and limits to each account ([c9544d9](https://github.com/kryptobolt07/tweakbox-patches/commit/c9544d9c2291a1696116c0c22eb19a87bf0068b7))
+
+## [1.2.0-dev.4](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.3...v1.2.0-dev.4) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* keep search in Extra features and clarify signed-out viewing ([8419c52](https://github.com/kryptobolt07/tweakbox-patches/commit/8419c52efaec0819ca6b6e9052fc6934714c580b))
+
+## [1.2.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.2...v1.2.0-dev.3) (2026-12-18)
+
+### ✨ New Features
+
+* support Reddit 2026.50.0 while retaining 2026.49.0 ([4b83344](https://github.com/kryptobolt07/tweakbox-patches/commit/4b83344cefda01460a04aee1a2ba33b61af5e2be))
+
+## [1.2.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.1...v1.2.0-dev.2) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* scope signed-out profile reads and reconcile local Reddit lists ([425522c](https://github.com/kryptobolt07/tweakbox-patches/commit/425522c3e2acbe236789afc704cddb96e654afea))
+
+## [1.2.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0...v1.2.0-dev.1) (2026-12-18)
+
+### ✨ New Features
+
+* finish Reddit recovery search, saved history and chat speed work ([5c3d9cc](https://github.com/kryptobolt07/tweakbox-patches/commit/5c3d9ccacf6482335fa1ccc3a59eac9fb0477444))
+
 ## [1.1.0](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.0.0...v1.1.0) (2026-12-17)
 
 ### ✨ New Features

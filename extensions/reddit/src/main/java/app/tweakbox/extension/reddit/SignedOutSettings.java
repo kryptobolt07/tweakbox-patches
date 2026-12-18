@@ -37,6 +37,11 @@ public final class SignedOutSettings {
     /** Persists the auto-open mature posts toggle. */
     public static void setAutoOpenMatureEnabled(Context context, boolean enabled) {
         cachedAutoOpenMature = enabled;
+        if (!enabled) {
+            SignedOutProfile.clear();
+            SignedOutCommunity.clear();
+            SignedOutEntry.hideBadge();
+        }
         Context ctx = context != null ? context.getApplicationContext() : SignedOutSession.appContext();
         if (ctx != null) {
             ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

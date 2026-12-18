@@ -38,7 +38,7 @@ This is a solo repository, so changes do not go through pull requests:
 
 ## What the workflow does
 
-1. Runs semantic-release, which builds the bundle when a release is due. When no release is due (`chore:` commits, other branches), the "Verify project compiles" step runs `./gradlew :patches:buildAndroid` instead, so every push is still compile-checked.
+1. Runs the behavior checks and clears the previous version’s patch build output so the release glob picks up only the new bundle. Then runs semantic-release, which builds the bundle when a release is due. When no release is due (`chore:` commits, other branches), the "Verify project compiles" step runs `./gradlew :patches:buildAndroid` instead, so every push is still compile-checked.
 2. Computes the version, updates `gradle.properties`, `CHANGELOG.md`, `patches-list.json`, `patches-bundle.json`, `PATCHES.md` and the README patch table, then commits them as a release commit.
 3. Publishes the `.mpp` bundle to a GitHub release with build provenance attestation, and signs it if `MORPHE_SIGNING_KEY` is set.
 

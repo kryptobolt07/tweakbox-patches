@@ -1,9 +1,9 @@
 # Reddit
 
 - **App:** `com.reddit.frontpage`
-- **Updated:** `2026-12-17`
-- **Verified:** `2026.49.0`
-- **Summary:** Reddit Android 2026.49.0 (APKM), with experimental chat search, six feature briefs and shared Matrix research.
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
+- **Summary:** Reddit Android 2026.50.0 and 2026.49.0 APKMs, seven optional patches and shared Matrix research.
 - **Compatibility:** `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
 - **Reference:** Reddit Tweaks browser extension (`../redditchat`), behaviour reference only ([ADR 0003](../../decisions/0003-reddit-tweaks-is-a-behaviour-reference.md))
 
@@ -26,7 +26,7 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 1 | C1 | Chat search | 5 / L (sliced) | in-progress (POC) | [reddit-chat-search](../../specs/reddit-chat-search/README.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/*.kt`, `patches/src/main/resources/reddit/chat/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/*.java` |
 | 2 | K1 | New-comment tracking | 4 / M | brief | [reddit-new-comment-tracking](../../specs/reddit-new-comment-tracking.md) | — |
 | 3 | F1 | Muting rules | 4 / M | brief | [reddit-muting-rules](../../specs/reddit-muting-rules.md) | — |
-| 4 | P5 | Search saved & lists | 4 / M | brief | [reddit-saved-search](../../specs/reddit-saved-search.md) | — |
+| 4 | P5 | Search saved & lists | 4 / M | in-progress | [reddit-saved-search](../../specs/reddit-saved-search.md) | `PersonalListCapture.java`, `PersonalLists.java`, `PersonalListPage.java`, `PersonalListSettings.java`, `PersonalListOptions.java`, `ListRecord.java` |
 | 5 | P1 | Restore deleted content | 4 / M–L | in-progress (POC) | [reddit-restore-deleted](../../specs/reddit-restore-deleted.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/*.kt`, `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/*.kt`, `patches/src/main/resources/reddit/recovery/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/*.java` |
 | 6 | P2 | Removal detection | 4 / L | brief (needs ADR) | [reddit-removal-detection](../../specs/reddit-removal-detection.md) | — |
 | 7 | P4 | Reverse image search (quick win) | 3 / S | brief | [reddit-reverse-image-search](../../specs/reddit-reverse-image-search.md) | — |
@@ -39,28 +39,31 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 
-`TweakboxNetwork` and `AppContext` are shared by recovery, Faster chats and Signed-Out View. `CommunityRoute` and `SignedOutCommunity` handle public community reads. `SignedOutSearch` scopes blank searches to the same public pager. `FeedPacing` advances filtered pages. `ProfileLinks` routes profile-owned communities. `FeedOptionsBack.kt` and `ProfileCommunityRoute.kt` connect native navigation. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomMotion` supplies the two chat motion curves. `ChatRoomCapture` captures the exiting chat during results restoration.
+`TweakboxNetwork` and `AppContext` are shared by recovery, Faster chats and Signed-Out View. `CommunityRoute` and `SignedOutCommunity` handle public community reads. `ProfileRoute` and `SignedOutProfile` bind public profile reads to an exact username and screen. `SignedOutSearch` scopes blank searches to the same public pager. `FeedPacing` advances filtered pages. `ProfileLinks` routes profile-owned communities. `FeedOptionsBack.kt` and `ProfileCommunityRoute.kt` connect native navigation. `RecoveryInterceptor` dispatches reads to `Archive`, `ThreadRecovery`, `ProfileRecovery` and optional `ReplyShape` diagnostics. `ChatRoomMotion` supplies the two chat motion curves. `ChatRoomCapture` captures the exiting chat during results restoration.
 
 `NativeSearch` merges scoped `DynamicSearch` results in Reddit's original screen. `SearchRows` creates its list children and navigation behaviors. `ProfileSearch.java` uses Reddit’s own persisted operation IDs. `ActivityRecovery`, `ActivityHeaders`, `ActivityRows`, `ActivityCards`, `ActivityBadges` and `ActivityFilters` adapt profile/community replies, build native SDUI `CellGroup` cards, draw native Compose status icons, and augment the native `Feed Options` bottom sheet (`RecoveryBadges.kt`, `FeedOptionsPatch.kt`). `ActivityIndex` shares reads and merges rows. `ProfilePages` tracks public and archive continuations against native pages. `FeedOrder` owns layout and local ranking. `ArchiveModel`, `CompactCard` and `Crossposts` supply native card data. `FeedCalendar` hosts DateSheet and `SubredditPicker` searches indexed names with Reddit artwork via the shared `RedditImages.kt` bridge. See the [recovery handoff](../../specs/reddit-restore-deleted.md#recovery-handoff).
+
+`ArchivedCommentSearch.java` serves in-post searches from the held archive thread. `ArchiveVoting.kt` binds native voting availability for recovered cards and footers.
 
 `ArchivePages`, `ArchiveModel`, `ArchiveMedia`, `ArchiveComments` and `RichText` supply native post details, media, reply trees and local More cursors. `ArchiveStore` indexes cached pages by post ID. `NsfwPolicy` observes account display preferences. `AuthorIcons` batches lookups and `CommunityPages` handles style and flair replies. `JoinButtons.kt` calls `ReadOnlyCommunities` on confirmed archive surfaces.
 
 ## Targets & packaging
 
-- Pin policy: follow Morphe's newest Reddit target ([ADR 0004](../../decisions/0004-reddit-version-policy.md)). Current: `2026.49.0`, version code `2649050` `@v2026.49.0`.
-- APKMirror APKM bundles: universal (arm64-v8a, armeabi-v7a, x86_64) feeds x86_64 emulator + decompiling; arm64-v8a feeds phones. The Android 12L+ bundles (version code `2649050`) share their 11 DEX files. APKMirror also lists an Android 10+ arm64 build (`2649001`, in `analysis/com.reddit.frontpage/2026.49.0-2649001/`), which phones on Android 10 and 11 need. Its code is compiled differently (for example, two sort handlers merged into one method), so patch and validate both builds. The x86_64 emulator image runs the arm64 build. Keep patched outputs apart.
-- Base APK declares `minSdk` 29 / `targetSdk` 36; Morphe and APKMirror pin `minSdk = 32`. Signing cert SHA-256 `970b91143813b4c9d5f3634f672c9fcaa5621b4efaaedafd6c235cbbb869736f`.
-- Local inputs: `analysis/downloads/`; `scripts/decompile.sh` writes `analysis/com.reddit.frontpage/<version>/`.
+- Follow [ADR 0004](../../decisions/0004-reddit-version-policy.md). Both APKM pins remain experimental. See the [port record](../../journal/2026-12-18-reddit-2026-50-port.md).
+- `@v2026.50.0` Universal build `2650001`, min SDK 32, target SDK 36, 11 original DEX files. Use the matching x86_64 emulator input. Validate any separate phone bundle independently.
+- `@v2026.49.0` Universal `2649050` and separate Android 10+ arm64 `2649001` have different code. Keep outputs separate. The compatibility floor remains SDK 32.
+- Reddit certificate SHA-256 `970b91143813b4c9d5f3634f672c9fcaa5621b4efaaedafd6c235cbbb869736f`.
+- Inputs and decompiles live under `analysis/com.reddit.frontpage/<version>/`. Each version owns its notes. Use the current anchor tables for locations and prior notes for historical evidence.
 
 ## Architecture
 
-- Jetpack Compose throughout chat screens; navigation uses screen classes with route arguments `@v2026.49.0`.
+- Jetpack Compose throughout chat screens; navigation uses screen classes with route arguments `@v2026.50.0`.
 - R8 obfuscates most code, but Kotlin coroutine metadata keeps many original class names (e.g. `RoomRepositoryImpl`, `DefaultPaginationTask`). Anchor on unique strings and resource names.
 - **Morphe overlap:** Morphe's Reddit bundle already covers settings, feed hooks, and many feed/comment/media tweaks ([inventory journal](../../journal/2026-12-09-reddit-feature-inventory.md)). Check [backlog.md#not-in-the-backlog](backlog.md#not-in-the-backlog) before speccing and coexist with it (S7).
 
 ### Chat
 
-- Runs on Element's **Matrix Android SDK** (minified) + Reddit chat feature/data/repo layers. Homeserver: `matrix.redditspace.com` `@v2026.49.0`.
+- Runs on Element's **Matrix Android SDK** (minified) + Reddit chat feature/data/repo layers. Homeserver: `matrix.redditspace.com` `@v2026.50.0`.
 - **Storage:** Room (SQLite) `RoomSessionDatabase` per session; `event` + `timeline_event` (sequence id) join on room/event ids; `chunks` holds pagination tokens; `room_summary` holds rooms. Cache holds only fetched history.
 - **Paging:** Matrix token pagination + Reddit v3 room-events API (sequence cursor, direction, window, scope, thread); both persist to Room. Route strings live only in the DEX string pool.
 - **No server message search:** `DefaultSearchTask` ships uncalled; homeserver lacks `/search`. `user_directory` searches people only.
@@ -81,7 +84,7 @@ Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/
 - **Avatars & media:** Native chat resolves all user avatars through `RedditUserRepositoryImpl` (`RoomSessionDatabase.users` when `snoovatarUrl` or `iconUrl` is non-blank, ignoring `users.avatarUrl`, then `MatrixUsersDB.RedditUserEntity`, then deterministic `avatar_default_<base36(id)%8>.png`) with precedence: Snoovatar / NFT Snoovatar (`/snoovatar/`, `/nft-`, `/nftv2_`, `-nftv2_`) > `isNsfw` default > `iconUrl` > default. Matrix `com.reddit.profile` carries `snoovatar_url`, `icon_url`, and `is_nsfw`; Modmail/community icons fall back to `subredditInfo.avatar_url`. Native chat renders Snoovatars as peeking avatars (for a 40 dp avatar: artwork 48 dp wide and spilling uncut past its 40 dp slot, top 47 dp above the bottom of a 36 dp `rdt_ds_color_tone5` circle), profile/default icons as circles (`ChatAvatarView` with `FIT_CENTER`), images/GIFs in rounded shimmer containers with alpha fade-in, and stickers with no background box/border `[note:chat-content-avatar]`.
 - Decisions on the history source ([ADR 0005](../../decisions/0005-reddit-chat-search-history-source.md)), shared index & gap tracking ([ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md)), saving by default ([ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md)), on-demand fetching & limits ([ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md)), and the UI technology for new screens ([ADR 0009](../../decisions/0009-reddit-screens-as-themed-views.md)).
 
-These findings apply to `@v2026.49.0`. See `[note:chat-info]`, `[note:chat-jump]`, `[note:chat-home]`, and `[note:chat-content-avatar]`.
+At `@v2026.50.0` the settings entry matches a colour-pair constructor with BadgeSentiment. Match the keyed view tag on post attach by its method signature. Pin loading, post metadata and Feed Options use version-specific fingerprints. Earlier observations below retain their original dates. See `[note:chat-info]`, `[note:chat-jump]`, `[note:chat-home]`, and `[note:chat-content-avatar]`.
 
 ### Signed-out Post Detail
 
@@ -108,7 +111,7 @@ From Reddit Tweaks (web behaviour reference; confirm against app calls):
 - `@v2026.49.0` GraphQL `createdAt` strings use `+0000` (no colon), which fails `Instant.parse`; parse via `ThreadRecovery.epochSeconds`. `SubredditInfoByName` requires non-null `taxonomy: {taxonomyTopics: []}` and `communityLeaderboard: {isEnabled: false}`.
 - `@v2026.49.0` `SubredditFeedOptionsBottomSheetViewModel` is shared by both Profile Posts and Subreddit `Feed Options` sheets; Profile Comments (`SubmittedCommentsFeedScreen`) has no native `Feed Options` bar. Compose `IconSpec` packs `(widthDp << 32) | heightDp` as integer dp in its `long` size argument.
 
-- jadx fails on ~770 classes; use `apktool` smali (`npm run apk:slice -- --smali`) for those.
+- JADX can omit methods on both versions; use `apktool` smali (`npm run apk:slice -- --smali`) for those.
 - Retrofit route annotations are unreadable in jadx (search DEX strings); Matrix Room `CREATE TABLE` statements don't exist as strings (search `INSERT`/`DELETE` SQL).
 - Decompiling needs ~5 GB heap; run jadx and apktool sequentially on low-RAM machines. Quote grep globs under zsh.
 

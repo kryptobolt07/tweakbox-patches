@@ -10,6 +10,8 @@
 #   --quiet             show a short result or failure digest and retain the full logs
 #
 # Morphe Desktop: $MORPHE_DESKTOP_JAR, else the newest tools/morphe-desktop-*-all.jar.
+# Retention: $PATCH_KEEP newest run dirs are kept per source APK (default 3).
+#            Set PATCH_KEEP=0 to skip pruning.
 # Output: artifacts/patched/<apk name>/<timestamp>-<id>/{<name>-patched.apk,result.json,build.log,patch.log}
 set -euo pipefail
 
@@ -135,3 +137,15 @@ if ((quiet)); then
   grep -m 20 -E '^Fingerprint validation:|^INFO: (Fingerprint took|Stripping libs)' "$out/patch.log" || true
 fi
 echo "exit 0; result in ${out#"$root"/}/result.json"
+
+# Retention: keep only the 3 newest run dirs per source APK to cap disk usage.
+# Each run dir holds one patched APK plus logs. Increase PATCH_KEEP for more
+# history; set to 0 to skip pruning entirely.
+PATCH_KEEP="${PATCH_KEEP:-3}"
+if [[ "$PATCH_KEEP" -gt 0 ]]; then
+  mapfile -t _old < <(ls -1dt "$parent"/[0-9]* 2>/dev/null | tail -n +"$(( PATCH_KEEP + 1 ))")
+  if [[ ${#_old[@]} -gt 0 ]]; then
+    echo "retention: removing ${#_old[@]} old run dir(s) from ${parent#"$root"/} (keeping $PATCH_KEEP)"
+    rm -rf "${_old[@]}"
+  fi
+fi

@@ -241,8 +241,8 @@ final class ActivityRecovery {
         ActivityFilters.recordScope(name, community);
         if (!feed(op)) return header(archive, data, name, key, community);
         Scope scope = scopes.get(key);
-        ActivityFilters.State filter = ActivityFilters.peek(name, community);
-        if (vars.isNull("after") && !COMMENTS.equals(op) && (!community || scope != null)) {
+        ActivityFilters.State filter = ActivityFilters.forFeed(name, community, COMMENTS.equals(op));
+        if (ExtraFeatures.read(ExtraFeatures.FEED_FILTERS) && vars.isNull("after") && !COMMENTS.equals(op) && (!community || scope != null)) {
             filter = ActivityFilters.getOrCreate(key);
             filter.allTime = "ALL".equalsIgnoreCase(vars.optString("time"));
         }
@@ -268,7 +268,9 @@ final class ActivityRecovery {
             }
             Scope useScope = scope != null ? scope : new Scope(null, archived, false);
             JSONObject replacement = new JSONObject().put("edges", preserved);
-            Cursor start = new Cursor(op, name, useScope, null, 0, oldestFirst, community ? flairFilter(vars) : null, new FeedOrder(vars));
+            java.util.Set<String> flairs = community ? flairFilter(vars) : null;
+            if (community && filter != null && filter.flair != null) flairs = java.util.Collections.singleton(filter.flair);
+            Cursor start = new Cursor(op, name, useScope, null, 0, oldestFirst, flairs, new FeedOrder(vars));
             if (!archive.active() || !history(archive, start, replacement, filter)) return false;
             if (archived) {
                 data.put(parent(op), ActivityRows.page(op, useScope.id, replacement).get(parent(op)));
@@ -556,7 +558,7 @@ final class ActivityRecovery {
                 .put("edges", new JSONArray()).put("dist", 0);
         if (valid && enabled) {
             boolean community = FEED.equals(op);
-            ActivityFilters.State filter = ActivityFilters.peek(cursor.name, community);
+            ActivityFilters.State filter = ActivityFilters.forFeed(cursor.name, community, COMMENTS.equals(cursor.op));
             if (cursor.search != null) profile(archive, op, cursor.name, cursor.scope, new ProfilePages(cursor.search),
                     connection, filter, 0, false, true);
             else if (archive.active()) history(archive, cursor, connection, filter);

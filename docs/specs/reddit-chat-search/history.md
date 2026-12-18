@@ -1,8 +1,8 @@
 # Reddit — Search history, storage and performance
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-14`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **Summary:** Private per-account SQLite history, backward paging, restart coverage and performance checks.
 
 [ADR 0010](../../decisions/0010-reddit-chat-search-index-and-coverage.md) covers the index and gap tracking, [ADR 0014](../../decisions/0014-reddit-chat-history-saved-by-default.md) saving by default, and [ADR 0015](../../decisions/0015-reddit-chat-history-on-demand-and-limits.md) on-demand fetching and optional storage limits.

@@ -31,6 +31,8 @@ final class ChatCatalog {
     /** Saved messages older than this are searched in storage instead of memory. Zero keeps everything in memory. */
     long floor;
 
+    boolean ready() { return base != null; }
+
     ChatCatalog() {}
     ChatCatalog(ChatCache cache) { base = cache; }
 

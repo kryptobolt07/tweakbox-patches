@@ -23,6 +23,12 @@ Apply the [repository responsibility rule](../AGENTS.md#responsibilities-across-
 - `scripts/check-repo-health.mjs` (`npm run check`) — commit-time / CI L0 validator. Keep advisory checks in `scripts/review-boundaries.mjs`. Review prompts never fail strict mode.
 - `scripts/decompile.sh` / `scripts/patch-apk.sh` — APK unpack and inner-loop build/patch/validate helpers.
 
+## Disk retention
+
+`patch-apk.sh` keeps the **3 newest run directories** per source APK (`artifacts/patched/<name>/`) and deletes the rest on successful exit. Each run holds ~85 MB (the patched APK), so the cap is ~255 MB per source APK. Override with `PATCH_KEEP=<n>` (e.g. `PATCH_KEEP=1` during CI, `PATCH_KEEP=0` to disable).
+
+The AVD image at `/opt/dev/android-home/avd/tweakbox-api35.avd/` is not managed by this script. Its `userdata-qemu.img.qcow2` grows to ~8 GB from accumulated app data; wipe it manually with `adb emu avd snapshot delete default_boot && avdmanager delete avd -n tweakbox-api35` and recreate when you want a clean slate.
+
 ## Verification
 
 After changing any script, run `npm run test:tooling && npm run check:strict`.

@@ -131,7 +131,9 @@ final class ArchiveComments {
             for (JSONObject record : records) {
                 last = Math.max(last, record.optLong("created_utc", last));
                 String id = Archive.bare(record.optString("id", null), "t1_");
-                if (id == null || !seen.add(id) || !ThreadRecovery.allowed(record)) continue;
+                if (id == null || !ThreadRecovery.allowed(record)
+                        || record.has("link_id") && !key.equalsIgnoreCase(record.optString("link_id"))
+                        || !seen.add(id)) continue;
                 fresh.add(record);
                 all.add(record);
                 byId.put("t1_" + id, record);
@@ -145,6 +147,12 @@ final class ArchiveComments {
             else if (!complete) complete = true;
             return true;
         }
+
+        // The caller holds this thread's lock while scanning a page.
+        int size() { return all.size(); }
+        boolean complete() { return complete; }
+        JSONObject at(int i) { return all.get(i); }
+        boolean load(Source source) { return fetch(source); }
 
         boolean knows(String commentId) {
             synchronized (this) { return byId.containsKey(commentId); }

@@ -38,7 +38,7 @@ public class RecoveryInterceptorTest {
     @Test public void defaultsKeepArchivePrivateAndRegularReadsUntouched() throws Exception {
         assertFalse(ExtraFeatures.startsOn(ExtraFeatures.ARCHIVE));
         assertFalse(ExtraFeatures.startsOn(ExtraFeatures.SHAPES));
-        assertFalse(ExtraFeatures.startsOn(ExtraFeatures.REDDIT_SLIDE));
+        assertFalse(ExtraFeatures.startsOn(ExtraFeatures.SLIDE_CHATS));
         assertFalse(ExtraFeatures.startsOn(ExtraFeatures.COMMUNITIES));
         assertEquals(ORIGINAL, read("SearchPosts", ""));
         assertEquals(ORIGINAL, read("SearchComments", ""));
