@@ -1,3 +1,9 @@
+## [1.2.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0...v1.2.0-dev.1) (2026-12-18)
+
+### ✨ New Features
+
+* finish Reddit recovery search, saved history and chat speed work ([5c3d9cc](https://github.com/kryptobolt07/tweakbox-patches/commit/5c3d9ccacf6482335fa1ccc3a59eac9fb0477444))
+
 ## [1.1.0](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.0.0...v1.1.0) (2026-12-17)
 
 ### ✨ New Features
