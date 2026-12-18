@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-18T19:18:49",
-  "description": "## [1.2.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.1...v1.2.0-dev.2) (2026-12-18)\n\n### 🐛 Bug Fixes\n\n* scope signed-out profile reads and reconcile local Reddit lists ([425522c](https://github.com/kryptobolt07/tweakbox-patches/commit/425522c3e2acbe236789afc704cddb96e654afea))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.2.0-dev.2/patches-1.2.0-dev.2.mpp",
+  "created_at": "2026-12-18T19:37:19",
+  "description": "## [1.2.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.2...v1.2.0-dev.3) (2026-12-18)\n\n### ✨ New Features\n\n* support Reddit 2026.50.0 while retaining 2026.49.0 ([4b83344](https://github.com/kryptobolt07/tweakbox-patches/commit/4b83344cefda01460a04aee1a2ba33b61af5e2be))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.2.0-dev.3/patches-1.2.0-dev.3.mpp",
   "signature_download_url": "",
-  "version": "1.2.0-dev.2",
+  "version": "1.2.0-dev.3",
   "public_key": "uZEm76I7mJHtksHN0rv1zkhfSVTMjEp89fuMCi/mOAI="
 }
