@@ -1,3 +1,10 @@
+## [1.2.0-dev.5](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.4...v1.2.0-dev.5) (2026-12-18)
+
+### 🐛 Bug Fixes
+
+* publish only the current patch bundle ([992498b](https://github.com/kryptobolt07/tweakbox-patches/commit/992498b358e714aeec25695a07a20d3e8957b8dd))
+* scope Saved and History controls and limits to each account ([c9544d9](https://github.com/kryptobolt07/tweakbox-patches/commit/c9544d9c2291a1696116c0c22eb19a87bf0068b7))
+
 ## [1.2.0-dev.4](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.3...v1.2.0-dev.4) (2026-12-18)
 
 ### 🐛 Bug Fixes
