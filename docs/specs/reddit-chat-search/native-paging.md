@@ -1,9 +1,13 @@
 # Reddit — Native pagination and retention
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-14`
-- **Verified:** `2026.49.0`
+- **Updated:** `2026-12-18`
+- **Verified:** `2026.50.0`
 - **Summary:** Native page writes, startup eviction and safe reuse of local history.
+
+## 2026.50.0 recheck
+
+At `@v2026.50.0` both pagination routes and the sequence persistor remain present. The cleaner now uses lists of event IDs for deletion. The in-memory replay passed below and at 35,000 rows with cleanup enabled and at the threshold with cleanup disabled. Ten search reads prepared against the new schema. This checks local SQL, not server behaviour.
 
 ## Recommendation
 

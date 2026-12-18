@@ -47,6 +47,18 @@ internal object InitialPinsFingerprint : Fingerprint(
     filters = listOf(
         fieldAccess(name = "\$\$this\$updateRooms", type = LIST, opcode = Opcode.IGET_OBJECT),
         string("com.reddit.pinned_rooms"),
+        fieldAccess(definingClass = "Lorg/matrix/android/sdk/api/session/accountdata/UserAccountDataPinnedRoomsContent;", type = LIST),
+        fieldAccess(name = "this\$0", opcode = Opcode.IGET_OBJECT),
+        methodCall(definingClass = "$PAGING\$onPinnedRoomsUpdated\$1;", name = "<init>", location = MatchAfterWithin(3)),
+    ),
+)
+
+internal object InitialPinsLegacyFingerprint : Fingerprint(
+    definingClass = "$PAGING\$loadMore\$2\$1\$1;",
+    name = "invokeSuspend",
+    filters = listOf(
+        fieldAccess(name = "\$\$this\$updateRooms", type = LIST, opcode = Opcode.IGET_OBJECT),
+        string("com.reddit.pinned_rooms"),
         methodCall(definingClass = "Lorg/matrix/android/sdk/api/session/accountdata/UserAccountDataPinnedRoomsContent;", returnType = LIST),
         fieldAccess(name = "this\$0", opcode = Opcode.IGET_OBJECT),
         methodCall(parameters = listOf(LIST), returnType = "V", location = MatchAfterImmediately()),

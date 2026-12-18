@@ -426,3 +426,19 @@ test('M15: parseTable handles short rows, empty cells, escaped pipes, and pipes 
   assert.equal(rows[2].Verify, '`cmd \\| ok`');
   assert.equal(rows[2].Status, 'todo');
 });
+
+test('version-specific hooks keep the shared fingerprint name and both match paths', () => {
+  const source = `
+internal open class RowFingerprint(flags: List<String>) : Fingerprint(
+    strings = listOf("Row"),
+)
+val row = if (legacy) FirstLegacyFingerprint.match() else FirstFingerprint.match()
+row.method.addInstruction(0, "nop")
+`;
+  const [fp] = extractFingerprintsFromKotlin('Rows.kt', source);
+  assert.equal(fp.name, 'RowFingerprint');
+  assert.equal(fp.anchors[0].value, 'Row');
+  const [hook] = extractHooksFromKotlin('Rows.kt', source);
+  assert.equal(hook.fingerprint, 'FirstLegacyFingerprint / FirstFingerprint');
+  assert.deepEqual(extractHooksFromKotlin('Rows.kt', source.replace('else FirstFingerprint.match()', 'else null')), []);
+});

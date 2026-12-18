@@ -2,6 +2,7 @@ package app.tweakbox.patches.reddit.chat
 
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLabels
+import app.tweakbox.patches.reddit.settings.kotlinUnitField
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 
@@ -48,7 +49,7 @@ internal fun installReturnToResults() {
             invoke-static {v$pair}, $SEARCH->returnsToResults(Ljava/lang/Object;)Z
             move-result v$pair
             if-eqz v$pair, :reddit
-            sget-object v$pair, Lkotlin/Unit;->a:Lkotlin/Unit;
+            sget-object v$pair, ${kotlinUnitField()}
             return-object v$pair
             :reddit
             nop

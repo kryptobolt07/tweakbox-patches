@@ -4,11 +4,13 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
+import app.morphe.patcher.patch.packageMetadata
 import app.tweakbox.patches.reddit.signedout.replaceSignedOutBridge
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
@@ -51,7 +53,9 @@ internal fun installRecoveryBadges() {
         insn.opcode == Opcode.SGET_OBJECT && (insn as OneRegisterInstruction).registerA == modReg
     }.let { (it as ReferenceInstruction).reference as FieldReference }
 
-    val barMatch = CreditBarComposableFingerprint.match()
+    val barMatch = if (packageMetadata.versionName == "2026.49.0") {
+        CreditBarComposableLegacyFingerprint.match()
+    } else CreditBarComposableFingerprint.match()
     val tintMethod = CreditBarModerationTintFingerprint.match().originalMethod
 
     wireBadgeBridges(
@@ -241,15 +245,12 @@ private fun hookPostCreditBarBadges(barMatch: app.morphe.patcher.Match) {
 
     // 2. Inside "Credit Bar" Row (CreditBarComposableFingerprint), draw the trailing-right post icon right after the weighted center column call.
     val barMethod = barMatch.method
-    val barInsns = barMethod.instructions.toList()
-    val centerCallIdx = barMatch.instructionMatches.first().index
-    // Right after the weighted center column call, composer (v29) is moved into v0 before the trailing overflow branch.
-    val composerMoveIdx = (centerCallIdx + 1 until minOf(centerCallIdx + 12, barInsns.size)).first { i ->
-        barInsns[i].opcode == Opcode.MOVE_OBJECT_FROM16 &&
-            (barInsns[i] as TwoRegisterInstruction).registerA == 0
-    }
+    // The composer precedes the two trailing Compose change masks in both signatures.
+    val center = barMatch.instructionMatches.first()
+    val call = center.instruction as RegisterRangeInstruction
+    val composer = call.startRegister + call.registerCount - 3
     barMethod.addInstruction(
-        composerMoveIdx + 1,
-        "invoke-static {v0}, $BADGES->renderPostBadge(Ljava/lang/Object;)V",
+        center.index + 1,
+        "invoke-static/range {v$composer .. v$composer}, $BADGES->renderPostBadge(Ljava/lang/Object;)V",
     )
 }
