@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.2.0-dev.2",
+  "version": "1.2.0-dev.3",
   "patches": [
     {
       "name": "Customize navigation bar",
@@ -19,6 +19,13 @@
           ],
           "formFactor": "MOBILE",
           "targets": [
+            {
+              "version": "2026.50.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 32,
+              "description": null
+            },
             {
               "version": "2026.49.0",
               "versionCodes": null,
@@ -83,6 +90,13 @@
           "formFactor": "MOBILE",
           "targets": [
             {
+              "version": "2026.50.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 32,
+              "description": null
+            },
+            {
               "version": "2026.49.0",
               "versionCodes": null,
               "isExperimental": true,
@@ -111,6 +125,13 @@
           ],
           "formFactor": "MOBILE",
           "targets": [
+            {
+              "version": "2026.50.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 32,
+              "description": null
+            },
             {
               "version": "2026.49.0",
               "versionCodes": null,
@@ -141,6 +162,13 @@
           "formFactor": "MOBILE",
           "targets": [
             {
+              "version": "2026.50.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 32,
+              "description": null
+            },
+            {
               "version": "2026.49.0",
               "versionCodes": null,
               "isExperimental": true,
@@ -169,6 +197,13 @@
           ],
           "formFactor": "MOBILE",
           "targets": [
+            {
+              "version": "2026.50.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 32,
+              "description": null
+            },
             {
               "version": "2026.49.0",
               "versionCodes": null,
@@ -199,6 +234,13 @@
           "formFactor": "MOBILE",
           "targets": [
             {
+              "version": "2026.50.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 32,
+              "description": null
+            },
+            {
               "version": "2026.49.0",
               "versionCodes": null,
               "isExperimental": true,
@@ -227,6 +269,13 @@
           ],
           "formFactor": "MOBILE",
           "targets": [
+            {
+              "version": "2026.50.0",
+              "versionCodes": null,
+              "isExperimental": true,
+              "minSdk": 32,
+              "description": null
+            },
             {
               "version": "2026.49.0",
               "versionCodes": null,

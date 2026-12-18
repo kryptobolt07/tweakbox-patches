@@ -1,3 +1,9 @@
+## [1.2.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.2...v1.2.0-dev.3) (2026-12-18)
+
+### ✨ New Features
+
+* support Reddit 2026.50.0 while retaining 2026.49.0 ([4b83344](https://github.com/kryptobolt07/tweakbox-patches/commit/4b83344cefda01460a04aee1a2ba33b61af5e2be))
+
 ## [1.2.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0-dev.1...v1.2.0-dev.2) (2026-12-18)
 
 ### 🐛 Bug Fixes
