@@ -51,7 +51,6 @@ final class ChatSpeedSettings {
         page.onFinish(dialog::dismiss);
         row.setOnClickListener(v -> dialog.show());
         list.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        list.addView(page.toggle(ChatSpeed.LOG, ChatSpeed.LOG));
     }
 
     private static int selected() {

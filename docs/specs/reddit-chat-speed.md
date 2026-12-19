@@ -1,7 +1,7 @@
 # Reddit — Chat Speed
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-18`
+- **Updated:** `2026-12-19`
 - **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Shorten the wait after joining or creating a chat and include cached pins in the first Chats page.
@@ -17,7 +17,7 @@ Reddit waits for the Matrix session database to see a new room before proceeding
 
 ## Behaviour
 
-Opt in when patching. Extra features › Chats › Chat speed works with or without Chat Search. Separate switches for join, creation, first-page pins and 50-row pages. Join and creation start on. Pins and 50-row pages start off on a new install. An install that ran an earlier version keeps them on unless the user turned them off. The Matrix long poll defaults to 10 seconds. Diagnostics start off. Keep Reddit's sync loop, session, send path, ordering and membership checks. Never fabricate membership, retry a write or start another poller. The web extension's IndexedDB and background grace period do not apply.
+Opt in when patching. Extra features › Chats › Chat speed works with or without Chat Search. Separate switches for join, creation, first-page pins and 50-row pages. Join and creation start on. Pins and 50-row pages start off on a new install. An install that ran an earlier version keeps them on unless the user turned them off. The Matrix long poll defaults to 10 seconds. The old timing switch is retired. Keep Reddit's sync loop, session, send path, ordering and membership checks. Never fabricate membership, retry a write or start another poller. The web extension's IndexedDB and background grace period do not apply.
 
 ## Interaction contract
 
@@ -25,10 +25,10 @@ Opt in when patching. Extra features › Chats › Chat speed works with or with
 |---|---|---|---|---|---|---|
 | I01 | User accepts a pending chat | Successful join interrupts a waiting poll once. Failure and disabled switch leave it alone | Wake after use | SDK session and draft | Next poll 0 ms | Wake tests + phone |
 | I02 | User creates a chat and sends first message | Successful creation wakes independently. No duplicate send | As I01 | Native send state | As I01 | Wake tests + phone |
-| I03 | Open Chats or page down | 50 summaries per local page when enabled, stock otherwise | Loader on reopen | Cursor and ordering | No new network read | Timing log |
+| I03 | Open Chats or page down | 50 summaries per local page when enabled, stock otherwise | Loader on reopen | Cursor and ordering | No new network read | Loader fixture |
 | I04 | Open with older pinned rooms | First update includes available pinned summaries once. Off restores normal queued updates | Initial preload | Later pin updates | One local missing-set lookup at most | Fixture + phone |
 | I05 | Choose Reddit default or 10, 15, 20, 25, 30 seconds and reopen | Selection persists. Next normal poll uses that value. Cancel preserves choice | Poll duration | Paused zero | Next poll | Unit + device |
-| I06 | Toggle timing | Only event kinds, numeric sizes, status classes and durations while enabled | Logging | All other choices | Immediate | Filtered log |
+| I06 | Upgrade with a previously enabled timing switch | No timing control or diagnostic output | Legacy switch ignored | Other choices | Immediate | Inspect bundle |
 | I07 | Open settings alone or with search, press Back | One Chats category, installed controls only, independently labelled rows and saved values | Page | Host navigation and theme | Native settings | Both patch sets |
 | I08 | Type "pinned" in the Extra features search field | Only "Show pinned chats first" appears and switches in place. Clearing the field shows the areas again | Results | Saved values | Immediate | Unit + device |
 
