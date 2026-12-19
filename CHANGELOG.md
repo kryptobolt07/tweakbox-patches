@@ -1,3 +1,9 @@
+## [1.3.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.1...v1.3.0-dev.1) (2026-12-19)
+
+### ✨ New Features
+
+* add dev-only diagnostics patch and report for Reddit ([0c1b9ac](https://github.com/kryptobolt07/tweakbox-patches/commit/0c1b9acaaacd5e34bfd92553171901d672bae467))
+
 ## [1.2.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0...v1.2.1) (2026-12-19)
 
 ### 🐛 Bug Fixes
