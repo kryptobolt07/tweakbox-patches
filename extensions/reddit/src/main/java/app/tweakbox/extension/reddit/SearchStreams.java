@@ -64,6 +64,9 @@ final class SearchStreams {
         final JSONObject shell, telemetry;
         final SearchMerge merge;
         String liveAfter, archiveAfter;
+        /** Shape log only: the last shown row's time and how many rows broke newest-first order. */
+        long lastShown = Long.MAX_VALUE;
+        int outOfOrder;
 
         Stream(NativeSearch search, JSONObject shell, JSONObject telemetry, boolean liveHandled, boolean nsfwAllowed) {
             name = search.name;
@@ -95,6 +98,8 @@ final class SearchStreams {
             merge = new SearchMerge(old.merge);
             liveAfter = old.liveAfter;
             archiveAfter = old.archiveAfter;
+            lastShown = old.lastShown;
+            outOfOrder = old.outOfOrder;
         }
     }
 
@@ -162,6 +167,7 @@ final class SearchStreams {
         }
         main.put("edges", edges);
         pageInfo(main, stream, owner, false);
+        if (Diagnostics.RECORDING) log("first", stream, page);
         return true;
     }
 
@@ -182,6 +188,7 @@ final class SearchStreams {
                 // Nothing was shown from this read, so its progress can stand in for the cursor: Reddit's retry
                 // carries on the scan where it stopped instead of ending the results at an empty page.
                 store(cursor, stream, owner);
+                if (Diagnostics.RECORDING) log("pending", stream, page);
                 throw new IOException("Search still reading");
             }
             JSONObject layout = new JSONObject().put("__typename", "SearchResultsMainLayout");
@@ -193,6 +200,7 @@ final class SearchStreams {
             JSONObject main = new JSONObject().put("edges", edges).put("pageInfo", new JSONObject());
             layout.put("main", main);
             pageInfo(main, stream, owner, true);
+            if (Diagnostics.RECORDING) log("next", stream, page);
             return new JSONObject().put("data", new JSONObject().put("search", new JSONObject()
                     .put("dynamic", new JSONObject().put("components", layout))));
         } catch (JSONException invalid) {
@@ -248,6 +256,12 @@ final class SearchStreams {
         }
         List<SearchMerge.Row> taken = merge.take(PAGE);
         render(taken, stream, owner, page);
+        if (Diagnostics.RECORDING) for (SearchMerge.Row row : taken) {
+            if (merge.knownShown(row.id)) {
+                if (row.time > stream.lastShown) stream.outOfOrder++;
+                stream.lastShown = Math.min(stream.lastShown, row.time);
+            }
+        }
         return page;
     }
 
@@ -455,5 +469,13 @@ final class SearchStreams {
             }
             STREAMS.put(cursor, stream);
         }
+    }
+
+    private static void log(String step, Stream stream, Page page) {
+        SearchMerge merge = stream.merge;
+        Diagnostics.event("Search merge " + step + " " + stream.pane + " order=" + merge.order
+                + " rows=" + page.rows.length() + " liveReads=" + page.liveReads + " archiveReads=" + page.archiveReads
+                + " liveDone=" + merge.liveDone + " archiveDone=" + merge.archiveDone + " more=" + merge.more()
+                + " failed=" + page.failed + (merge.order == SearchMerge.Order.NEW ? " outOfOrder=" + stream.outOfOrder : ""));
     }
 }

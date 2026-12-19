@@ -19,6 +19,7 @@ final class SettingsCategories {
     private static final String DOCK = "tweakbox_reddit_dock_settings_section";
     private static final String UPDATES = "tweakbox_reddit_updates_settings_section";
 
+    private static final String DIAGNOSTICS = "tweakbox_reddit_settings_diagnostics";
 
     private SettingsCategories() {}
 
@@ -111,6 +112,7 @@ final class SettingsCategories {
 
     private static Area[] areas() {
         return new Area[]{
+                new Area(DIAGNOSTICS, "diagnostics", "icon_bug", Diagnostics::fill),
                 new Area(CHAT, "page_chats", "icon_chat", SettingsCategories::chats),
                 new Area(RECOVERY, "page_lists", "icon_save", PersonalListSettings::fill),
                 new Area(RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery),
@@ -123,11 +125,13 @@ final class SettingsCategories {
 
     /** The chats area shows when either chat patch is installed. */
     private static boolean installed(SettingsPage page, String marker) {
+        if (DIAGNOSTICS.equals(marker)) return Diagnostics.available();
         return SettingsPage.installed(page.activity, marker)
                 || CHAT.equals(marker) && SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER);
     }
 
     private static void fillAreas(SettingsPage page, LinearLayout list) {
+        if (Diagnostics.available()) add(page, list, DIAGNOSTICS, "diagnostics", "icon_bug", Diagnostics::fill);
         add(page, list, SettingsPage.installed(page.activity, CHAT) ? CHAT : ChatSpeedSettings.MARKER, "page_chats", "icon_chat", SettingsCategories::chats);
         add(page, list, RECOVERY, "page_lists", "icon_save", PersonalListSettings::fill);
         add(page, list, RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery);

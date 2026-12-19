@@ -15,10 +15,15 @@ public final class ChatPins {
     public static void prime(Object loader, List<?> pins, List<?> page, Object continuation) {
         try {
             if (pins.isEmpty() || !ExtraFeatures.read(ChatSpeed.PINS)) return;
+            boolean log = Diagnostics.RECORDING;
+            long start = log ? System.nanoTime() : 0;
             Set<Object> missing = missing(pins, page, ChatPins::id);
             List<?> updates = missing.isEmpty() ? null : new ArrayList<>(summaries(loader, missing).values());
             applyPins(loader, pins, page, continuation);
             if (updates != null && !updates.isEmpty()) merge(loader, updates, page, continuation);
+            if (log && Diagnostics.RECORDING) Diagnostics.event("pins=" + pins.size() + " missing=" + missing.size()
+                    + " summaries=" + (updates == null ? 0 : updates.size()) + " rows=" + page.size()
+                    + " ms=" + ChatSpeed.elapsed(start));
         } catch (RuntimeException | LinkageError ignored) {
             Log.w(TAG, "Keeping native queued pin update");
         }

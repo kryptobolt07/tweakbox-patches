@@ -116,6 +116,7 @@ final class SignedOutToken {
                         : System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(Math.max(300L, expiresInSec));
                     cachedToken = token;
                     cachedTokenExpiryMs = expiryMs;
+                    if (Diagnostics.RECORDING) Diagnostics.event("Acquired anonymous loid token (expiresIn=" + expiresInSec + "s)");
                     return token;
                 }
             } catch (Throwable t) {

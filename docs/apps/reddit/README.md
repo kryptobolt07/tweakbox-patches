@@ -1,7 +1,7 @@
 # Reddit
 
 - **App:** `com.reddit.frontpage`
-- **Updated:** `2026-12-18`
+- **Updated:** `2026-12-19`
 - **Verified:** `2026.50.0`
 - **Summary:** Reddit Android 2026.50.0 and 2026.49.0 APKMs, seven optional patches and shared Matrix research.
 - **Compatibility:** `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
@@ -46,6 +46,8 @@ Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/
 `ArchivedCommentSearch.java` serves in-post searches from the held archive thread. `ArchiveVoting.kt` binds native voting availability for recovered cards and footers.
 
 `ArchivePages`, `ArchiveModel`, `ArchiveMedia`, `ArchiveComments` and `RichText` supply native post details, media, reply trees and local More cursors. `ArchiveStore` indexes cached pages by post ID. `NsfwPolicy` observes account display preferences. `AuthorIcons` batches lookups and `CommunityPages` handles style and flair replies. `JoinButtons.kt` calls `ReadOnlyCommunities` on confirmed archive surfaces.
+
+`Diagnostics` (dev), `DiagnosticSettings`, `DiagnosticTrace`, `ControlMonitor` and `ControlReport` back the opt-in **Patch diagnostics** patch (`patches/src/dev/kotlin/app/tweakbox/patches/reddit/settings/DiagnosticsPatch.kt`, strings `patches/src/dev/resources/reddit/diagnostics.xml`, tests `extensions/reddit/src/devTest/`). The `extensions/reddit` and `patches` builds compile those sources only when `version` matches `X.Y.Z-dev.N`. Stable builds compile `extensions/reddit/src/stable/java/app/tweakbox/extension/reddit/Diagnostics.java`, an empty stub, and omit the patch and its strings. Shared `src/main` code may call only stub members and must guard event work with `Diagnostics.RECORDING`, which is a compile-time false constant on stable. `selection()` is replaced only by the dev patch; recording starts off and stays in memory (`[spec](../../specs/reddit-chat-speed.md#collecting-a-dev-report)`).
 
 ## Targets & packaging
 

@@ -225,6 +225,7 @@ final class RecoveryInterceptor implements Interceptor {
             if (activity) {
                 final JSONObject vars = variables;
                 final JSONObject data = reply.optJSONObject("data");
+                if (Diagnostics.RECORDING) Diagnostics.event("Feed " + op + " after=" + (vars != null && !vars.isNull("after")));
                 AuthorIcons icons = AuthorIcons.forRequest(chain, request);
                 Future<Boolean> work = WORK.submit(() -> icons.run(() -> archive == Archive.session()
                         && ActivityRecovery.enabled(op) && archive.activity.apply(archive, op, vars, data)));
@@ -294,6 +295,9 @@ final class RecoveryInterceptor implements Interceptor {
         try {
             JSONObject reply = readJson(original);
             NativeSearch search = NativeSearch.parse(reply);
+            if (Diagnostics.RECORDING) Diagnostics.event("DynamicSearch HTTP " + original.code()
+                    + (search == null ? " unchanged" : search.comments ? " comments" : search.media ? " media" : " posts")
+                    + " spec=" + (spec != null));
             if (search == null || !search.enabled()) return original;
             if (spec != null && (spec.hasOtherScope || search.community
                     || !search.name.equalsIgnoreCase(spec.author))) return original;
@@ -323,6 +327,12 @@ final class RecoveryInterceptor implements Interceptor {
                                 NativeSearchReplay.saveShell(owner, resolved, reply);
                                 for (String id : hidden) ActivityBadges.mark(id, ActivityBadges.Kind.HIDDEN);
                                 replayed = true;
+                                if (Diagnostics.RECORDING) {
+                                    Diagnostics.event("DynamicSearch replay " + resolved.pane + " count=" + seen.size()
+                                            + " next=" + NativeSearchReplay.hasNextPage(reply));
+                                }
+                            } else if (Diagnostics.RECORDING) {
+                                Diagnostics.event("DynamicSearch replay-miss HTTP=" + unscopedResp.code());
                             }
                         } finally {
                             unscopedResp.close();
@@ -342,7 +352,10 @@ final class RecoveryInterceptor implements Interceptor {
                     && icons.run(() -> SearchStreams.first(reply, target, owner, live, liveHandled, publicLookup,
                     target.nsfwAllowed()));
             if ((replayed || supplemented) && owner == Archive.session() && search.enabled()) {
+                if (Diagnostics.RECORDING && supplemented) Diagnostics.event("DynamicSearch supplemented");
                 return withBody(original, reply.toString());
+            } else if (Diagnostics.RECORDING && search.media) {
+                Diagnostics.event("DynamicSearch media unchanged");
             }
         } catch (Exception failed) {
             if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -461,6 +474,10 @@ final class RecoveryInterceptor implements Interceptor {
                     // A page without the author's rows is not the end of the author's results.
                     after = sourceNext;
                     continue;
+                }
+                if (Diagnostics.RECORDING) {
+                    Diagnostics.event("DynamicSearch replay-next " + resolved.pane + " count=" + seen.size()
+                            + " next=" + NativeSearchReplay.hasNextPage(reply) + " skipped=" + attempt);
                 }
                 return reply;
             } catch (org.json.JSONException invalid) {
