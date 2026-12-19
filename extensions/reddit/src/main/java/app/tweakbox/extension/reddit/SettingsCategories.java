@@ -19,6 +19,7 @@ final class SettingsCategories {
     private static final String DOCK = "tweakbox_reddit_dock_settings_section";
     private static final String UPDATES = "tweakbox_reddit_updates_settings_section";
 
+
     private SettingsCategories() {}
 
     /** One switch on a feature page: its string name and the stored key, shown when its patch is installed. */
@@ -38,7 +39,6 @@ final class SettingsCategories {
             new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.CREATE, ChatSpeed.CREATE),
             new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.PAGE, ChatSpeed.PAGE),
             new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.PINS, ChatSpeed.PINS),
-            new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.LOG, ChatSpeed.LOG),
             new Toggle(CHAT, "chat_search", ExtraFeatures.SEARCH),
             new Toggle(CHAT, "slide_chats", ExtraFeatures.SLIDE_CHATS),
             new Toggle(RECOVERY, "recover_profiles", ExtraFeatures.RECOVER_PROFILES),
@@ -48,7 +48,6 @@ final class SettingsCategories {
             new Toggle(RECOVERY, "archive", ExtraFeatures.ARCHIVE),
             new Toggle(RECOVERY, "discover_replies", ExtraFeatures.DISCOVER),
             new Toggle(RECOVERY, "recover_communities", ExtraFeatures.COMMUNITIES),
-            new Toggle(RECOVERY, "recovery_shapes", ExtraFeatures.SHAPES),
             new Toggle(BLOCKED, "open_blocked", ExtraFeatures.OPEN_BLOCKED),
             new Toggle(UPDATES, "hide_update_prompt", ExtraFeatures.HIDE_UPDATE_PROMPT),
     };

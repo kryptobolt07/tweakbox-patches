@@ -61,7 +61,6 @@ final class SignedOutInterceptor implements Interceptor {
             case SignedOutScope.TRACK:
                 return json(request, 200, "{\"data\":null}");
             case SignedOutScope.WRITE:
-                Log.i(LOG_TAG, "Blocked signed-out write op=" + operation(request));
                 SignedOutSession.notifyReadOnlyBlocked();
                 return json(request, 403, "{\"errors\":[{\"message\":\"Signed-out view is read-only\"}]}");
             case SignedOutScope.READ:
@@ -143,7 +142,6 @@ final class SignedOutInterceptor implements Interceptor {
         // The chain refuses a second request while this reply is still open.
         Response signedIn = buffered(live);
 
-        Log.i(LOG_TAG, "Withheld post, op=" + operation(request) + " reply=" + reply);
         if (reply == SignedOutReply.REFUSED
                 || (reply == SignedOutReply.UNEXPLAINED && !SignedOutSession.awaitSignedOut(postId))) {
             if (reply == SignedOutReply.REFUSED) SignedOutSession.markRefused(postId);
@@ -187,7 +185,6 @@ final class SignedOutInterceptor implements Interceptor {
             if (token == null) return null;
             response = chain.proceed(withToken(request, token));
         }
-        Log.i(LOG_TAG, "Signed-out API op=" + operation(request) + " -> HTTP " + response.code());
         return response;
     }
 

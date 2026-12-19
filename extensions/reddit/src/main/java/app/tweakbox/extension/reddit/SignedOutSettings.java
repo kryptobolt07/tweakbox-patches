@@ -3,7 +3,6 @@ package app.tweakbox.extension.reddit;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
-import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,7 +48,6 @@ public final class SignedOutSettings {
                 .putBoolean(KEY_AUTO_OPEN_MATURE, enabled)
                 .apply();
         }
-        Log.i(LOG_TAG, "Set auto_open_mature_signed_out=" + enabled);
     }
 
     static View label(Context activity) {

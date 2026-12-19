@@ -206,9 +206,6 @@ public final class ChatSearch {
         Log.w(LOG_TAG, exception == null ? operation : operation + " (" + exception.getClass().getSimpleName() + ")");
     }
 
-    /** Totals only. Callers must never pass an identifier, name, cursor or message. */
-    static void logCounts(String counts) { Log.i(LOG_TAG, counts); }
-
     // ---- Snapshots & bindings -----------------------------------------------------------------
 
     /** Called by the patched reader with the parts of Reddit's view state. Null hides search in this chat. */
@@ -520,7 +517,10 @@ public final class ChatSearch {
                 recents.clear();
             }
             snapshot = next;
-            setVisibility(next == null ? GONE : VISIBLE);
+            // A GONE AndroidView can stay measured at 0x0 after membership arrives.
+            // Keep the touch target measured without exposing it until the room is eligible.
+            setVisibility(next == null ? INVISIBLE : VISIBLE);
+            setEnabled(next != null);
             if (next != null && !next.roomName.isEmpty()) {
                 CharSequence desc = getContext().getString(string(getContext(), "in_room"), next.roomName);
                 setContentDescription(desc);
