@@ -1,3 +1,9 @@
+## [1.2.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.1...v1.2.2) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* classify Reddit patches as stable ([87776bf](https://github.com/kryptobolt07/tweakbox-patches/commit/87776bf265bdf4a3f4554d7bd42a4654629a03df))
+
 ## [1.2.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0...v1.2.1) (2026-12-19)
 
 ### 🐛 Bug Fixes
