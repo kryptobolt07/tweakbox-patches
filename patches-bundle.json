@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-19T08:55:11",
-  "description": "## [1.2.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0...v1.2.1) (2026-12-19)\n\n### 🐛 Bug Fixes\n\n* keep room search measurable while chat state loads and retire feature log switches ([09e888e](https://github.com/kryptobolt07/tweakbox-patches/commit/09e888ee405d72e016f171aeed93e64732c6a227))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.2.1/patches-1.2.1.mpp",
+  "created_at": "2026-12-19T09:16:38",
+  "description": "## [1.3.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.1...v1.3.0-dev.1) (2026-12-19)\n\n### ✨ New Features\n\n* add dev-only diagnostics patch and report for Reddit ([0c1b9ac](https://github.com/kryptobolt07/tweakbox-patches/commit/0c1b9acaaacd5e34bfd92553171901d672bae467))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.3.0-dev.1/patches-1.3.0-dev.1.mpp",
   "signature_download_url": "",
-  "version": "1.2.1",
+  "version": "1.3.0-dev.1",
   "public_key": "uZEm76I7mJHtksHN0rv1zkhfSVTMjEp89fuMCi/mOAI="
 }
