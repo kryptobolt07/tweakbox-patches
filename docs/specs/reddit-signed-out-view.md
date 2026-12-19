@@ -1,7 +1,7 @@
 # Reddit — Signed-Out View
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-18`
+- **Updated:** `2026-12-19`
 - **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Use public read-only replies for eligible withheld posts, communities and profiles inside their native screens.
@@ -152,10 +152,10 @@ A signal belongs to the requested object. Check each supported union at its defi
 | ID | Must be true | Level | Evidence | Result |
 |---|---|---|---|---|
 | X1 | Opt-in (`default = false`) pinned to `COMPATIBILITY_REDDIT` | L1–L2 | `--validate` build `20261213-235111-6bmgRc` | Pass |
-| X2 | A withheld mature post opens with its comments and no Oops frame | L3 | `Withheld post` then `Signed-out API` log lines | Pass (`20261214-032701-Tvrp3R`) |
+| X2 | A withheld mature post opens with its comments and no Oops frame | L3 | Check the rendered post, badge and comments. Historical logs retired | Pass (`20261214-032701-Tvrp3R`) |
 | X3 | Feed, inbox, ordinary profiles and other posts stay signed in, also right after Back | L3 | No `Signed-out API` line for them | Pending |
 | X4 | A mature post the account can open stays signed in, without the banner | L3 | Vote state and reply box present | Pending |
-| X5 | Writes on a signed-out post are stopped. Back restores them elsewhere | L3 | `Blocked signed-out write` log line | Pending |
+| X5 | Writes on a signed-out post are stopped. Back restores them elsewhere | L3 | Use interceptor fixtures without sending a real write | Pending |
 | X6 | A post the public view also withholds keeps Reddit's own error. Option off changes nothing | L3 | Device pass | Pending |
 | X7 | Settings › Extra features opens, and the toggle works and persists | L3 | Device pass | Pending |
 | X8 | The reply bar is disabled on a signed-out post only, and works again elsewhere | L3 | Device pass | Pending |
