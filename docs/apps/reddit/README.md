@@ -1,7 +1,7 @@
 # Reddit
 
 - **App:** `com.reddit.frontpage`
-- **Updated:** `2026-12-18`
+- **Updated:** `2026-12-19`
 - **Verified:** `2026.50.0`
 - **Summary:** Reddit Android 2026.50.0 and 2026.49.0 APKMs, seven optional patches and shared Matrix research.
 - **Compatibility:** `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
@@ -49,7 +49,7 @@ Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/
 
 ## Targets & packaging
 
-- Follow [ADR 0004](../../decisions/0004-reddit-version-policy.md). Both APKM pins remain experimental. See the [port record](../../journal/2026-12-18-reddit-2026-50-port.md).
+- Follow [ADR 0004](../../decisions/0004-reddit-version-policy.md). Both APKM pins are classified as stable. See the [port record](../../journal/2026-12-18-reddit-2026-50-port.md).
 - `@v2026.50.0` Universal build `2650001`, min SDK 32, target SDK 36, 11 original DEX files. Use the matching x86_64 emulator input. Validate any separate phone bundle independently.
 - `@v2026.49.0` Universal `2649050` and separate Android 10+ arm64 `2649001` have different code. Keep outputs separate. The compatibility floor remains SDK 32.
 - Reddit certificate SHA-256 `970b91143813b4c9d5f3634f672c9fcaa5621b4efaaedafd6c235cbbb869736f`.

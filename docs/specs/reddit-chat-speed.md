@@ -44,7 +44,7 @@ Observe only Matrix join, create, sync and send routes. Emit no body, URL, ident
 
 ## Target
 
-Experimental Reddit APKMs, 2026.50.0 (2650001) and 2026.49.0 (2649050 and 2649001).
+Stable Reddit APKMs, 2026.50.0 (2650001) and 2026.49.0 (2649050 and 2649001).
 
 ## Fingerprints & hooks
 

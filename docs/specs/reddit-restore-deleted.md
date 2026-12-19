@@ -1,7 +1,7 @@
 # Reddit — Restore Deleted Content
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-18`
+- **Updated:** `2026-12-19`
 - **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Find public profile activity through Reddit search and optionally show archived profiles, community posts and comments in Reddit’s screens.
@@ -93,7 +93,7 @@ Only the chosen read operations may change. Filter activity on the device. Reddi
 
 ## Target
 
-[Reddit Android](../apps/reddit/README.md) @v2026.50.0 (2650001, Android 12L+) and @v2026.49.0, version codes 2649050 (Android 12L+) and 2649001 (Android 10+, arm64). Experimental, separate universal and arm64 bundles.
+[Reddit Android](../apps/reddit/README.md) @v2026.50.0 (2650001, Android 12L+) and @v2026.49.0, version codes 2649050 (Android 12L+) and 2649001 (Android 10+, arm64). Stable, separate universal and arm64 bundles.
 
 ## Fingerprints & hooks
 
