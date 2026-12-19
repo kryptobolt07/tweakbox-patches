@@ -1,7 +1,7 @@
 # Reddit — Customize Navigation Bar
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-18`
+- **Updated:** `2026-12-19`
 - **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Choose, order and add tabs in Reddit's bottom navigation bar, including the Chat tab older Reddit versions had.
