@@ -77,6 +77,7 @@ final class ChatDirectory {
     private long refreshAt;
     private int listFailures;
     private int failures;
+    private String logged;
     private long published;
     private long publishCost;
     private Context app;
@@ -97,6 +98,7 @@ final class ChatDirectory {
     volatile Work work = Work.NONE;
     volatile boolean preparing;
     volatile boolean incomplete;
+    volatile ChatRooms.Report report;
     volatile ChatCache snapshot;
 
     synchronized void prepare(Context context, Object active) {
@@ -371,6 +373,9 @@ final class ChatDirectory {
                 publish(snapshot);
                 wake(0);
             }
+            String counts = !Diagnostics.RECORDING || report == null ? null : report.toString();
+            if (!revoked && counts != null && !counts.equals(logged)) ChatSearch.logCounts(counts);
+            logged = counts;
         }
     }
 
@@ -458,6 +463,7 @@ final class ChatDirectory {
         if (revoked || !catalog.ready()) return;
         long start = SystemClock.elapsedRealtime();
         eager = false;
+        if (Diagnostics.RECORDING) report = catalog.rooms.report(pages.complete);
         ChatCache next = catalog.snapshot();
         next.stored = storage.older(catalog);
         stale = false;

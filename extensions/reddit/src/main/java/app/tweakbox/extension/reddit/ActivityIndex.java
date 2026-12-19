@@ -109,6 +109,8 @@ final class ActivityIndex {
                 if (!ActivityRows.eligible(row, name, false, accountId)) continue;
                 if (comments ? ProfileRecovery.node(row, null) != null : ActivityRows.post(row, "") != null) rows.add(row);
             }
+            if (Diagnostics.RECORDING) Diagnostics.event("Index archive page raw="
+                    + records.size() + " kept=" + rows.size() + " before=" + (before > 0));
             boolean full = records instanceof Archive.Records ? ((Archive.Records) records).full() : records.size() >= Archive.PAGE;
             String next = full && oldest != Long.MAX_VALUE ? Long.toString(oldest) : null;
             return new Page(rows, next);
