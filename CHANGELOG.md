@@ -1,3 +1,9 @@
+## [1.2.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.2.0...v1.2.1) (2026-12-19)
+
+### 🐛 Bug Fixes
+
+* keep room search measurable while chat state loads and retire feature log switches ([09e888e](https://github.com/kryptobolt07/tweakbox-patches/commit/09e888ee405d72e016f171aeed93e64732c6a227))
+
 ## [1.2.0](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.1.0...v1.2.0) (2026-12-18)
 
 ### ✨ New Features
