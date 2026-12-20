@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Reddit Search's two-column media layout. Ultra-wide images span full width; a lone last normal item keeps one column. */
 final class ChatMediaRows {
-    static final int GAP_DP = 12;
+    static final int GAP_DP = 8;
     static final int TOP_PAD_DP = 8;
     static final int MIN_WIDE_DP = 72;
     static final int MOST = 2;
@@ -16,7 +16,6 @@ final class ChatMediaRows {
     private static final float MAX_LEVEL_FRACTION = 0.15f;
     private static final float FIT_INSIDE_RATIO = 1.35f;
     private static final float RATIO_DRIFT = 1.15f;
-    private static final float TINY_FRACTION = 0.55f;
 
     static boolean isWide(int w, int h) {
         return w > 0 && h > 0 && (float) w / h >= WIDE_RATIO;
@@ -32,11 +31,28 @@ final class ChatMediaRows {
         return drift > RATIO_DRIFT;
     }
 
-    /** True when the decoded bitmap is much smaller than the tile so CENTER_CROP would blurrily zoom it in. */
-    static boolean isTiny(int tileW, int tileH, int drawW, int drawH) {
-        return tileW > 0 && tileH > 0 && drawW > 0 && drawH > 0
-                && drawW < tileW * TINY_FRACTION && drawH < tileH * TINY_FRACTION;
+    static int previewDp(int quality, boolean wide) {
+        if (quality == 1) return wide ? 240 : 144;
+        if (quality == 2) return wide ? 480 : 320;
+        return wide ? 360 : 220;
     }
+
+    /** File names are searchable metadata, not a message from the sender. */
+    static String message(String body) {
+        if (body == null || body.isEmpty()) return "";
+        StringBuilder text = new StringBuilder();
+        for (String line : body.split("\n")) {
+            String part = caption(line, "");
+            if (part.isEmpty() || FILE.matcher(part).matches()) continue;
+            if (text.length() > 0) text.append(' ');
+            text.append(part);
+            if (text.length() >= 256) break;
+        }
+        return text.toString();
+    }
+
+    private static final java.util.regex.Pattern FILE =
+            java.util.regex.Pattern.compile("(?i).+\\.(?:png|jpe?g|gif|webp|avif|heic|mp4|mov|webm|bmp)");
 
     static int height(int width, int w, int h) {
         if (w <= 0 || h <= 0) return width;
@@ -146,7 +162,7 @@ final class ChatMediaRows {
                         }
                     }
                 }
-                rows.add(new Row<>(items.subList(at, at + count), at + count < runEnd, false));
+                rows.add(new Row<>(items.subList(at, at + count), at + count < size, false));
                 at += count;
             }
         }
@@ -155,6 +171,10 @@ final class ChatMediaRows {
 
     /** Level adjacent recycled blocks gently (capped at ±15% per tile) so aspect ratios stay faithful. */
     static int arrange(int[] heights, int[] tops, boolean[] first, int count, int gap, boolean level) {
+        return arrange(heights, tops, first, count, gap, level, null);
+    }
+
+    static int arrange(int[] heights, int[] tops, boolean[] first, int count, int gap, boolean level, int[] info) {
         int left = 0, right = 0, n = 0;
         for (int i = 0; i < count; i++) {
             first[i] = left <= right;
@@ -170,7 +190,8 @@ final class ChatMediaRows {
         int m = count - n;
         for (int i = 0; i < count; i++) {
             int rawShift = first[i] ? a / n-- : b / m--;
-            int cap = Math.max(1, Math.round(heights[i] * MAX_LEVEL_FRACTION));
+            int image = heights[i] - (info == null ? 0 : info[i]);
+            int cap = Math.max(1, Math.round(image * MAX_LEVEL_FRACTION));
             int shift = Math.max(-cap, Math.min(cap, rawShift));
             heights[i] = Math.max(1, heights[i] + shift);
             if (first[i]) {

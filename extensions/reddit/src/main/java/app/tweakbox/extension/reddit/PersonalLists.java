@@ -434,7 +434,8 @@ final class PersonalLists {
         return IO.submit(query).get(5, java.util.concurrent.TimeUnit.SECONDS);
     }
 
-    static List<ListRecord> matches(String owner, String list, String[] words, int offset, int limit) {
+    static List<ListRecord> matches(String owner, String list, String[] words, int offset, int limit,
+                                    PersonalFilters.Selection filter, PersonalFilters.Choices names) {
         List<ListRecord> hits = new java.util.ArrayList<>();
         if (owner == null || !owner.equals(account) || !PersonalListOptions.indexed(owner, list)) return hits;
         boolean adult = HISTORY.equals(list) ? PersonalListOptions.enabled(owner, ADULT) && NsfwPolicy.allowed() : !NsfwPolicy.hidden();
@@ -442,11 +443,19 @@ final class PersonalLists {
                 + " WHERE owner=? AND list=?" + (adult ? "" : " AND adult=0") + " ORDER BY stamp DESC, id",
                 new String[]{owner,list})) {
             while (c.moveToNext()) {
+                if (hits.size() == limit && names.stopAfterPage()) break;
+                if (hits.size() == limit && words.length == 0) {
+                    names.add(c.getString(4), c.getString(3));
+                    continue;
+                }
                 ListRecord row = new ListRecord(c.getString(0), c.getString(1), c.getString(2),
                         c.getString(3), c.getString(4), c.getString(5), c.getString(6), c.getLong(7),
                         c.getInt(8) != 0);
                 if (!row.matches(words, null, null, null)) continue;
-                if (offset > 0) {
+                if (names != null) names.add(row.community, row.author);
+                if (hits.size() == limit) continue;
+                if (!filter.matches(row)) continue;
+                if (filter.source.isEmpty() && offset > 0) {
                     offset--;
                     continue;
                 }
@@ -454,8 +463,13 @@ final class PersonalLists {
                     try { row = row.withMetadata(new org.json.JSONObject(c.getString(9))); }
                     catch (org.json.JSONException invalid) { Log.w("Tweakbox", "Unreadable list metadata"); }
                 }
+                if (!filter.matchesSource(row.meta())) continue;
+                if (offset > 0) {
+                    offset--;
+                    continue;
+                }
                 hits.add(row);
-                if (hits.size() == limit) break;
+                if (hits.size() == limit && names == null) break;
             }
         }
         return hits;

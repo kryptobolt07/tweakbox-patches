@@ -1,9 +1,9 @@
 <resources>
     <string name="tweakbox_reddit_settings_speed_section">Chat speed</string>
-    <string name="tweakbox_reddit_settings_speed_join">Sync after joining</string>
-    <string name="tweakbox_reddit_settings_speed_join_summary">Load messages right after accepting a request or joining a chat</string>
-    <string name="tweakbox_reddit_settings_speed_create">Sync new chats immediately</string>
-    <string name="tweakbox_reddit_settings_speed_create_summary">Sync right away when creating chats or sending invites</string>
+    <string name="tweakbox_reddit_settings_speed_join">Open chats faster after joining</string>
+    <string name="tweakbox_reddit_settings_speed_join_summary">See messages sooner when you accept a chat request or join a group</string>
+    <string name="tweakbox_reddit_settings_speed_create">Start chats faster</string>
+    <string name="tweakbox_reddit_settings_speed_create_summary">Spend less time waiting after you create a chat or invite someone</string>
     <string name="tweakbox_reddit_settings_speed_page">Load more chats per page</string>
     <string name="tweakbox_reddit_settings_speed_page_summary">Fetch 50 chats at a time when opening Chats</string>
     <string name="tweakbox_reddit_settings_speed_pins">Show pinned chats first</string>

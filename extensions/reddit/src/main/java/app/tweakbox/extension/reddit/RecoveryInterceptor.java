@@ -287,6 +287,8 @@ final class RecoveryInterceptor implements Interceptor {
         Object[] read = readPayload(request, "DynamicSearch");
         request = (Request) read[0];
         NativeSearchReplay.RequestSpec spec = NativeSearchReplay.parseRequest((JSONObject) read[1]);
+        if (!PersonalSearch.local(spec) && PersonalFilters.strip((JSONObject) read[1]))
+            request = jsonRequest(request, read[1].toString());
         String mergedCursor = searchCursor((JSONObject) read[1]);
         if (SearchStreams.isCursor(mergedCursor)) {
             return mergedPage(chain, request, owner, (JSONObject) read[1], spec, mergedCursor);

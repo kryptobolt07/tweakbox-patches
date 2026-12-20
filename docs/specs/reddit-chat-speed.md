@@ -24,7 +24,7 @@ Opt in when patching. Extra features › Chats › Chat speed works with or with
 | ID | Action | Expected result | Resets | Keeps | Budget | Check |
 |---|---|---|---|---|---|---|
 | I01 | User accepts a pending chat | Successful join interrupts a waiting foreground long-poll once (including a long-poll starting between `begin()` and network entry, or a wake landing between loop iterations) without cancelling `timeout=0`/initial syncs, response writes, or being blocked by background `SyncWorker` or Cronet’s 500 ms cancel teardown. Failure and disabled switch leave it alone | Wake after use | SDK session and draft | Next poll 0 ms | Wake tests + phone |
-| I02 | User creates a chat, invites users, and sends first message | Successful room creation (`POST /createRoom`) and room invites (`POST /rooms/{roomId}/invite`) wake independently under **Sync new chats immediately**. No duplicate send | As I01 | Native send state | As I01 | Wake tests + phone |
+| I02 | User creates a chat, invites users, and sends first message | Successful room creation (`POST /createRoom`) and room invites (`POST /rooms/{roomId}/invite`) wake independently under **Start chats faster**. No duplicate send | As I01 | Native send state | As I01 | Wake tests + phone |
 | I03 | Open Chats or page down | 50 summaries per local page when enabled, stock otherwise | Loader on reopen | Cursor and ordering | No new network read | Timing log |
 | I04 | Open with older pinned rooms | First update includes available pinned summaries once. Off restores normal queued updates | Initial preload | Later pin updates | One local missing-set lookup at most | Fixture + phone |
 | I05 | Choose Reddit default or 10, 15, 20, 25, 30 seconds and reopen | Selection persists. Next normal poll uses that value. Cancel preserves choice | Poll duration | Paused zero | Next poll | Unit + device |
@@ -35,6 +35,7 @@ Opt in when patching. Extra features › Chats › Chat speed works with or with
 | I10 | Enable, hold then tap room search, return and copy | Private in-memory trace distinguishes touches over the button from button delivery, cancellation, tooltip handling and editor launch. Copy includes device/build and selected patch names when available, never patch values, identifiers, content or raw input. | Oldest events evicted | Normal gestures | No disk or network | Check report and disabled control |
 | I11 | Show or reattach a Tweakbox control during recording | Capture measured, laid-out and visible dimensions, visibility, enabled state and click readiness. Include zero-size first layouts even when no layout callback fires. Distinguish delegated controls from direct clicks. | Bounded per-role samples | Normal gestures and private data | Coalesce checks after layout | Check room, launcher, settings, search results, filters, calendar and dialogs |
 | I12 | Disable recording or omit the patch | Clear samples, unregister observers and cancel pending checks. No view scans, timers or report formatting while off. | Entire trace | App state | Immediate | Re-enable and verify a fresh report, inspect stable output |
+| I13 | Read the two chat speed switches | Distinguish opening accepted chats sooner from speeding up new chats and outgoing invites. No promise of faster delivery to other users. | — | existing switches and defaults | first paint | check Chats settings |
 
 ### Collecting a dev report
 
@@ -94,6 +95,8 @@ Stable Reddit APKMs, 2026.50.0 (2650001) and 2026.49.0 (2649050 and 2649001).
 | X3 | Faster first send and earlier pins under user load | L3 | T-022 | Pending |
 
 ## Verification record
+
+- 2026-12-21, API 35, 2026.50.0 `20261221-003121-gG4iPj`. Confirmed both new speed labels under Chats. No account actions or timing tests.
 
 - 2026-12-20, API 35 x86_64, Reddit 2026.50.0 (`20261220-230101-8tQbR5`; `2026.49.0` fingerprints `20261220-230110-heqbcz`, live `2026.49.0` runtime unverified). Audited `DefaultJoinRoomTask`, `DefaultCreateRoomTask`, `DefaultInviteTask`, `SyncThread`, `SyncTaskLogic`, and Cronet (`ooe`/`noe`) in `2026.50.0`; fixed missing `POST /rooms/{roomId}/invite` wake, between-iteration wake drops, pre-launch/pre-HTTP long-poll races, `SyncWorker` & `timeout=0`/initial sync filtering, Cronet 500 ms cancel-poller teardown isolation, and terminated `SyncThread` pruning. `ChatSpeedTest` covers all wake/filter/teardown/session-switch cases; emulator verified **Extra features → Chats → Chat speed** rows and copy with zero logcat errors. Live phone timing for accept/create/invite remains user-verified under `T-022`.
 - 2026-12-19, API 35 x86_64, Reddit 2026.50.0. Diagnostics opened off and Review report appeared after enabling. The combined prototype report matched 95/95 patch names. The opt-in build `20261219-141442-xb2sep` embedded 96/96 selected names including official 2.6.0. Omitting selection skipped the patch. Stable MPP inspection found no diagnostic patch, resources or trace class. Remaining checks include Manager metadata availability, real phone input, clipboard and share targets.

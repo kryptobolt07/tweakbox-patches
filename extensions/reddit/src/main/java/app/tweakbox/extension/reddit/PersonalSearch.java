@@ -21,6 +21,7 @@ public final class PersonalSearch {
     static final int MAX_LOCAL_BATCHES = 20;
     private static volatile PersonalSearch current;
     private final String owner, shell;
+    private final PersonalFilters filters = new PersonalFilters();
 
     private PersonalSearch(String owner, JSONObject shell) {
         this.owner = owner;
@@ -146,6 +147,7 @@ public final class PersonalSearch {
                                             NativeSearchReplay.RequestSpec spec) throws Exception {
         if (spec.payload == null) return null;
         JSONObject copy = new JSONObject(spec.payload.toString());
+        PersonalFilters.strip(copy);
         JSONObject vars = copy.getJSONObject("variables");
         JSONArray oldOptions = vars.optJSONArray("options");
         JSONArray newOptions = new JSONArray();
@@ -406,10 +408,20 @@ public final class PersonalSearch {
         boolean feed = PersonalLists.isFeedList(key);
         SavedPages savedSource = saved ? SavedPages.current() : null;
         PersonalListPages feedSource = feed ? PersonalListPages.current(key) : null;
-        boolean hasUpstream = saved || feed;
+
         final String ownerFinal = session.owner;
-        if (!hasUpstream && cursor.offset == 0) PersonalCards.recent(chain, request, ownerFinal);
-        boolean fresh = saved ? savedSource.fresh() : feed && feedSource.fresh();
+        boolean enabled = ExtraFeatures.read(ExtraFeatures.FEED_FILTERS);
+        JSONObject vars = spec.payload == null ? null : spec.payload.optJSONObject("variables");
+        JSONArray filters = !enabled || vars == null ? null : vars.optJSONArray("filters");
+        boolean indexed = PersonalListOptions.indexed(ownerFinal, key);
+        boolean includeSource = enabled && !feed && indexed && PersonalListOptions.enabled(ownerFinal, PersonalLists.ARCHIVED);
+        PersonalFilters.Selection selected = session.filters.read(pane, filters);
+        PersonalFilters.Selection filter = includeSource || selected.source.isEmpty() ? selected : selected.change(4, "");
+        boolean hasUpstream = (saved || feed) && !filter.archiveOnly();
+        if (!saved && !feed && !filter.archiveOnly() && cursor.offset == 0) PersonalCards.recent(chain, request, ownerFinal);
+        PersonalFilters.Choices names = enabled && cursor.offset == 0 ? new PersonalFilters.Choices() : null;
+        if (names != null) names.includeSource = includeSource;
+        boolean fresh = saved ? savedSource.fresh(filter) : feed && feedSource.fresh();
         boolean adult = PersonalLists.HISTORY.equals(key)
                 ? PersonalListOptions.enabled(activeOwner, PersonalLists.ADULT) && NsfwPolicy.allowed()
                 : !NsfwPolicy.hidden();
@@ -417,10 +429,10 @@ public final class PersonalSearch {
                 new ScanSource() {
                     @Override
                     public List<ListRecord> read(int offset, int limit) throws Exception {
-                        if (PersonalListOptions.indexed(activeOwner, key)) {
-                            return PersonalLists.read(() -> PersonalLists.matches(activeOwner, key, words, offset, limit));
+                        if (indexed) {
+                            return PersonalLists.read(() -> PersonalLists.matches(activeOwner, key, words, offset, limit, filter, names));
                         }
-                        return PersonalSessionStore.matches(activeOwner, key, words, offset, limit, adult);
+                        return PersonalSessionStore.matches(activeOwner, key, words, offset, limit, adult, filter, names);
                     }
 
                     @Override
@@ -435,7 +447,7 @@ public final class PersonalSearch {
 
                     @Override
                     public boolean advance() throws Exception {
-                        return saved ? savedSource.advance(chain, request, ownerFinal)
+                        return saved ? savedSource.advance(chain, request, ownerFinal, filter)
                                 : feedSource.advance(chain, request, ownerFinal);
                     }
 
@@ -449,8 +461,10 @@ public final class PersonalSearch {
         boolean stale = saved ? savedSource != SavedPages.current()
                 : feed && feedSource != PersonalListPages.current(key);
         if (revision != PersonalLists.historyRevision() || stale || !eligible(spec)
-                || !PersonalListOptions.active(ownerFinal, key))
+                || indexed != PersonalListOptions.indexed(ownerFinal, key) || !PersonalListOptions.active(ownerFinal, key))
             throw new IOException("List changed");
+        if (filter.active()) layout.getJSONObject("appliedState").put("filters", filters);
+        if (names != null) top.put("filterBar", session.filters.bar(top.getJSONObject("navigation"), filter, names));
         JSONObject main = layout.getJSONObject("main");
         JSONArray edges = main.getJSONArray("edges");
         if (result.children.length() > 0) edges.put(SearchRows.list(result.children, telemetry));

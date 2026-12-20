@@ -18,6 +18,17 @@ final class ChatPreferences {
     private static final String FILE = "tweakbox_chat_search_prefs";
     private static final String KEEP = "keep_history";
 
+    static final String MEDIA_DETAILS = "media_details", MEDIA_QUALITY = "media_quality";
+
+    static int media(Context context, String key) {
+        int value = preferences(context).getInt(key, 0);
+        return value >= 0 && value <= 2 ? value : 0;
+    }
+
+    static void media(Context context, String key, int value) {
+        preferences(context).edit().putInt(key, value).apply();
+    }
+
     private static final String MEGABYTES = "saved_megabytes";
     private static final String DAYS = "saved_days";
     private static final String COPIES = "save_cached";

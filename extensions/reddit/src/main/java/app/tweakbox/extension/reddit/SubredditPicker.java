@@ -30,15 +30,56 @@ import java.util.function.Consumer;
 import static app.tweakbox.extension.reddit.ActivityFilters.str;
 import static app.tweakbox.extension.reddit.ChatSearchUi.*;
 
-/** Local search over the profile's known communities. Image work is limited to visible rows. */
+/** Local search over the profile's known communities. Warm at most the first viewport when Feed Options opens. */
 final class SubredditPicker extends BaseAdapter {
+    private static final int FIRST_SCREEN = 10;
+    private static final java.util.Set<String> warming = new java.util.HashSet<>();
     private final Activity host;
+    private final int fallback;
+    private final java.util.Map<String, String> urls = new java.util.HashMap<>();
+
+    private static final class Icon extends ImageView {
+        String bound;
+        Icon(Activity a) { super(a); }
+        void bind(String url, int fallback) {
+            if (url.equals(bound)) return;
+            bound = url;
+            ChatPeople.bindCommunity(this, url, fallback);
+        }
+    }
+
+    // Glide shares the same size, transformation, memory cache and in-flight job with visible rows.
+    static void prepare(List<String> names) {
+        Activity a = FeedCalendar.activity();
+        if (a == null || names.isEmpty()) return;
+        a.runOnUiThread(() -> {
+            if (a.isFinishing() || a.isDestroyed() || !ExtraFeatures.read(ExtraFeatures.FEED_FILTERS)
+                    && !ExtraFeatures.read(ExtraFeatures.COMMENT_FILTERS)) return;
+            int size = dp(a, 32), fallback = icon(a, "icon_community");
+
+            android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+            for (int i = 0; i < Math.min(FIRST_SCREEN, names.size()); i++) {
+                String url = iconUrl(names.get(i));
+                if (warming.size() >= FIRST_SCREEN) break;
+                if (url.isEmpty() || !warming.add(url)) continue;
+                Icon preview = new Icon(a);
+                preview.setLayoutParams(new ViewGroup.LayoutParams(size, size));
+                preview.bind(url, fallback);
+                main.postDelayed(() -> {
+                    warming.remove(url);
+                    ChatPeople.cancelImage(preview);
+                }, 5000);
+            }
+        });
+    }
+
     private final String active;
     private List<String> visible;
     private boolean reset = true;
 
     private SubredditPicker(Activity host, String active, List<String> names) {
         this.host = host;
+        fallback = icon(host, "icon_community");
         this.active = active;
         visible = names;
     }
@@ -149,7 +190,8 @@ final class SubredditPicker extends BaseAdapter {
         JSONObject record = AuthorIcons.community(name);
         if (record == null) record = Archive.session().knownCommunity(name);
         if (record == null) return "";
-        return ActivityCards.sanitizeRedditUrl(record.optString("community_icon", record.optString("icon_img")));
+        String url = ActivityCards.sanitizeRedditUrl(record.optString("community_icon"));
+        return url.isEmpty() ? ActivityCards.sanitizeRedditUrl(record.optString("icon_img")) : url;
     }
 
     @Override public int getCount() { return visible.size() + (reset ? 1 : 0); }
@@ -166,7 +208,7 @@ final class SubredditPicker extends BaseAdapter {
             int pad = dp(host, 16), size = dp(host, 32);
             row.setPadding(pad, 0, pad, 0);
             row.setMinimumHeight(dp(host, 52));
-            row.addView(new ImageView(host), size, size);
+            row.addView(new Icon(host), size, size);
             TextView label = text(host, "Body");
             label.setTextColor(color(host, "rdt_body_text_color"));
             label.setPaddingRelative(pad, 0, 0, 0);
@@ -177,7 +219,8 @@ final class SubredditPicker extends BaseAdapter {
             row.addView(tick, -2, -2);
         }
         String name = getItem(position);
-        ChatPeople.bindCommunity((ImageView) row.getChildAt(0), iconUrl(name), icon(host, "icon_community"));
+        String url = name == null ? "" : urls.computeIfAbsent(name, SubredditPicker::iconUrl);
+        ((Icon) row.getChildAt(0)).bind(url, fallback);
         ((TextView) row.getChildAt(1)).setText(name == null ? str("filter_everywhere", "All subreddits") : ArchiveModel.prefixed(name));
         row.setSelected(java.util.Objects.equals(name, active));
         row.getChildAt(2).setVisibility(row.isSelected() ? View.VISIBLE : View.GONE);

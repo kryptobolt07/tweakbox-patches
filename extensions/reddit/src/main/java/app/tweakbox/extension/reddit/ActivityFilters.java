@@ -331,6 +331,7 @@ public final class ActivityFilters {
                 if (index != null) names.addAll(index.communities());
                 if (state.subreddit != null) names.add(state.subreddit);
                 state.choices = new ArrayList<>(names);
+                SubredditPicker.prepare(state.choices);
                 if (!names.isEmpty() && FeedCalendar.available()) filterItems.add(newItem(ITEM_SUB, null, str("filter_community", "Subreddit"),
                         iconLambda("icon_community"), null, state.subreddit != null, false,
                         state.subreddit == null ? str("filter_everywhere", "All subreddits") : ArchiveModel.prefixed(state.subreddit)));
@@ -672,7 +673,7 @@ public final class ActivityFilters {
     }
 
     static String str(String key, String fallback) {
-        Context context = SignedOutSession.appContext();
+        Context context = AppContext.get();
         if (context == null) return fallback;
         Resources res = context.getResources();
         int id = res.getIdentifier("tweakbox_reddit_" + key, "string", context.getPackageName());

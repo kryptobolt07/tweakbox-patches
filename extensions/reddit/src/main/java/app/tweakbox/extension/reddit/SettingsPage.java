@@ -46,6 +46,7 @@ final class SettingsPage {
     private final ChatBackGuard back;
     private final String title;
     private final List<Runnable> onFinish = new ArrayList<>();
+    private ChoiceSheet picker;
     private boolean closing;
 
     private SettingsPage(Activity activity, String title, Content content) {
@@ -139,6 +140,7 @@ final class SettingsPage {
     }
 
     private void finish() {
+        if (picker != null) picker.dismiss();
         closing = true;
         back.unregister();
         root.animate().cancel();
@@ -205,6 +207,29 @@ final class SettingsPage {
 
     View action(String rowTitle, String icon, Runnable action) {
         View view = RedditCompose.create(activity);
+        bindAction(view, rowTitle, null, icon, action);
+        return view;
+    }
+
+    View choice(String title, String icon, String[] labels, java.util.function.IntSupplier read,
+                java.util.function.IntConsumer write) {
+        View view = RedditCompose.create(activity);
+        class Choice implements Runnable {
+            void bind() { bindAction(view, title, labels[read.getAsInt()], icon, this); }
+
+            @Override public void run() {
+                if (picker != null && picker.isOpen()) return;
+                picker = ChoiceSheet.show(activity, title, labels, read.getAsInt(), which -> {
+                    write.accept(which);
+                    bind();
+                });
+            }
+        }
+        new Choice().bind();
+        return view;
+    }
+
+    private void bindAction(View view, String rowTitle, String subtitle, String icon, Runnable action) {
         if (Diagnostics.RECORDING) Diagnostics.delegated(view, "settings.action");
         kotlin.jvm.functions.Function2<Object, Integer, Object> leading = SettingsIcon.of(icon);
         kotlin.jvm.functions.Function0<Object> click = () -> {
@@ -213,10 +238,9 @@ final class SettingsPage {
             return RedditCompose.unit();
         };
         RedditCompose.content(view, (composer, flags) -> {
-            RedditCompose.renderEntry(rowTitle, null, leading, click, composer);
+            RedditCompose.renderEntry(rowTitle, subtitle, leading, click, composer);
             return RedditCompose.unit();
         });
-        return view;
     }
 
     static boolean installed(Context context, String name) {

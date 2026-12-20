@@ -27,6 +27,10 @@ final class SavedPages {
 
     synchronized boolean fresh() { return "".equals(next[0]) || "".equals(next[1]); }
 
+    synchronized boolean fresh(PersonalFilters.Selection filter) {
+        return filter.wants(false) && "".equals(next[0]) || filter.wants(true) && "".equals(next[1]);
+    }
+
     synchronized String nextCursor(boolean comments) {
         return next[comments ? 1 : 0];
     }
@@ -65,12 +69,12 @@ final class SavedPages {
         }
     }
 
-    synchronized boolean advance(Interceptor.Chain chain, Request request, String owner) throws Exception {
+    synchronized boolean advance(Interceptor.Chain chain, Request request, String owner, PersonalFilters.Selection filter) throws Exception {
         final boolean indexed = PersonalListOptions.indexed(owner, PersonalLists.SAVED);
         final int limit = indexed ? PersonalListOptions.limit(owner, PersonalLists.SAVED) : 0;
         boolean more = false;
         for (int i = 0; i < 2; i++) {
-            if (next[i] == null || limit > 0 && count[i] >= limit) continue;
+            if (!filter.wants(i == 1) || next[i] == null || limit > 0 && count[i] >= limit) continue;
             if (active != this || !owner.equals(PersonalLists.owner())
                     || !PersonalListOptions.active(owner, PersonalLists.SAVED)) return false;
             boolean comments = i == 1;

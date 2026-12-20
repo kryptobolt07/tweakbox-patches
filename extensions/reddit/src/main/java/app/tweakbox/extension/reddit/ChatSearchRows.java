@@ -358,7 +358,9 @@ final class ChatSearchRows extends BaseAdapter {
                 return row;
             }
             case TYPE_MEDIA_ROW: {
-                MediaGridRow row = recycled == null ? new MediaGridRow(context) : (MediaGridRow) recycled;
+                ChatMediaGrid row = recycled == null
+                        ? new ChatMediaGrid(context, session, callback, this::formatDay, this::byline, this::senderAvatar)
+                        : (ChatMediaGrid) recycled;
                 row.bind(item.mediaRow);
                 return row;
             }
@@ -625,6 +627,13 @@ final class ChatSearchRows extends BaseAdapter {
         return !na.isEmpty() && na.equalsIgnoreCase(nb);
     }
 
+    private String senderAvatar(ChatSearchIndex.Message message) {
+        ChatPeople.Member room = roomById.get(message.roomId);
+        if (room != null && !room.group && !message.isSelf(currentUserId)
+                && room.avatar != null && !room.avatar.isEmpty()) return room.avatar;
+        return cache == null ? message.avatar : cache.resolveAvatar(message.senderId, message.avatar);
+    }
+
     private CharSequence byline(ChatSearchIndex.Message message) {
         return ChatPreview.name(context, ChatPreview.author(context, message), message.gone);
     }
@@ -763,7 +772,7 @@ final class ChatSearchRows extends BaseAdapter {
                 avatarUrl = roomMeta.avatar != null ? roomMeta.avatar : "";
                 isGroupAvatar = true;
             } else {
-                avatarUrl = msg.avatar == null ? "" : msg.avatar;
+                avatarUrl = senderAvatar(msg);
             }
             if (avatarUrl == null) avatarUrl = "";
             String avatarKey = (isGroupAvatar ? "G:" : "U:") + avatarUrl;
@@ -880,211 +889,6 @@ final class ChatSearchRows extends BaseAdapter {
                     excerpt.setText(highlighted);
                 }
             }
-        }
-    }
-
-    /** Bounded two-column masonry blocks keep ListView recycling and reading order. */
-    private final class MediaGridRow extends android.view.ViewGroup {
-        private static final String UNBOUND = "\0UNBOUND";
-        final FrameLayout[] tiles = new FrameLayout[ChatMediaRows.BATCH];
-        final GradientDrawable[] tileBgs = new GradientDrawable[ChatMediaRows.BATCH];
-        final ChatSkeletons.MediaImageView[] images = new ChatSkeletons.MediaImageView[ChatMediaRows.BATCH];
-        final TextView[] badges = new TextView[ChatMediaRows.BATCH];
-        final String[] boundUrls = new String[ChatMediaRows.BATCH];
-        final int[] heights = new int[ChatMediaRows.BATCH];
-        final boolean[] first = new boolean[ChatMediaRows.BATCH];
-        final int[] lefts = new int[ChatMediaRows.BATCH], tops = new int[ChatMediaRows.BATCH];
-        private final int gap, pad, minWide;
-        private ChatMediaRows.Row<ChatSearchIndex.Match> row;
-
-        MediaGridRow(Context context) {
-            super(context);
-            pad = dp(context, 16);
-            gap = dp(context, ChatMediaRows.GAP_DP);
-            minWide = dp(context, ChatMediaRows.MIN_WIDE_DP);
-            setPaddingRelative(pad, 0, pad, 0);
-            java.util.Arrays.fill(boundUrls, UNBOUND);
-            for (int i = 0; i < ChatMediaRows.BATCH; i++) {
-                final int index = i;
-                FrameLayout tile = new FrameLayout(context);
-                GradientDrawable bg = ChatPeople.createMediaSkeleton(context, 12);
-                tile.setBackground(bg);
-                tile.setClipToOutline(true);
-                tile.setForeground(context.getDrawable(attribute(context, android.R.attr.selectableItemBackground)));
-
-                View shimmer = ChatSkeletons.shimmerSurface(context, 12);
-                tile.addView(shimmer, new FrameLayout.LayoutParams(-1, -1));
-
-                ChatSkeletons.MediaImageView img = new ChatSkeletons.MediaImageView(context);
-                img.attachShimmer(shimmer);
-                img.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                img.setOnDrawableLoaded(() -> {
-                    if (row == null || index >= row.cells.size()) return;
-                    ChatSearchIndex.Message m = row.cells.get(index).message;
-                    android.graphics.drawable.Drawable d = images[index].getDrawable();
-                    if (d == null) return;
-                    int dw = d.getIntrinsicWidth(), dh = d.getIntrinsicHeight();
-                    if (ChatMediaRows.preferDecoded(m.mediaWidth, m.mediaHeight, dw, dh)) {
-                        requestLayout();
-                        return;
-                    }
-                    int tw = tiles[index].getWidth(), th = tiles[index].getHeight();
-                    if (tw > 0 && th > 0) applyScaleType(index, "sticker".equals(m.media), tw, th, m.mediaWidth, m.mediaHeight, dw, dh);
-                });
-                tile.addView(img, new FrameLayout.LayoutParams(-1, -1));
-
-                TextView gif = text(context, "Meta");
-                gif.setText(string(context, "gif_badge"));
-                gif.setTextColor(Color.WHITE);
-                gif.setTypeface(gif.getTypeface(), Typeface.BOLD);
-                GradientDrawable pill = new GradientDrawable();
-                pill.setColor(Color.argb(0xB8, 0, 0, 0));
-                pill.setCornerRadius(dp(context, 4));
-                gif.setBackground(pill);
-                gif.setPadding(dp(context, 5), dp(context, 1), dp(context, 5), dp(context, 1));
-                FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-                bp.setMargins(dp(context, 6), dp(context, 6), dp(context, 6), dp(context, 6));
-                tile.addView(gif, bp);
-
-                addView(tile);
-                tiles[i] = tile;
-                tileBgs[i] = bg;
-                images[i] = img;
-                badges[i] = gif;
-            }
-        }
-
-        private void applyScaleType(int index, boolean sticker, int tileW, int tileH, int imgW, int imgH, int drawW, int drawH) {
-            ImageView.ScaleType want;
-            if (sticker) want = ImageView.ScaleType.FIT_CENTER;
-            else if (ChatMediaRows.isTiny(tileW, tileH, drawW, drawH)) want = ImageView.ScaleType.CENTER_INSIDE;
-            else if (ChatMediaRows.fitInside(tileW, tileH, imgW, imgH)) want = ImageView.ScaleType.FIT_CENTER;
-            else want = ImageView.ScaleType.CENTER_CROP;
-            if (images[index].getScaleType() != want) images[index].setScaleType(want);
-        }
-
-        @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int width = MeasureSpec.getSize(widthSpec);
-            int inner = width - getPaddingLeft() - getPaddingRight();
-            int count = row == null ? 0 : row.cells.size();
-            if (count == 0) {
-                setMeasuredDimension(width, getPaddingTop() + getPaddingBottom());
-                return;
-            }
-            if (row.wide) {
-                ChatSearchIndex.Message m = row.cells.get(0).message;
-                int mw = m.mediaWidth, mh = m.mediaHeight;
-                android.graphics.drawable.Drawable preview = images[0].getDrawable();
-                int dw = preview != null ? preview.getIntrinsicWidth() : 0;
-                int dh = preview != null ? preview.getIntrinsicHeight() : 0;
-                if (ChatMediaRows.preferDecoded(mw, mh, dw, dh)) {
-                    mw = dw;
-                    mh = dh;
-                }
-                int tileW = Math.max(1, inner);
-                int tileH = ChatMediaRows.wideHeight(tileW, minWide, mw, mh);
-                applyScaleType(0, "sticker".equals(m.media), tileW, tileH, mw, mh, dw, dh);
-                lefts[0] = pad;
-                tops[0] = 0;
-                heights[0] = tileH;
-                tiles[0].measure(MeasureSpec.makeMeasureSpec(tileW, MeasureSpec.EXACTLY),
-                        MeasureSpec.makeMeasureSpec(tileH, MeasureSpec.EXACTLY));
-                setMeasuredDimension(width, tileH + gap);
-                return;
-            }
-            int w = ChatMediaRows.size(inner, gap);
-            int exact = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
-            int[] mws = new int[count], mhs = new int[count];
-            int[] dws = new int[count], dhs = new int[count];
-            for (int i = 0; i < count; i++) {
-                ChatSearchIndex.Message m = row.cells.get(i).message;
-                int mw = m.mediaWidth, mh = m.mediaHeight;
-                android.graphics.drawable.Drawable preview = images[i].getDrawable();
-                int dw = preview != null ? preview.getIntrinsicWidth() : 0;
-                int dh = preview != null ? preview.getIntrinsicHeight() : 0;
-                if (ChatMediaRows.preferDecoded(mw, mh, dw, dh)) {
-                    mw = dw;
-                    mh = dh;
-                }
-                mws[i] = mw;
-                mhs[i] = mh;
-                dws[i] = dw;
-                dhs[i] = dh;
-                heights[i] = ChatMediaRows.height(w, mw, mh);
-            }
-            int height = ChatMediaRows.arrange(heights, tops, first, count, gap, row.level);
-            for (int i = 0; i < count; i++) {
-                ChatSearchIndex.Message m = row.cells.get(i).message;
-                applyScaleType(i, "sticker".equals(m.media), w, heights[i], mws[i], mhs[i], dws[i], dhs[i]);
-                lefts[i] = first[i] != (getLayoutDirection() == LAYOUT_DIRECTION_RTL) ? pad : width - pad - w;
-                tiles[i].measure(exact, MeasureSpec.makeMeasureSpec(heights[i], MeasureSpec.EXACTLY));
-            }
-            setMeasuredDimension(width, height);
-        }
-
-        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            for (int i = 0; row != null && i < row.cells.size(); i++) {
-                int x = lefts[i], y = tops[i], right = x + tiles[i].getMeasuredWidth();
-                int bottom = y + tiles[i].getMeasuredHeight();
-                tiles[i].layout(x, y, right, bottom);
-            }
-        }
-
-        void bind(ChatMediaRows.Row<ChatSearchIndex.Match> next) {
-            row = next;
-            List<ChatSearchIndex.Match> cells = next == null ? null : next.cells;
-            int sizePx = dp(context, next != null && next.wide ? 360 : 220);
-            for (int i = 0; i < ChatMediaRows.BATCH; i++) {
-                if (cells != null && i < cells.size()) {
-                    ChatSearchIndex.Match match = cells.get(i);
-                    ChatSearchIndex.Message msg = match.message;
-                    boolean sticker = "sticker".equals(msg.media);
-                    tiles[i].setVisibility(View.VISIBLE);
-                    tiles[i].setBackground(sticker ? null : tileBgs[i]);
-                    tiles[i].setClipToOutline(!sticker);
-                    if (Diagnostics.RECORDING) Diagnostics.watch(tiles[i], "results.media");
-                    tiles[i].setOnClickListener(v -> callback.onMediaClick(match));
-                    String caption = ChatMediaRows.caption(msg.body, "");
-                    tiles[i].setContentDescription((caption.isEmpty() ? "" : caption + ", ") +
-                            (msg.isGif() ? context.getString(string(context, "gif"))
-                                    : context.getString(string(context, "image")))
-                                    + (msg.sender.isEmpty() ? "" : ", " + msg.sender));
-                    String url = msg.mediaUrl == null ? "" : msg.mediaUrl;
-                    if (msg.isGif()) {
-                        badges[i].setText(string(context, "gif_badge"));
-                        badges[i].setVisibility(View.VISIBLE);
-                    } else if (sticker && url.isEmpty()) {
-                        badges[i].setText(string(context, "sticker_badge"));
-                        badges[i].setVisibility(View.VISIBLE);
-                    } else if (url.isEmpty()) {
-                        badges[i].setText(string(context, "image_badge"));
-                        badges[i].setVisibility(View.VISIBLE);
-                    } else {
-                        badges[i].setVisibility(View.GONE);
-                    }
-                    String bindKey = (sticker ? "S:" : (next.wide ? "W:" : "M:")) + url;
-                    if (boundUrls[i] == UNBOUND || !boundUrls[i].equals(bindKey)) {
-                        boundUrls[i] = bindKey;
-                        images[i].prepare(sticker, !url.isEmpty());
-                        int estW = next.wide ? dp(context, 328) : dp(context, 158);
-                        int estH = next.wide ? ChatMediaRows.wideHeight(estW, minWide, msg.mediaWidth, msg.mediaHeight)
-                                : ChatMediaRows.height(estW, msg.mediaWidth, msg.mediaHeight);
-                        ImageView.ScaleType initialScale = sticker || ChatMediaRows.fitInside(estW, estH, msg.mediaWidth, msg.mediaHeight)
-                                ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP;
-                        ChatPeople.bindMedia(images[i], session, url, sizePx, initialScale);
-                    }
-                } else {
-                    tiles[i].setContentDescription(null);
-                    tiles[i].setVisibility(View.GONE);
-                    tiles[i].setOnClickListener(null);
-                    if (boundUrls[i] != UNBOUND && !boundUrls[i].isEmpty()) {
-                        boundUrls[i] = "";
-                        ChatPeople.cancelImage(images[i]);
-                        images[i].setImageDrawable(null);
-                    }
-                }
-            }
-            requestLayout();
         }
     }
 

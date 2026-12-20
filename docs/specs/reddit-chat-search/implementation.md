@@ -66,6 +66,8 @@ See [Kotlin fingerprints and hooks](hooks.md) and [verification & expectations](
 
 ## Dead ends
 
+- `@v2026.50.0` A fixed height for the Snoovatar clipped the body early. Use the decoded aspect ratio, trim 0.35 widths off tall art and scale the same frame for Media. A tiny downloaded thumbnail is also a poor indicator of original media size. Fit extreme strips and stickers, fill ordinary cards.
+
 - @v2026.50.0 Forcing the author header to label a reminder repeats the sender and timestamp on a grouped message. Use the native NEW divider in the message column, immediately after any date separator. Leave Reddit’s grouping predicate untouched.
 
 - `@v2026.49.0` The generic horizontal NavStack transition uses a different change handler. Following the AllChats navigator through the default BaseScreen push and the router shim selects fade plus centre scale. The chat scale moves by 0.1 with threshold 0.001. Opacity travels 1 with threshold 0.01. Both use stiffness 400 and damping ratio 1, so both reach threshold at about 332 ms.

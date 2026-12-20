@@ -74,6 +74,7 @@ public class ChatMediaRowsTest {
         List<ChatMediaRows.Row<ChatSearchIndex.Match>> rows = ChatMediaRows.masonry(mixed);
         assertEquals(3, rows.size());
         assertFalse(rows.get(0).wide);
+        assertTrue(rows.get(0).level);
         assertEquals(2, rows.get(0).cells.size());
         assertTrue(rows.get(1).wide);
         assertEquals(1, rows.get(1).cells.size());
@@ -81,7 +82,7 @@ public class ChatMediaRowsTest {
         assertEquals(1, rows.get(2).cells.size());
     }
 
-    @Test public void preferDecodedCatchesExifRotationAndTinyBitmapsAvoidZoom() {
+    @Test public void preferDecodedCatchesExifRotationWithoutChangingMatchingTileBounds() {
         // Missing metadata -> prefer decoded.
         assertTrue(ChatMediaRows.preferDecoded(0, 0, 640, 480));
         // Matching aspect ratio -> keep metadata.
@@ -90,10 +91,17 @@ public class ChatMediaRowsTest {
         assertTrue(ChatMediaRows.preferDecoded(4032, 3024, 480, 640));
         assertFalse(ChatMediaRows.preferDecoded(1000, 1000, 0, 0));
 
-        // Tiny decoded images stay CENTER_INSIDE rather than blowing up 4x.
-        assertTrue(ChatMediaRows.isTiny(474, 474, 120, 120));
-        assertFalse(ChatMediaRows.isTiny(474, 474, 320, 320));
-        assertFalse(ChatMediaRows.isTiny(474, 266, 640, 360));
+        assertFalse(ChatMediaRows.fitInside(474, 843, 90, 160));
+    }
+
+    @Test public void mediaPreferencesKeepOriginalDefaultsAndMessagesExcludeMetadata() {
+        assertEquals(220, ChatMediaRows.previewDp(0, false));
+        assertEquals(360, ChatMediaRows.previewDp(0, true));
+        assertEquals(220, ChatMediaRows.previewDp(-1, false));
+        assertEquals(144, ChatMediaRows.previewDp(1, false));
+        assertEquals(480, ChatMediaRows.previewDp(2, true));
+        assertEquals("Real message", ChatMediaRows.message("Real message\nIMG_123.JPG"));
+        assertEquals("", ChatMediaRows.message("image\nmxc://host/id\nclip.GIF"));
     }
 
     @Test public void neverRenderPlaceholdersInsteadOfNames() {
@@ -117,7 +125,7 @@ public class ChatMediaRowsTest {
         assertEquals(90, ChatMediaRows.height(160, 1920, 1080));
         assertEquals(240, ChatMediaRows.height(160, 2, 3));
         assertEquals("file.jpg", ChatMediaRows.caption("caption\nfile.jpg", "sender"));
-        assertEquals(494, ChatMediaRows.size(1000, ChatMediaRows.GAP_DP));
+        assertEquals(496, ChatMediaRows.size(1000, ChatMediaRows.GAP_DP));
         assertEquals(1, ChatMediaRows.size(0, ChatMediaRows.GAP_DP));
     }
 }

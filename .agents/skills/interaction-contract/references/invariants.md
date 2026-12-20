@@ -51,6 +51,8 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - Give items stable identity so that updates do not reorder or flicker them.
 - Render text that may be long, empty, right-to-left or contain emoji without breaking the layout.
 
+- A lower-resolution preview must not change the content bounds. Check a downsampled asset, a recycled cell and a high-density screen.
+
 ## 6. Layout and visual language
 
 - **Use the host's own components and theme tokens** for text, surfaces, dividers and accents. Check contrast in light and dark themes. Do not invent colours.

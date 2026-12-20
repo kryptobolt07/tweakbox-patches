@@ -97,8 +97,9 @@ final class SettingsCategories {
             String summary = context.getString(SettingsPage.string(context, toggle.name + "_summary"));
             if (matches(words, title + " " + summary)) found.add(page.toggle(toggle.name, toggle.key));
         }
+        if (SettingsPage.installed(context, CHAT)) mediaChoices(page, results, words);
         for (View view : found) results.addView(view, new LinearLayout.LayoutParams(-1, -2));
-        if (found.isEmpty()) results.addView(SettingsSearch.empty(context), new LinearLayout.LayoutParams(-1, -2));
+        if (results.getChildCount() == 0) results.addView(SettingsSearch.empty(context), new LinearLayout.LayoutParams(-1, -2));
     }
 
     static boolean matches(String[] words, String text) {
@@ -167,6 +168,7 @@ final class SettingsCategories {
         list.addView(page.toggle("chat_search", ExtraFeatures.SEARCH));
         list.addView(page.toggle("chat_mark_unread", ExtraFeatures.CHAT_UNREAD));
         list.addView(page.toggle("slide_chats", ExtraFeatures.SLIDE_CHATS));
+        mediaChoices(page, list, new String[0]);
         page.section(list, SettingsPage.string(page.activity, "section_chat_privacy"));
         list.addView(page.toggle("chat_block_typing", ExtraFeatures.CHAT_BLOCK_TYPING));
         page.section(list, SettingsPage.string(page.activity, "history_section"));
@@ -176,6 +178,22 @@ final class SettingsCategories {
         params.setMarginStart(ChatSearchUi.dp(page.activity, 16));
         params.setMarginEnd(ChatSearchUi.dp(page.activity, 16));
         list.addView(history.view, params);
+    }
+
+    private static void mediaChoices(SettingsPage page, LinearLayout list, String[] words) {
+        mediaChoice(page, list, words, ChatPreferences.MEDIA_DETAILS, "icon_gallery", "date_only", "above", "below");
+        mediaChoice(page, list, words, ChatPreferences.MEDIA_QUALITY, "icon_image", "standard", "saver", "high");
+    }
+
+    private static void mediaChoice(SettingsPage page, LinearLayout list, String[] words,
+                                    String key, String icon, String... names) {
+        String title = page.activity.getString(SettingsPage.string(page.activity, key));
+        String[] labels = new String[names.length];
+        for (int i = 0; i < names.length; i++)
+            labels[i] = page.activity.getString(SettingsPage.string(page.activity, "media_" + names[i]));
+        if (words.length > 0 && !matches(words, title + " " + String.join(" ", labels))) return;
+        list.addView(page.choice(title, icon, labels, () -> ChatPreferences.media(page.activity, key),
+                which -> ChatPreferences.media(page.activity, key, which)));
     }
 
     private static void recovery(SettingsPage page, LinearLayout list) {

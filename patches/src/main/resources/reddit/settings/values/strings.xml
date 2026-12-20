@@ -41,7 +41,7 @@
     <string name="tweakbox_reddit_chat_search_apply">Apply</string>
     <string name="tweakbox_reddit_chat_search_cancel">Cancel</string>
     <string name="tweakbox_reddit_settings_feed_filters">Extra post filters</string>
-    <string name="tweakbox_reddit_settings_feed_filters_summary">Add date, post type and source filters to profile and archived feeds</string>
+    <string name="tweakbox_reddit_settings_feed_filters_summary">Filter profile and archived feeds, plus your private lists in profile search</string>
     <string name="tweakbox_reddit_settings_comment_filters">Comment filters</string>
     <string name="tweakbox_reddit_settings_comment_filters_summary">Filter profile comments by date, source and subreddit</string>
     <string name="tweakbox_reddit_settings_saved_index">Index Saved on this device</string>
@@ -140,4 +140,12 @@
     <string name="tweakbox_reddit_settings_list_data_clear_all_message">Remove all saved list copies on this device for this account? Your Reddit saves, votes and hidden posts stay unchanged.</string>
     <string name="tweakbox_reddit_settings_list_data_clear_confirm">Clear</string>
     <string name="tweakbox_reddit_settings_list_data_guide">Disabling a list keeps its saved data on this device until you clear it here. Your Reddit account stays unchanged.</string>
+    <string name="tweakbox_reddit_settings_media_details">Media details</string>
+    <string name="tweakbox_reddit_settings_media_quality">Media preview quality</string>
+    <string name="tweakbox_reddit_settings_media_date_only">Date only</string>
+    <string name="tweakbox_reddit_settings_media_above">Sender and message above</string>
+    <string name="tweakbox_reddit_settings_media_below">Sender and message below</string>
+    <string name="tweakbox_reddit_settings_media_standard">Standard</string>
+    <string name="tweakbox_reddit_settings_media_saver">Data saver</string>
+    <string name="tweakbox_reddit_settings_media_high">High</string>
 </resources>

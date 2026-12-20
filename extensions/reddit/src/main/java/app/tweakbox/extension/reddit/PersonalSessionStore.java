@@ -99,6 +99,11 @@ final class PersonalSessionStore {
             int limit,
             boolean allowAdult
     ) {
+        return matches(targetOwner, list, words, offset, limit, allowAdult, null, null);
+    }
+
+    static synchronized List<ListRecord> matches(String targetOwner, String list, String[] words,
+            int offset, int limit, boolean allowAdult, PersonalFilters.Selection filter, PersonalFilters.Choices names) {
         if (targetOwner == null || !targetOwner.equals(owner) || list == null || limit <= 0) {
             return Collections.emptyList();
         }
@@ -108,14 +113,18 @@ final class PersonalSessionStore {
         int skip = Math.max(0, offset);
         final List<ListRecord> hits = new ArrayList<>();
         for (ListRecord row : target) {
+            if (hits.size() == limit && names.stopAfterPage()) break;
             if (row == null || row.adult && !allowAdult) continue;
             if (!row.matches(safeWords, null, null, null)) continue;
+            if (names != null) names.add(row.community, row.author);
+            if (hits.size() == limit) continue;
+            if (filter != null && (!filter.matches(row) || !filter.matchesSource(row.meta()))) continue;
             if (skip > 0) {
                 skip--;
                 continue;
             }
             hits.add(row);
-            if (hits.size() == limit) break;
+            if (hits.size() == limit && names == null) break;
         }
         return hits;
     }

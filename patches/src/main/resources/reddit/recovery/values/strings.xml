@@ -63,4 +63,13 @@
     <string name="tweakbox_reddit_search_older">Search older results</string>
     <string name="tweakbox_reddit_search_continue">More archived activity is available to search.</string>
     <string name="tweakbox_reddit_search_load_more">Load more</string>
+    <string name="tweakbox_reddit_filter_type_post">Posts</string>
+    <string name="tweakbox_reddit_filter_type_comment">Comments</string>
+    <string name="tweakbox_reddit_filter_type_gif">GIF</string>
+    <string name="tweakbox_reddit_filter_type_embed">Embedded media</string>
+    <string name="tweakbox_reddit_filter_author">Author</string>
+    <string name="tweakbox_reddit_filter_authors">All authors</string>
+    <string name="tweakbox_reddit_filter_source">Source</string>
+    <string name="tweakbox_reddit_filter_source_all">All sources</string>
+    <string name="tweakbox_reddit_filter_reddit">Reddit only</string>
 </resources>
