@@ -1,3 +1,9 @@
+## [1.5.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.4.0...v1.5.0-dev.1) (2026-12-20)
+
+### ✨ New Features
+
+* rework chat read receipts, add chat privacy and polish settings ([89c2734](https://github.com/kryptobolt07/tweakbox-patches/commit/89c2734b7690379e44ce915d90ee14c10783b6c4))
+
 ## [1.4.0](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.3.0...v1.4.0) (2026-12-20)
 
 ### ✨ New Features
