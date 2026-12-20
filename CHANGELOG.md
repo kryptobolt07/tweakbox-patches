@@ -1,3 +1,9 @@
+## [1.5.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.2...v1.5.0-dev.3) (2026-12-20)
+
+### ✨ New Features
+
+* customize chat media previews, match Reddit avatars and filter personal search lists ([bae9860](https://github.com/kryptobolt07/tweakbox-patches/commit/bae9860f60b1f32d88d4b621c3dfa39acbaf8203))
+
 ## [1.5.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.1...v1.5.0-dev.2) (2026-12-20)
 
 ### 🐛 Bug Fixes
