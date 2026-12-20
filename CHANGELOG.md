@@ -1,3 +1,9 @@
+## [1.5.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.1...v1.5.0-dev.2) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* remove impossible chat read receipts, fix invite sync wakes and polish media grid ([be8de59](https://github.com/kryptobolt07/tweakbox-patches/commit/be8de591b58ef929f4389113dd9e5b2f2f1f4b15))
+
 ## [1.5.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.4.0...v1.5.0-dev.1) (2026-12-20)
 
 ### ✨ New Features
