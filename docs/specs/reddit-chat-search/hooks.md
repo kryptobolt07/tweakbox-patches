@@ -29,17 +29,15 @@
 | `repo` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:23` | `name(<init>)` |
 | `state` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:26` | `class(Lcom/reddit/matrix/feature/chat/ChatViewModel;)`, `string("m.relates_to")`, `string("m.thread")`; returns `Ljava/lang/Object;` |
 | `route` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPeople.kt:88` | returns `V` |
-| `SendTypingFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPrivacy.kt:14` | `class(Lorg/matrix/android/sdk/internal/session/room/typing/DefaultSendTypingTask$execute$2;)`, `name(invokeSuspend)`, `field(Lkotlin/Unit;)`; returns `Ljava/lang/Object;` |
-| `SendReadMarkersFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPrivacy.kt:24` | `class(Lorg/matrix/android/sdk/internal/session/room/read/DefaultSetReadMarkersTask$execute$5;)`, `name(invokeSuspend)`, `string("m.fully_read")`, `field(Lkotlin/Unit;)`; returns `Ljava/lang/Object;` |
+| `SendTypingFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPrivacy.kt:10` | `class(Lorg/matrix/android/sdk/internal/session/room/typing/DefaultSendTypingTask$execute$2;)`, `name(invokeSuspend)`, `field(Lkotlin/Unit;)`; returns `Ljava/lang/Object;` |
 | `MessageSheetFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:22` | `class(Lcom/reddit/matrix/feature/chat/sheets/chatactions/ChatActionsBottomSheetScreen;)`; returns `V` |
 | `DismissMessageFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:28` | `name(invoke)`, `call(Lcom/reddit/screen/ComposeBottomSheetScreen;)`; returns `V` |
 | `MessageActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:34` | `literal(0x20699d57)`, `call(kotlin.collections.builders.ListBuilder.build)`; returns `V` |
-| `ReadSummaryFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:43` | `string("RoomSummary(roomId=")`, `field(Ljava/lang/String;)` |
-| `UnreadBadgeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:47` | `literal(-1378474063)`; returns `V` |
-| `ChatAvatarInsetFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:52` | `string("chat_row_avatar")`, `string("chat_row_metadata")`, `literal(0x41400000)` |
-| `MessageDividerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:63` | `string("com.reddit.persistent_messaging_settings")`, `literal(0x646bef9b)`, `literal(0x646ce92b)`, `field(Lorg/matrix/android/sdk/api/session/room/timeline/TimelineEvent;)` |
-| `IncomingReadFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:75` | `string("m.read")`, `string("thread_id")` |
-| `iconCtor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:101` | `name(<init>)` |
+| `ReadSummaryFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:42` | `string("RoomSummary(roomId=")`, `field(Ljava/lang/String;)` |
+| `UnreadBadgeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:46` | `literal(-1378474063)`; returns `V` |
+| `ChatAvatarInsetFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:51` | `string("chat_row_avatar")`, `string("chat_row_metadata")`, `literal(0x41400000)` |
+| `MessageDividerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:62` | `string("com.reddit.persistent_messaging_settings")`, `literal(0x646bef9b)`, `literal(0x646ce92b)`, `field(Lorg/matrix/android/sdk/api/session/room/timeline/TimelineEvent;)` |
+| `iconCtor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:94` | `name(<init>)` |
 | `titled` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:109` | `classFp(RoomStateFingerprint)`, `name(<init>)` |
 | `builder` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:130` | `class(Lcom/reddit/matrix/feature/chat/ChatViewModel;)`, `call(<init>)` |
 | `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:275` | — |
@@ -88,17 +86,12 @@
 | `BubbleTextFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/BubbleHighlight.kt:133` | `ChatSearchHighlight.highlight(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
 | `ChatHomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:50` | `ChatSearch.renderHome(Ljava/lang/Object;Ljava/lang/Object;)V` |
 | `ChatV2HomeHeaderColumnFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatHome.kt:59` | `ChatSearch.renderHome(Ljava/lang/Object;Ljava/lang/Object;)V` |
-| `SendTypingFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPrivacy.kt:52` | `ChatPrivacy.blockTyping()Z` |
-| `SendReadMarkersFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPrivacy.kt:74` | `ChatPrivacy.filterMarkers(Ljava/util/Map;)Ljava/util/Map` |
-| `SendReadMarkersFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPrivacy.kt:86` | `ChatPrivacy.blockReceiptType(Ljava/lang/String;)Z` |
-| `IncomingReadFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:81` | `ChatReadActions.received(Ljava/lang/String;)V` |
-| `MessageSheetFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:82` | `ChatReadActions.sheet(Ljava/lang/Object;)V` |
-| `MessageActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:123` | `ChatReadActions.sheetFooter(Ljava/lang/Object;Ljava/lang/Object;)V` |
-| `MessageActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:127` | `ChatReadActions.insert(Ljava/util/List;Ljava/lang/Object;)V` |
-| `ChatAvatarInsetFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:160` | `ChatReadActions.leading(Ljava/lang/Object;Ljava/lang/Object;F)F` |
-| `UnreadBadgeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:164` | `ChatReadActions.trailing(Z)Z` |
-| `MessageDividerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:187` | `ChatReadActions.footer(Ljava/lang/Object;Ljava/lang/Object;)V` |
-| `MessageDividerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:193` | `ChatReadActions.before(Ljava/lang/Object;Ljava/lang/Object;)V` |
+| `SendTypingFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatPrivacy.kt:23` | `ChatPrivacy.blockTyping()Z` |
+| `MessageSheetFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:75` | `ChatReadActions.sheet(Ljava/lang/Object;)V` |
+| `MessageActionsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:113` | `ChatReadActions.insert(Ljava/util/List;Ljava/lang/Object;)V` |
+| `ChatAvatarInsetFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:146` | `ChatReadActions.leading(Ljava/lang/Object;Ljava/lang/Object;F)F` |
+| `UnreadBadgeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:150` | `ChatReadActions.trailing(Z)Z` |
+| `MessageDividerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReadActions.kt:172` | `ChatReadActions.before(Ljava/lang/Object;Ljava/lang/Object;)V` |
 | `RemoveScreenFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReturn.kt:31` | `ChatSearch.leaving(Ljava/lang/Object;)V` |
 | `StartBackSwipeFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatReturn.kt:44` | `ChatSearch.returnsToResults(Ljava/lang/Object;)Z` |
 | `titled` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatSearchPatch.kt:120` | `ChatSearch.roomTitle(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String` |

@@ -14,10 +14,6 @@ final class ExtraFeatures {
     static final String SEARCH = "chat_search";
     /** Local unread reminders, NEW divider and leading unread indicator in Chats. Starts off. */
     static final String CHAT_UNREAD = "chat_mark_unread";
-    /** Confirmed read receipts on outgoing chat messages. Starts off. */
-    static final String CHAT_RECEIPTS = "chat_read_receipts";
-    /** Suppresses outgoing public Matrix read receipts. Starts off. */
-    static final String CHAT_BLOCK_RECEIPTS = "chat_block_read_receipts";
     /** Suppresses outgoing Matrix typing indicators. Starts off. */
     static final String CHAT_BLOCK_TYPING = "chat_block_typing";
     static final String SLIDE_CHATS = "slide_chats";
@@ -59,8 +55,6 @@ final class ExtraFeatures {
 
     static boolean search() { return read(SEARCH); }
     static boolean chatUnread() { return read(CHAT_UNREAD); }
-    static boolean chatReceipts() { return read(CHAT_RECEIPTS); }
-    static boolean chatBlockReceipts() { return read(CHAT_BLOCK_RECEIPTS); }
     static boolean chatBlockTyping() { return read(CHAT_BLOCK_TYPING); }
     static boolean keepSearchTab() { return read(KEEP_SEARCH_TAB); }
     static boolean emptySearch() { return read(EMPTY_SEARCH); }

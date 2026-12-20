@@ -234,14 +234,19 @@ final class ChatPeople {
         }
         view.setImageDrawable(null);
         view.setImageTintList(null);
-        view.setScaleType(scaleType);
         if (url == null || url.isEmpty()) {
+            view.setScaleType(scaleType);
             return;
         }
         try {
+            // Keep Glide in FIT_CENTER during into(ImageView) so it never destructively center-crops
+            // to stale recycled bounds; apply the display ScaleType immediately after.
+            view.setScaleType(ImageView.ScaleType.FIT_CENTER);
             loadImage(view, session, url, sizePx, 0, false);
+            view.setScaleType(scaleType);
         } catch (RuntimeException exception) {
             view.setImageDrawable(null);
+            view.setScaleType(scaleType);
             ChatSearch.logFailure("Could not bind media thumbnail", exception);
         }
     }

@@ -3,7 +3,7 @@
     <string name="tweakbox_reddit_settings_speed_join">Sync after joining</string>
     <string name="tweakbox_reddit_settings_speed_join_summary">Load messages right after accepting a request or joining a chat</string>
     <string name="tweakbox_reddit_settings_speed_create">Sync new chats immediately</string>
-    <string name="tweakbox_reddit_settings_speed_create_summary">Sync right away so your first message sends faster</string>
+    <string name="tweakbox_reddit_settings_speed_create_summary">Sync right away when creating chats or sending invites</string>
     <string name="tweakbox_reddit_settings_speed_page">Load more chats per page</string>
     <string name="tweakbox_reddit_settings_speed_page_summary">Fetch 50 chats at a time when opening Chats</string>
     <string name="tweakbox_reddit_settings_speed_pins">Show pinned chats first</string>

@@ -8,16 +8,13 @@ import android.view.View;
 import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import kotlin.jvm.functions.Function0;
 
-/** Local reminders and confirmed receipt labels inside Reddit's existing Compose surfaces. */
+/** Local unread reminders, NEW divider, and leading unread stripe inside Reddit's existing Compose surfaces. */
 public final class ChatReadActions {
     private static WeakReference<Object> sheet = new WeakReference<>(null);
     private static WeakReference<Object> session = new WeakReference<>(null);
-    private static volatile String activeUser;
     private static SharedPreferences marks;
     private static Object changes;
     private static int version;
@@ -26,64 +23,20 @@ public final class ChatReadActions {
     private ChatReadActions() {}
 
     static boolean anyEnabled() {
-        return ExtraFeatures.chatUnread() || ExtraFeatures.chatReceipts();
+        return ExtraFeatures.chatUnread();
     }
 
     private static final class Room {
         final Object session;
-        final String id, me;
-        final boolean group;
+        final String id;
         final View button;
-        final Runnable refresh = this::load;
-        volatile ChatReceipts.RoomState state = ChatReceipts.RoomState.EMPTY;
-        volatile String latestEventId;
-        volatile long latestSentTs;
-        volatile List<ChatReceipts.MessageRef> visible = Collections.emptyList();
         String marker;
         boolean attempted, dispatched;
 
         Room(ChatSearch.Snapshot snapshot, View view) {
             session = snapshot.session;
             id = snapshot.roomId;
-            me = ChatCache.safeCurrentUserId(session);
-            group = snapshot.group;
             button = view;
-        }
-
-        boolean updateSnapshot(ChatSearch.Snapshot snapshot) {
-            if (snapshot == null || snapshot.messages == null || snapshot.messages.isEmpty()) return false;
-            List<ChatReceipts.MessageRef> refs = new ArrayList<>(snapshot.messages.size());
-            String nextLatestId = null;
-            long nextLatestTs = Long.MIN_VALUE;
-            for (Object item : snapshot.messages) {
-                ChatSearchIndex.VisibleEvent ev = ChatSearchIndex.readMessage(item, id);
-                if (ev == null || ev.id == null || ev.id.isEmpty()) continue;
-                refs.add(new ChatReceipts.MessageRef(ev.id, ev.senderId, "", ev.timestamp, ev.redacted));
-                if (!ev.redacted && (ev.timestamp > nextLatestTs
-                        || (ev.timestamp == nextLatestTs && nextLatestId == null))) {
-                    nextLatestTs = ev.timestamp;
-                    nextLatestId = ev.id;
-                }
-            }
-            visible = Collections.unmodifiableList(refs);
-            boolean latestChanged = nextLatestId != null && !nextLatestId.equals(latestEventId);
-            if (latestChanged) {
-                latestEventId = nextLatestId;
-                latestSentTs = nextLatestTs;
-            }
-            return latestChanged;
-        }
-
-        void load() {
-            if (this != active || !ExtraFeatures.chatReceipts()) return;
-            Context context = button != null ? button.getContext() : AppContext.get();
-            if (context == null) return;
-            ChatReceipts.request(context, session, id, me, visible, next -> {
-                if (this != active || !ExtraFeatures.chatReceipts()) return;
-                if (state.isEmpty() && next.isEmpty()) return;
-                state = next;
-                changed();
-            });
         }
     }
 
@@ -91,44 +44,13 @@ public final class ChatReadActions {
         if (next == null || context == null || session.get() == next) return;
         active = null;
         marks = null;
-        activeUser = null;
         String user = ChatCache.safeCurrentUserId(next);
         if (user == null || user.isEmpty()) return;
         String key = ArchiveStore.digest(user);
         if (key == null) return;
         marks = context.getSharedPreferences("tweakbox_unread_" + key, Context.MODE_PRIVATE);
-        activeUser = user;
         session = new WeakReference<>(next);
         changed();
-    }
-
-    private static void onMain(Runnable task) {
-        if (Looper.myLooper() == Looper.getMainLooper()) task.run();
-        else new Handler(Looper.getMainLooper()).post(task);
-    }
-
-    static void notifyPreferencesChanged() {
-        onMain(() -> {
-            changed();
-            Room room = active;
-            if (room != null && ExtraFeatures.chatReceipts()) {
-                room.load();
-            }
-        });
-    }
-
-    static void notifyReceiptsCleared() {
-        onMain(() -> {
-            Room room = active;
-            if (room != null) {
-                ChatReceipts.cancel(room.refresh);
-                room.state = ChatReceipts.RoomState.EMPTY;
-                changed();
-                if (ExtraFeatures.chatReceipts()) room.load();
-            } else {
-                changed();
-            }
-        });
     }
 
     private static void changed() {
@@ -144,10 +66,8 @@ public final class ChatReadActions {
         if (!anyEnabled()) {
             Room previous = active;
             if (previous != null) {
-                ChatReceipts.cancel(previous.refresh);
-                boolean hadState = previous.marker != null || !previous.state.isEmpty();
+                boolean hadState = previous.marker != null;
                 previous.marker = null;
-                previous.state = ChatReceipts.RoomState.EMPTY;
                 active = null;
                 if (hadState) changed();
             }
@@ -157,38 +77,15 @@ public final class ChatReadActions {
         if (context == null) return;
         account(snapshot.session, context);
         if (marks == null || session.get() != snapshot.session) return;
-        boolean unreadOn = ExtraFeatures.chatUnread();
-        boolean receiptsOn = ExtraFeatures.chatReceipts();
         Room current = active;
         if (current == null || current.button != button || !current.id.equals(snapshot.roomId)) {
-            if (current != null) ChatReceipts.cancel(current.refresh);
             active = current = new Room(snapshot, button);
-            current.updateSnapshot(snapshot);
-            if (receiptsOn) current.load();
-            if (unreadOn && !explicit) current.marker = marks.getString(current.id, null);
+            if (!explicit) current.marker = marks.getString(current.id, null);
             changed();
-        } else {
-            boolean cleared = false;
-            if (!receiptsOn && !current.state.isEmpty()) {
-                ChatReceipts.cancel(current.refresh);
-                current.state = ChatReceipts.RoomState.EMPTY;
-                cleared = true;
-            }
-            if (!unreadOn && current.marker != null) {
-                current.marker = null;
-                cleared = true;
-            }
-            boolean latestChanged = current.updateSnapshot(snapshot);
-            if (latestChanged) {
-                if (receiptsOn) ChatReceipts.schedule(current.refresh);
-                changed();
-            } else if (cleared) {
-                changed();
-            }
         }
         Room room = current;
         if (explicit) room.marker = null;
-        if (!unreadOn || room.marker == null || room.attempted || snapshot.messages.isEmpty()) return;
+        if (room.marker == null || room.attempted || snapshot.messages.isEmpty()) return;
         room.attempted = true;
         Runnable jump = () -> {
             if (active != room || room.marker == null
@@ -209,12 +106,9 @@ public final class ChatReadActions {
 
     static void ready(ChatSearch.Snapshot snapshot) {
         Room room = active;
-        if (room == null || !room.id.equals(snapshot.roomId) || room.session != snapshot.session) return;
-        if (room.updateSnapshot(snapshot)) {
-            if (ExtraFeatures.chatReceipts()) ChatReceipts.schedule(room.refresh);
-            changed();
+        if (room != null && room.dispatched && room.id.equals(snapshot.roomId) && room.session == snapshot.session) {
+            reached(room, snapshot);
         }
-        if (room.dispatched) reached(room, snapshot);
     }
 
     private static void reached(Room room, ChatSearch.Snapshot snapshot) {
@@ -232,7 +126,6 @@ public final class ChatReadActions {
 
     static void detach(View view) {
         if (active != null && active.button == view) {
-            ChatReceipts.cancel(active.refresh);
             active = null;
         }
     }
@@ -240,27 +133,7 @@ public final class ChatReadActions {
     static void leaveRoom() {
         Room room = active;
         if (room != null && room.button == null) {
-            ChatReceipts.cancel(room.refresh);
             active = null;
-        }
-    }
-
-    public static void received(String roomId) {
-        if (roomId == null || !ExtraFeatures.chatReceipts()) return;
-        try {
-            Room room = active;
-            if (room != null && room.id.equals(roomId)) {
-                ChatReceipts.schedule(room.refresh);
-            } else {
-                Context ctx = AppContext.get();
-                Object s = session.get();
-                String u = activeUser;
-                if (ctx != null && s != null && u != null && ChatReceiptPrefs.saveHistory(ctx)) {
-                    ChatReceipts.recordBackground(ctx, s, roomId, u);
-                }
-            }
-        } catch (RuntimeException failure) {
-            ChatSearch.logFailure("Could not schedule receipt update", failure);
         }
     }
 
@@ -333,36 +206,6 @@ public final class ChatReadActions {
                 divider(composer);
         } catch (RuntimeException failure) {
             ChatSearch.logFailure("Could not display local unread divider", failure);
-        }
-    }
-
-    public static void footer(Object message, Object composer) {
-        if (!ExtraFeatures.chatReceipts()) return;
-        try {
-            observe();
-            Room room = active;
-            if (room == null || room.state.isEmpty()) return;
-            ChatReceipts.Readers readers = room.state.latestIndicator(
-                    ChatSearchHighlight.eventId(message), room.latestEventId, room.latestSentTs);
-            if (readers != null) ChatReaderRow.render(composer, room.session, room.group, readers);
-        } catch (RuntimeException failure) {
-            ChatSearch.logFailure("Could not display chat read position", failure);
-        }
-    }
-
-    public static void sheetFooter(Object message, Object composer) {
-        if (!ExtraFeatures.chatReceipts()) return;
-        try {
-            observe();
-            Room room = active;
-            if (room == null || room.me == null) return;
-            ChatSearchIndex.VisibleEvent row = ChatSearchIndex.readMessage(message, room.id);
-            if (row == null || row.redacted || row.id == null || !row.id.startsWith("$")
-                    || !room.me.equals(row.senderId)) return;
-            ChatReceipts.Inspection info = room.state.inspect(row.id, row.timestamp);
-            if (info != null) ChatReceiptSheetRow.render(composer, room.session, room.group, info);
-        } catch (RuntimeException failure) {
-            ChatSearch.logFailure("Could not display chat receipt details", failure);
         }
     }
 

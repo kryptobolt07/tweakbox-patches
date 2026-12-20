@@ -894,16 +894,18 @@ final class ChatSearchRows extends BaseAdapter {
         final int[] heights = new int[ChatMediaRows.BATCH];
         final boolean[] first = new boolean[ChatMediaRows.BATCH];
         final int[] lefts = new int[ChatMediaRows.BATCH], tops = new int[ChatMediaRows.BATCH];
-        private final int gap, pad;
+        private final int gap, pad, minWide;
         private ChatMediaRows.Row<ChatSearchIndex.Match> row;
 
         MediaGridRow(Context context) {
             super(context);
             pad = dp(context, 16);
             gap = dp(context, ChatMediaRows.GAP_DP);
+            minWide = dp(context, ChatMediaRows.MIN_WIDE_DP);
             setPaddingRelative(pad, 0, pad, 0);
             java.util.Arrays.fill(boundUrls, UNBOUND);
             for (int i = 0; i < ChatMediaRows.BATCH; i++) {
+                final int index = i;
                 FrameLayout tile = new FrameLayout(context);
                 GradientDrawable bg = ChatPeople.createMediaSkeleton(context, 12);
                 tile.setBackground(bg);
@@ -916,6 +918,19 @@ final class ChatSearchRows extends BaseAdapter {
                 ChatSkeletons.MediaImageView img = new ChatSkeletons.MediaImageView(context);
                 img.attachShimmer(shimmer);
                 img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                img.setOnDrawableLoaded(() -> {
+                    if (row == null || index >= row.cells.size()) return;
+                    ChatSearchIndex.Message m = row.cells.get(index).message;
+                    android.graphics.drawable.Drawable d = images[index].getDrawable();
+                    if (d == null) return;
+                    int dw = d.getIntrinsicWidth(), dh = d.getIntrinsicHeight();
+                    if (ChatMediaRows.preferDecoded(m.mediaWidth, m.mediaHeight, dw, dh)) {
+                        requestLayout();
+                        return;
+                    }
+                    int tw = tiles[index].getWidth(), th = tiles[index].getHeight();
+                    if (tw > 0 && th > 0) applyScaleType(index, "sticker".equals(m.media), tw, th, m.mediaWidth, m.mediaHeight, dw, dh);
+                });
                 tile.addView(img, new FrameLayout.LayoutParams(-1, -1));
 
                 TextView gif = text(context, "Meta");
@@ -939,6 +954,15 @@ final class ChatSearchRows extends BaseAdapter {
             }
         }
 
+        private void applyScaleType(int index, boolean sticker, int tileW, int tileH, int imgW, int imgH, int drawW, int drawH) {
+            ImageView.ScaleType want;
+            if (sticker) want = ImageView.ScaleType.FIT_CENTER;
+            else if (ChatMediaRows.isTiny(tileW, tileH, drawW, drawH)) want = ImageView.ScaleType.CENTER_INSIDE;
+            else if (ChatMediaRows.fitInside(tileW, tileH, imgW, imgH)) want = ImageView.ScaleType.FIT_CENTER;
+            else want = ImageView.ScaleType.CENTER_CROP;
+            if (images[index].getScaleType() != want) images[index].setScaleType(want);
+        }
+
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             int width = MeasureSpec.getSize(widthSpec);
             int inner = width - getPaddingLeft() - getPaddingRight();
@@ -947,20 +971,51 @@ final class ChatSearchRows extends BaseAdapter {
                 setMeasuredDimension(width, getPaddingTop() + getPaddingBottom());
                 return;
             }
+            if (row.wide) {
+                ChatSearchIndex.Message m = row.cells.get(0).message;
+                int mw = m.mediaWidth, mh = m.mediaHeight;
+                android.graphics.drawable.Drawable preview = images[0].getDrawable();
+                int dw = preview != null ? preview.getIntrinsicWidth() : 0;
+                int dh = preview != null ? preview.getIntrinsicHeight() : 0;
+                if (ChatMediaRows.preferDecoded(mw, mh, dw, dh)) {
+                    mw = dw;
+                    mh = dh;
+                }
+                int tileW = Math.max(1, inner);
+                int tileH = ChatMediaRows.wideHeight(tileW, minWide, mw, mh);
+                applyScaleType(0, "sticker".equals(m.media), tileW, tileH, mw, mh, dw, dh);
+                lefts[0] = pad;
+                tops[0] = 0;
+                heights[0] = tileH;
+                tiles[0].measure(MeasureSpec.makeMeasureSpec(tileW, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(tileH, MeasureSpec.EXACTLY));
+                setMeasuredDimension(width, tileH + gap);
+                return;
+            }
             int w = ChatMediaRows.size(inner, gap);
             int exact = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
+            int[] mws = new int[count], mhs = new int[count];
+            int[] dws = new int[count], dhs = new int[count];
             for (int i = 0; i < count; i++) {
                 ChatSearchIndex.Message m = row.cells.get(i).message;
                 int mw = m.mediaWidth, mh = m.mediaHeight;
                 android.graphics.drawable.Drawable preview = images[i].getDrawable();
-                if ((mw <= 0 || mh <= 0) && preview != null) {
-                    mw = preview.getIntrinsicWidth();
-                    mh = preview.getIntrinsicHeight();
+                int dw = preview != null ? preview.getIntrinsicWidth() : 0;
+                int dh = preview != null ? preview.getIntrinsicHeight() : 0;
+                if (ChatMediaRows.preferDecoded(mw, mh, dw, dh)) {
+                    mw = dw;
+                    mh = dh;
                 }
+                mws[i] = mw;
+                mhs[i] = mh;
+                dws[i] = dw;
+                dhs[i] = dh;
                 heights[i] = ChatMediaRows.height(w, mw, mh);
             }
             int height = ChatMediaRows.arrange(heights, tops, first, count, gap, row.level);
             for (int i = 0; i < count; i++) {
+                ChatSearchIndex.Message m = row.cells.get(i).message;
+                applyScaleType(i, "sticker".equals(m.media), w, heights[i], mws[i], mhs[i], dws[i], dhs[i]);
                 lefts[i] = first[i] != (getLayoutDirection() == LAYOUT_DIRECTION_RTL) ? pad : width - pad - w;
                 tiles[i].measure(exact, MeasureSpec.makeMeasureSpec(heights[i], MeasureSpec.EXACTLY));
             }
@@ -978,7 +1033,7 @@ final class ChatSearchRows extends BaseAdapter {
         void bind(ChatMediaRows.Row<ChatSearchIndex.Match> next) {
             row = next;
             List<ChatSearchIndex.Match> cells = next == null ? null : next.cells;
-            int sizePx = dp(context, 200);
+            int sizePx = dp(context, next != null && next.wide ? 360 : 220);
             for (int i = 0; i < ChatMediaRows.BATCH; i++) {
                 if (cells != null && i < cells.size()) {
                     ChatSearchIndex.Match match = cells.get(i);
@@ -1007,12 +1062,16 @@ final class ChatSearchRows extends BaseAdapter {
                     } else {
                         badges[i].setVisibility(View.GONE);
                     }
-                    String bindKey = (sticker ? "S:" : "M:") + url;
+                    String bindKey = (sticker ? "S:" : (next.wide ? "W:" : "M:")) + url;
                     if (boundUrls[i] == UNBOUND || !boundUrls[i].equals(bindKey)) {
                         boundUrls[i] = bindKey;
                         images[i].prepare(sticker, !url.isEmpty());
-                        ChatPeople.bindMedia(images[i], session, url, sizePx,
-                                sticker ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
+                        int estW = next.wide ? dp(context, 328) : dp(context, 158);
+                        int estH = next.wide ? ChatMediaRows.wideHeight(estW, minWide, msg.mediaWidth, msg.mediaHeight)
+                                : ChatMediaRows.height(estW, msg.mediaWidth, msg.mediaHeight);
+                        ImageView.ScaleType initialScale = sticker || ChatMediaRows.fitInside(estW, estH, msg.mediaWidth, msg.mediaHeight)
+                                ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP;
+                        ChatPeople.bindMedia(images[i], session, url, sizePx, initialScale);
                     }
                 } else {
                     tiles[i].setContentDescription(null);

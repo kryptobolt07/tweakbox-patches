@@ -49,8 +49,6 @@ final class SettingsCategories {
             new Toggle(CHAT, "chat_search", ExtraFeatures.SEARCH),
             new Toggle(CHAT, "chat_mark_unread", ExtraFeatures.CHAT_UNREAD),
             new Toggle(CHAT, "slide_chats", ExtraFeatures.SLIDE_CHATS),
-            new Toggle(CHAT, "chat_read_receipts", ExtraFeatures.CHAT_RECEIPTS),
-            new Toggle(CHAT, "chat_block_read_receipts", ExtraFeatures.CHAT_BLOCK_RECEIPTS),
             new Toggle(CHAT, "chat_block_typing", ExtraFeatures.CHAT_BLOCK_TYPING),
             new Toggle(RECOVERY, "keep_search_tab", ExtraFeatures.KEEP_SEARCH_TAB, false),
             new Toggle(RECOVERY, "empty_search", ExtraFeatures.EMPTY_SEARCH, false),
@@ -169,22 +167,7 @@ final class SettingsCategories {
         list.addView(page.toggle("chat_search", ExtraFeatures.SEARCH));
         list.addView(page.toggle("chat_mark_unread", ExtraFeatures.CHAT_UNREAD));
         list.addView(page.toggle("slide_chats", ExtraFeatures.SLIDE_CHATS));
-        page.section(list, SettingsPage.string(page.activity, "section_chat_read_receipts"));
-        ChatReceiptSettings receipts = new ChatReceiptSettings(page.activity);
-        page.onFinish(receipts::close);
-        String receiptsTitle = page.activity.getString(SettingsPage.string(page.activity, "chat_read_receipts"));
-        String receiptsSummary = page.activity.getString(SettingsPage.string(page.activity, "chat_read_receipts_summary"));
-        list.addView(SettingsToggle.create(page.activity,
-                c -> SettingsToggle.label(c, receiptsTitle, receiptsSummary),
-                c -> ExtraFeatures.enabled(c, ExtraFeatures.CHAT_RECEIPTS),
-                (c, value) -> {
-                    ExtraFeatures.set(c, ExtraFeatures.CHAT_RECEIPTS, value);
-                    receipts.setVisible(value);
-                }));
-        receipts.setVisible(ExtraFeatures.enabled(page.activity, ExtraFeatures.CHAT_RECEIPTS));
-        list.addView(receipts.view, new LinearLayout.LayoutParams(-1, -2));
         page.section(list, SettingsPage.string(page.activity, "section_chat_privacy"));
-        list.addView(page.toggle("chat_block_read_receipts", ExtraFeatures.CHAT_BLOCK_RECEIPTS));
         list.addView(page.toggle("chat_block_typing", ExtraFeatures.CHAT_BLOCK_TYPING));
         page.section(list, SettingsPage.string(page.activity, "history_section"));
         ChatSettings history = new ChatSettings(page.activity);

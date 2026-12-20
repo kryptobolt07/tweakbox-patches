@@ -2044,6 +2044,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         updateCoverageFooter(showRoomRecents, rows.getCount() == 0);
 
         boolean emptyVisible = emptyState.getVisibility() == View.VISIBLE;
+        int topPad = activeTab == Tab.MEDIA ? dp(activity, ChatMediaRows.TOP_PAD_DP) : 0;
+        if (list.getPaddingTop() != topPad) {
+            list.setPadding(list.getPaddingLeft(), topPad, list.getPaddingRight(), list.getPaddingBottom());
+        }
         listStage.setVisibility(emptyVisible ? View.GONE : View.VISIBLE);
         list.setVisibility(emptyVisible ? View.GONE : View.VISIBLE);
         if (pendingScrollRestore != null && !loading && rows.getCount() > 0) {

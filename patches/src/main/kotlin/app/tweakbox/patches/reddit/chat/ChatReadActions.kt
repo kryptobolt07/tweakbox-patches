@@ -36,7 +36,6 @@ private object MessageActionsFingerprint : Fingerprint(
     filters = listOf(
         literal(0x20699d57),
         methodCall(definingClass = "Lkotlin/collections/builders/ListBuilder;", name = "build"),
-        methodCall(parameters = listOf("L", "L", "L", "I", "I"), returnType = "V"),
     ),
 )
 
@@ -72,13 +71,7 @@ private object MessageDividerFingerprint : Fingerprint(
     ),
 )
 
-private object IncomingReadFingerprint : Fingerprint(
-    parameters = listOf("Lorg/matrix/android/sdk/internal/database/RoomSessionDatabase;", "Ljava/lang/String;", "Ljava/util/Map;", "Z", "L"),
-    strings = listOf("m.read", "thread_id"),
-)
-
 internal fun installReadActions(message: String) {
-    IncomingReadFingerprint.method.addInstruction(0, "invoke-static/range {p2 .. p2}, $MARKS->received(Ljava/lang/String;)V")
     MessageSheetFingerprint.method.addInstruction(0,
         "invoke-static/range {p0 .. p0}, $MARKS->sheet(Ljava/lang/Object;)V")
     val close = (DismissMessageFingerprint.match().instructionMatches.single().instruction as ReferenceInstruction).reference
@@ -114,16 +107,9 @@ internal fun installReadActions(message: String) {
             return-object v0
         """
     }
-    val build = menu.instructionMatches[1]
+    val build = menu.instructionMatches.last()
     val list = build.instruction.registersUsed.first()
     val scratch = menu.method.findFreeRegister(build.index)
-    val render = menu.instructionMatches[2]
-    val sheetComposer = render.instruction.registersUsed[2]
-    val scratchFooter = menu.method.findFreeRegister(render.index + 1)
-    menu.method.addInstructions(render.index + 1, """
-        move-object/from16 v$scratchFooter, p0
-        invoke-static {v$scratchFooter, v$sheetComposer}, $MARKS->sheetFooter(Ljava/lang/Object;Ljava/lang/Object;)V
-    """)
     menu.method.addInstructions(build.index, """
         move-object/from16 v$scratch, p0
         invoke-static {v$list, v$scratch}, $MARKS->insert(Ljava/util/List;Ljava/lang/Object;)V
@@ -181,13 +167,6 @@ internal fun installReadActions(message: String) {
             return-void
         """
     }
-    val end = steps[4]
-    val composer = end.instruction.registersUsed.first()
-    val tempRow = column.method.findFreeRegister(end.index + 1)
-    column.method.addInstructions(end.index + 1, """
-        move-object/from16 v$tempRow, p0
-        invoke-static {v$tempRow, v$composer}, $MARKS->footer(Ljava/lang/Object;Ljava/lang/Object;)V
-    """)
     val event = (steps[2].instruction as TwoRegisterInstruction).registerB
     val start = steps[1].instruction.registersUsed.first()
     column.method.addInstruction(steps[2].index,

@@ -14,7 +14,7 @@
 
 With chat search enabled, hold a message and choose **Mark unread from here**. The reminder belongs to the account on this device. Opening the conversation uses Reddit’s scroll action. The unread dot clears when the target loads. An explicit search jump takes precedence. This never rewinds server receipts.
 
-Reddit’s native **NEW** divider marks the return point without repeating names or timestamps. A confirmed position adds a quiet **Seen** footer in DMs or a count and up to three known avatars in groups. A thread position must match its root. Room entry and incoming receipt events refresh the SDK database snapshot off the UI thread, without receipt requests. Group avatars use Reddit’s image loader. See [I22 and I23](contract.md#interaction-contract).
+Reddit’s native **NEW** divider marks the return point without repeating names or timestamps. See [I22 and I33](contract.md#interaction-contract).
 
 [2026.50.0 upgrade and validation](../../journal/2026-12-18-reddit-2026-50-port.md). Phone follow-up remains open.
 
@@ -121,3 +121,7 @@ Reuse Reddit's icons, `rdt_*` theme colours (`rdt_ds_color_upvote` accent, `rdt_
 ## Acceptance
 
 Use [X1–X14](verification.md#expectations) and the [manual walkthrough](screens.md#one-manual-pass). The screenshots describe the interaction pattern. Reddit supplies the identity, visual language and supported content.
+
+## Dead ends
+
+- `@v2026.50.0` **Matrix read receipts (incoming indicators, saved read times, and Don’t send read receipts):** Reddit’s Matrix homeserver (`matrix.redditspace.com`) never broadcasts peers’ `m.read` ephemeral receipts. Verified on a live two-account read test and across `1,143` rooms / `2,202` `read_receipt` rows on device (`0` non-self rows with `read_receipt.originServerTs != event.originServerTs`) and in native sync code (`SplitLazyRoomSyncEphemeralJsonAdapter` → `JoinedRoomHandler` stores every `m.read` userId raw with no client-side filtering and `RoomFilter.ephemeral = null`). All read-receipt features were removed; **Privacy → Don’t send typing indicator** (`I33`) and **Mark messages unread** (`I22`, `I26`) remain.
