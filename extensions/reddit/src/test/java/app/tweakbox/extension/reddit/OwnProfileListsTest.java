@@ -155,4 +155,18 @@ public class OwnProfileListsTest {
                 ))
         );
     }
+
+    @Test
+    public void filterHiddenRemovesConfiguredTabsWithoutEmptyingList() {
+        List<String> tabs = new java.util.ArrayList<>(Arrays.asList(
+                "profile_post", "profile_comment", "profile_about"));
+        java.util.Set<String> hidden = new java.util.LinkedHashSet<>(Arrays.asList("comments"));
+        assertTrue(OwnProfileLists.filterHidden(tabs, hidden, ProfileTabOrder::profileKey));
+        assertEquals(Arrays.asList("profile_post", "profile_about"), tabs);
+
+        // Refuses to empty the list when all remaining tabs are hidden.
+        java.util.Set<String> hideAll = new java.util.LinkedHashSet<>(Arrays.asList("posts", "about"));
+        assertFalse(OwnProfileLists.filterHidden(tabs, hideAll, ProfileTabOrder::profileKey));
+        assertEquals(Arrays.asList("profile_post", "profile_about"), tabs);
+    }
 }

@@ -42,6 +42,9 @@ General rules that hold for almost any app. Sweep each category while writing a 
 
 ## 5. Content fidelity
 
+- Check final placement after asynchronous content and intrinsic sizes settle. A filled last page must still get its positioning correction. Keep search metadata independent of visible captions.
+
+
 - **Every name opens what it names.** A label that names a place (`u/name`, `r/name`, an avatar or community icon) opens that place on every surface that shows it, the way the host's own items do. When you build items yourself, copy the host's link shape from a live reply and check it with one test that walks every node your builders return, so a new surface is covered by listing it.
 - **A relationship has two directions.** When behaviour depends on a block, follow, mute or similar link between two accounts, define and check both directions (they blocked you, you blocked them). Each can hide content from a different request.
 - Show media at its own aspect ratio unless the design says to crop it. If space is fixed, fit inside it and do not cut the content off.
@@ -52,6 +55,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 
 - **Use the host's own components and theme tokens** for text, surfaces, dividers and accents. Check contrast in light and dark themes. Do not invent colours.
 - **Match the host page's own background,** not a neighbouring surface. Hosts often have several close greys (page, canvas, card, field); compare against the screen you sit on in light and dark.
+- **Keep modal overlays above their page layer.** Any sheet or overlay mounted on the shared activity content host must sit at a higher Z-elevation (`translationZ`) than the open page beneath it so it is never drawn or touch-intercepted behind the page.
 - **Segmented controls and tab strips** either fill the width evenly or are deliberately left-aligned. Leftover space must not suggest a missing item.
 - **No duplicate controls.** When extending a host screen, either own the whole surface or add only what is new. The same action must never appear twice.
 - Only add sections that have content the product actually supports. Remove placeholders for features the host does not have.
@@ -72,7 +76,8 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **Every added feature can be turned off** in the place where users look for settings, using the host's own setting rows, with a clear name and description.
 - **Off means untouched.** With a feature off, the host behaves exactly as it does without the change: no UI changes, no extra work, no background threads.
 - **Defaults are stated** and match the contract.
-- **Only core switches start on.** Applying a patch turns on its main behaviour only. Anything that sends data to a third party, reorders or restyles Reddit, or logs starts off. When a default changes, an install that ran an earlier version keeps the value it had for every switch the user never touched.
+- **Only core switches start on.** Applying a patch turns on its main behaviour only. Anything that sends data to a third party, reorders or restyles Reddit, or logs starts off. Distinct optional features each get their own opt-in switch starting off rather than being bundled into an unrelated toggle. When a default changes, an install that ran an earlier version keeps the value it had for every switch the user never touched.
+- **Disabling keeps saved data until cleared explicitly.** Turning a local index off or switching to a live mode preserves saved local data on disk; give the user a dedicated data management view to inspect and clear it with confirmation. When a control requires enabling an index or prerequisite mode first, offer a native confirmation dialog explaining why instead of hiding or ignoring the control.
 - **Settings can be searched.** A search field on the first settings page finds any switch by its name or description, with every word typed, and the result rows work in place.
 - **Changes apply without restarting** where possible. If a restart is required, say so in the setting.
 

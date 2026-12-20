@@ -12,7 +12,19 @@ final class ExtraFeatures {
     static final String FEED_FILTERS = "feed_filters";
     static final String COMMENT_FILTERS = "comment_filters";
     static final String SEARCH = "chat_search";
+    /** Local unread reminders, NEW divider and leading unread indicator in Chats. Starts off. */
+    static final String CHAT_UNREAD = "chat_mark_unread";
+    /** Confirmed read receipts on outgoing chat messages. Starts off. */
+    static final String CHAT_RECEIPTS = "chat_read_receipts";
+    /** Suppresses outgoing public Matrix read receipts. Starts off. */
+    static final String CHAT_BLOCK_RECEIPTS = "chat_block_read_receipts";
+    /** Suppresses outgoing Matrix typing indicators. Starts off. */
+    static final String CHAT_BLOCK_TYPING = "chat_block_typing";
     static final String SLIDE_CHATS = "slide_chats";
+    /** Keep the active supported tab when launching or editing profile Search. Starts off. */
+    static final String KEEP_SEARCH_TAB = "keep_search_tab";
+    /** Allow submitting blank queries on non-AI Reddit Search surfaces. Starts off. */
+    static final String EMPTY_SEARCH = "empty_search";
     /** Content recovery (ADR 0019). The archive is a third-party service, so it starts off. */
     static final String ARCHIVE = "archive";
     static final String RECOVER_THREADS = "recover_threads";
@@ -46,6 +58,12 @@ final class ExtraFeatures {
     }
 
     static boolean search() { return read(SEARCH); }
+    static boolean chatUnread() { return read(CHAT_UNREAD); }
+    static boolean chatReceipts() { return read(CHAT_RECEIPTS); }
+    static boolean chatBlockReceipts() { return read(CHAT_BLOCK_RECEIPTS); }
+    static boolean chatBlockTyping() { return read(CHAT_BLOCK_TYPING); }
+    static boolean keepSearchTab() { return read(KEEP_SEARCH_TAB); }
+    static boolean emptySearch() { return read(EMPTY_SEARCH); }
 
     /** The archive may be asked: its own switch is on. */
     static boolean archive() { return read(ARCHIVE); }

@@ -205,7 +205,11 @@ final class ChatSearchRows extends BaseAdapter {
         fullDate = new SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, "yMMMd"), locale);
     }
 
-    void setIdentityContext(String userId, Map<String, ChatPeople.Member> rooms, ChatCache cache) {
+    private java.util.Set<String> unread = Collections.emptySet();
+
+    void setIdentityContext(String userId, Map<String, ChatPeople.Member> rooms, ChatCache cache,
+                            java.util.Set<String> unread) {
+        this.unread = unread;
         this.cache = cache;
         this.currentUserId = userId;
         this.roomById = rooms == null ? Collections.emptyMap() : rooms;
@@ -440,6 +444,7 @@ final class ChatSearchRows extends BaseAdapter {
 
     private final class PersonRow extends LinearLayout {
         private static final String UNBOUND = "\0UNBOUND";
+        final View stripe;
         final ChatAvatarView avatar;
         final TextView name;
         final TextView time;
@@ -454,7 +459,11 @@ final class ChatSearchRows extends BaseAdapter {
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
             setMinimumHeight(dp(context, 58));
-            setPaddingRelative(dp(context, 12), 0, dp(context, 16), dp(context, 2));
+            setPaddingRelative(0, 0, dp(context, 16), dp(context, 2));
+            stripe = ChatUnread.stripe(context);
+            LayoutParams marker = new LayoutParams(stripe.getLayoutParams());
+            marker.setMarginEnd(dp(context, 12) - marker.width);
+            addView(stripe, marker);
 
             avatar = ChatPeople.createAvatarView(context);
             LayoutParams ap = new LayoutParams(dp(context, ChatAvatarView.ROW_WIDTH_DP), dp(context, ChatAvatarView.ROW_HEIGHT_DP));
@@ -510,6 +519,7 @@ final class ChatSearchRows extends BaseAdapter {
 
         void bind(Item item) {
             ChatPeople.Member person = item.person;
+            stripe.setVisibility(person.room && unread.contains(person.id) ? VISIBLE : INVISIBLE);
             String nextUrl = person.avatar == null ? "" : person.avatar;
             String bindKey = (person.group ? "G:" : "U:") + nextUrl;
             if (boundAvatar == UNBOUND || !boundAvatar.equals(bindKey)) {
@@ -881,7 +891,8 @@ final class ChatSearchRows extends BaseAdapter {
         final ChatSkeletons.MediaImageView[] images = new ChatSkeletons.MediaImageView[ChatMediaRows.BATCH];
         final TextView[] badges = new TextView[ChatMediaRows.BATCH];
         final String[] boundUrls = new String[ChatMediaRows.BATCH];
-        final TextView[] labels = new TextView[ChatMediaRows.BATCH];
+        final int[] heights = new int[ChatMediaRows.BATCH];
+        final boolean[] first = new boolean[ChatMediaRows.BATCH];
         final int[] lefts = new int[ChatMediaRows.BATCH], tops = new int[ChatMediaRows.BATCH];
         private final int gap, pad;
         private ChatMediaRows.Row<ChatSearchIndex.Match> row;
@@ -889,7 +900,7 @@ final class ChatSearchRows extends BaseAdapter {
         MediaGridRow(Context context) {
             super(context);
             pad = dp(context, 16);
-            gap = dp(context, 12);
+            gap = dp(context, ChatMediaRows.GAP_DP);
             setPaddingRelative(pad, 0, pad, 0);
             java.util.Arrays.fill(boundUrls, UNBOUND);
             for (int i = 0; i < ChatMediaRows.BATCH; i++) {
@@ -904,7 +915,7 @@ final class ChatSearchRows extends BaseAdapter {
 
                 ChatSkeletons.MediaImageView img = new ChatSkeletons.MediaImageView(context);
                 img.attachShimmer(shimmer);
-                img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                img.setScaleType(ImageView.ScaleType.CENTER_CROP);
                 tile.addView(img, new FrameLayout.LayoutParams(-1, -1));
 
                 TextView gif = text(context, "Meta");
@@ -921,18 +932,6 @@ final class ChatSearchRows extends BaseAdapter {
                 tile.addView(gif, bp);
 
                 addView(tile);
-                TextView label = text(context, "Body");
-                label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
-                label.setIncludeFontPadding(false);
-                label.setMaxLines(2);
-                label.setEllipsize(TextUtils.TruncateAt.END);
-                label.setTextColor(color(context, "rdt_ds_color_tone1"));
-                label.setTypeface(label.getTypeface(), Typeface.BOLD);
-                label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-                label.setPadding(0, dp(context, 5), 0, 0);
-                addView(label);
-                label.setOnClickListener(v -> tile.performClick());
-                labels[i] = label;
                 tiles[i] = tile;
                 tileBgs[i] = bg;
                 images[i] = img;
@@ -950,7 +949,6 @@ final class ChatSearchRows extends BaseAdapter {
             }
             int w = ChatMediaRows.size(inner, gap);
             int exact = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
-            int start = getPaddingTop(), end = start;
             for (int i = 0; i < count; i++) {
                 ChatSearchIndex.Message m = row.cells.get(i).message;
                 int mw = m.mediaWidth, mh = m.mediaHeight;
@@ -959,17 +957,14 @@ final class ChatSearchRows extends BaseAdapter {
                     mw = preview.getIntrinsicWidth();
                     mh = preview.getIntrinsicHeight();
                 }
-                int h = ChatMediaRows.height(w, mw, mh);
-                boolean first = start <= end;
-                lefts[i] = first != (getLayoutDirection() == LAYOUT_DIRECTION_RTL) ? pad : width - pad - w;
-                tops[i] = first ? start : end;
-                tiles[i].measure(exact, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY));
-                labels[i].measure(exact, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
-                int bottom = tops[i] + h + (labels[i].getVisibility() == GONE ? 0 : labels[i].getMeasuredHeight()) + gap;
-                if (first) start = bottom;
-                else end = bottom;
+                heights[i] = ChatMediaRows.height(w, mw, mh);
             }
-            setMeasuredDimension(width, Math.max(start, end) + getPaddingBottom());
+            int height = ChatMediaRows.arrange(heights, tops, first, count, gap, row.level);
+            for (int i = 0; i < count; i++) {
+                lefts[i] = first[i] != (getLayoutDirection() == LAYOUT_DIRECTION_RTL) ? pad : width - pad - w;
+                tiles[i].measure(exact, MeasureSpec.makeMeasureSpec(heights[i], MeasureSpec.EXACTLY));
+            }
+            setMeasuredDimension(width, height);
         }
 
         @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
@@ -977,7 +972,6 @@ final class ChatSearchRows extends BaseAdapter {
                 int x = lefts[i], y = tops[i], right = x + tiles[i].getMeasuredWidth();
                 int bottom = y + tiles[i].getMeasuredHeight();
                 tiles[i].layout(x, y, right, bottom);
-                labels[i].layout(x, bottom, right, bottom + labels[i].getMeasuredHeight());
             }
         }
 
@@ -996,8 +990,6 @@ final class ChatSearchRows extends BaseAdapter {
                     if (Diagnostics.RECORDING) Diagnostics.watch(tiles[i], "results.media");
                     tiles[i].setOnClickListener(v -> callback.onMediaClick(match));
                     String caption = ChatMediaRows.caption(msg.body, "");
-                    labels[i].setText(caption);
-                    labels[i].setVisibility(caption.isEmpty() ? GONE : VISIBLE);
                     tiles[i].setContentDescription((caption.isEmpty() ? "" : caption + ", ") +
                             (msg.isGif() ? context.getString(string(context, "gif"))
                                     : context.getString(string(context, "image")))
@@ -1020,11 +1012,9 @@ final class ChatSearchRows extends BaseAdapter {
                         boundUrls[i] = bindKey;
                         images[i].prepare(sticker, !url.isEmpty());
                         ChatPeople.bindMedia(images[i], session, url, sizePx,
-                                ImageView.ScaleType.FIT_CENTER);
+                                sticker ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
                     }
                 } else {
-                    labels[i].setVisibility(GONE);
-                    labels[i].setText(null);
                     tiles[i].setContentDescription(null);
                     tiles[i].setVisibility(View.GONE);
                     tiles[i].setOnClickListener(null);

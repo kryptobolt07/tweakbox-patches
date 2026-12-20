@@ -4,6 +4,7 @@ import app.morphe.patcher.Fingerprint
 import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.fieldAccess
+import app.morphe.patcher.opcode
 import app.morphe.patcher.literal
 import app.morphe.patcher.methodCall
 import app.morphe.patcher.string
@@ -35,6 +36,7 @@ private object MessageActionsFingerprint : Fingerprint(
     filters = listOf(
         literal(0x20699d57),
         methodCall(definingClass = "Lkotlin/collections/builders/ListBuilder;", name = "build"),
+        methodCall(parameters = listOf("L", "L", "L", "I", "I"), returnType = "V"),
     ),
 )
 
@@ -45,6 +47,17 @@ private object ReadSummaryFingerprint : Fingerprint(
 private object UnreadBadgeFingerprint : Fingerprint(
     parameters = listOf("L", "Z", "L", "L", "I"), returnType = "V",
     filters = listOf(literal(-1378474063), fieldAccess(opcode = Opcode.IGET_OBJECT), fieldAccess(opcode = Opcode.IGET_BOOLEAN)),
+)
+
+private object ChatAvatarInsetFingerprint : Fingerprint(
+    filters = listOf(
+        literal(0x41400000), // 12 dp avatar start padding
+        methodCall(parameters = listOf("L", "F", "F", "F", "F", "I")),
+        string("chat_row_avatar"),
+        opcode(Opcode.MOVE_OBJECT),
+        methodCall(parameters = listOf("L", "L", "Z", "L", "L", "L", "I"), returnType = "V"),
+        string("chat_row_metadata"),
+    ),
 )
 
 private object MessageDividerFingerprint : Fingerprint(
@@ -101,9 +114,16 @@ internal fun installReadActions(message: String) {
             return-object v0
         """
     }
-    val build = menu.instructionMatches.last()
+    val build = menu.instructionMatches[1]
     val list = build.instruction.registersUsed.first()
     val scratch = menu.method.findFreeRegister(build.index)
+    val render = menu.instructionMatches[2]
+    val sheetComposer = render.instruction.registersUsed[2]
+    val scratchFooter = menu.method.findFreeRegister(render.index + 1)
+    menu.method.addInstructions(render.index + 1, """
+        move-object/from16 v$scratchFooter, p0
+        invoke-static {v$scratchFooter, v$sheetComposer}, $MARKS->sheetFooter(Ljava/lang/Object;Ljava/lang/Object;)V
+    """)
     menu.method.addInstructions(build.index, """
         move-object/from16 v$scratch, p0
         invoke-static {v$list, v$scratch}, $MARKS->insert(Ljava/util/List;Ljava/lang/Object;)V
@@ -122,10 +142,27 @@ internal fun installReadActions(message: String) {
             return-object p0
         """
     }
-    val temp = badge.method.findFreeRegister(flag.index + 1)
+    replaceBridge(MARKS, "counted", 0) {
+        """
+            check-cast p0, ${room.definingClass}
+            iget-object p0, p0, $room
+            iget-boolean p0, p0, ${flag.fieldReference}
+            return p0
+        """
+    }
+    val avatar = ChatAvatarInsetFingerprint.match()
+    val points = avatar.instructionMatches
+    val composerRow = (points[3].instruction as TwoRegisterInstruction).registerB
+    val inset = points[1].instruction.registersUsed[1]
+    val item = points[4].instruction.registersUsed.first()
+    check(((points[4].instruction as ReferenceInstruction).reference as MethodReference)
+        .parameterTypes.first().toString() == room.definingClass)
+    avatar.method.addInstructions(points[1].index, """
+        invoke-static {v$item, v$composerRow, v$inset}, $MARKS->leading(Ljava/lang/Object;Ljava/lang/Object;F)F
+        move-result v$inset
+    """)
     badge.method.addInstructions(flag.index + 1, """
-        move-object/from16 v$temp, p0
-        invoke-static {v$temp, v$value}, $MARKS->unread(Ljava/lang/Object;Z)Z
+        invoke-static {v$value}, $MARKS->trailing(Z)Z
         move-result v$value
     """)
     // At the start of Reddit's message column, after its optional day separator.

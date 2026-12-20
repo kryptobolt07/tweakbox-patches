@@ -26,11 +26,17 @@ final class SettingsCategories {
     /** One switch on a feature page: its string name and the stored key, shown when its patch is installed. */
     private static final class Toggle {
         final String marker, name, key;
+        final boolean onAreaPage;
 
         Toggle(String marker, String name, String key) {
+            this(marker, name, key, true);
+        }
+
+        Toggle(String marker, String name, String key, boolean onAreaPage) {
             this.marker = marker;
             this.name = name;
             this.key = key;
+            this.onAreaPage = onAreaPage;
         }
     }
 
@@ -41,7 +47,13 @@ final class SettingsCategories {
             new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.PAGE, ChatSpeed.PAGE),
             new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.PINS, ChatSpeed.PINS),
             new Toggle(CHAT, "chat_search", ExtraFeatures.SEARCH),
+            new Toggle(CHAT, "chat_mark_unread", ExtraFeatures.CHAT_UNREAD),
             new Toggle(CHAT, "slide_chats", ExtraFeatures.SLIDE_CHATS),
+            new Toggle(CHAT, "chat_read_receipts", ExtraFeatures.CHAT_RECEIPTS),
+            new Toggle(CHAT, "chat_block_read_receipts", ExtraFeatures.CHAT_BLOCK_RECEIPTS),
+            new Toggle(CHAT, "chat_block_typing", ExtraFeatures.CHAT_BLOCK_TYPING),
+            new Toggle(RECOVERY, "keep_search_tab", ExtraFeatures.KEEP_SEARCH_TAB, false),
+            new Toggle(RECOVERY, "empty_search", ExtraFeatures.EMPTY_SEARCH, false),
             new Toggle(RECOVERY, "recover_profiles", ExtraFeatures.RECOVER_PROFILES),
             new Toggle(RECOVERY, "feed_filters", ExtraFeatures.FEED_FILTERS),
             new Toggle(RECOVERY, "comment_filters", ExtraFeatures.COMMENT_FILTERS),
@@ -115,6 +127,7 @@ final class SettingsCategories {
                 new Area(DIAGNOSTICS, "diagnostics", "icon_bug", Diagnostics::fill),
                 new Area(CHAT, "page_chats", "icon_chat", SettingsCategories::chats),
                 new Area(RECOVERY, "page_lists", "icon_save", PersonalListSettings::fill),
+                new Area(RECOVERY, "page_profile_tabs", "icon_user", ProfileTabsPage::fill),
                 new Area(RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery),
                 new Area(SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut),
                 new Area(BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked),
@@ -134,6 +147,7 @@ final class SettingsCategories {
         if (Diagnostics.available()) add(page, list, DIAGNOSTICS, "diagnostics", "icon_bug", Diagnostics::fill);
         add(page, list, SettingsPage.installed(page.activity, CHAT) ? CHAT : ChatSpeedSettings.MARKER, "page_chats", "icon_chat", SettingsCategories::chats);
         add(page, list, RECOVERY, "page_lists", "icon_save", PersonalListSettings::fill);
+        add(page, list, RECOVERY, "page_profile_tabs", "icon_user", ProfileTabsPage::fill);
         add(page, list, RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery);
         add(page, list, SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut);
         add(page, list, BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked);
@@ -151,9 +165,27 @@ final class SettingsCategories {
     private static void chats(SettingsPage page, LinearLayout list) {
         if (SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)) ChatSpeedSettings.fill(page, list);
         if (!SettingsPage.installed(page.activity, CHAT)) return;
-        if (SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)) page.section(list, SettingsPage.string(page.activity, "chat_search"));
+        page.section(list, SettingsPage.string(page.activity, "section_chat_search"));
         list.addView(page.toggle("chat_search", ExtraFeatures.SEARCH));
+        list.addView(page.toggle("chat_mark_unread", ExtraFeatures.CHAT_UNREAD));
         list.addView(page.toggle("slide_chats", ExtraFeatures.SLIDE_CHATS));
+        page.section(list, SettingsPage.string(page.activity, "section_chat_read_receipts"));
+        ChatReceiptSettings receipts = new ChatReceiptSettings(page.activity);
+        page.onFinish(receipts::close);
+        String receiptsTitle = page.activity.getString(SettingsPage.string(page.activity, "chat_read_receipts"));
+        String receiptsSummary = page.activity.getString(SettingsPage.string(page.activity, "chat_read_receipts_summary"));
+        list.addView(SettingsToggle.create(page.activity,
+                c -> SettingsToggle.label(c, receiptsTitle, receiptsSummary),
+                c -> ExtraFeatures.enabled(c, ExtraFeatures.CHAT_RECEIPTS),
+                (c, value) -> {
+                    ExtraFeatures.set(c, ExtraFeatures.CHAT_RECEIPTS, value);
+                    receipts.setVisible(value);
+                }));
+        receipts.setVisible(ExtraFeatures.enabled(page.activity, ExtraFeatures.CHAT_RECEIPTS));
+        list.addView(receipts.view, new LinearLayout.LayoutParams(-1, -2));
+        page.section(list, SettingsPage.string(page.activity, "section_chat_privacy"));
+        list.addView(page.toggle("chat_block_read_receipts", ExtraFeatures.CHAT_BLOCK_RECEIPTS));
+        list.addView(page.toggle("chat_block_typing", ExtraFeatures.CHAT_BLOCK_TYPING));
         page.section(list, SettingsPage.string(page.activity, "history_section"));
         ChatSettings history = new ChatSettings(page.activity);
         page.onFinish(history::close);
@@ -164,7 +196,11 @@ final class SettingsCategories {
     }
 
     private static void recovery(SettingsPage page, LinearLayout list) {
-        for (Toggle toggle : TOGGLES) if (RECOVERY.equals(toggle.marker)) list.addView(page.toggle(toggle.name, toggle.key));
+        for (Toggle toggle : TOGGLES) {
+            if (RECOVERY.equals(toggle.marker) && toggle.onAreaPage) {
+                list.addView(page.toggle(toggle.name, toggle.key));
+            }
+        }
     }
 
     private static void signedOut(SettingsPage page, LinearLayout list) {

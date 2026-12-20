@@ -2,16 +2,16 @@
 <resources>
     <string name="tweakbox_reddit_recovery_settings_section">Search and recovery</string>
     <string name="tweakbox_reddit_recovered_marker">Recovered from the archive</string>
-    <string name="tweakbox_reddit_settings_archive">Use the archive</string>
-    <string name="tweakbox_reddit_settings_archive_summary">Send post or comment IDs, time ranges and profile names you look up to Arctic Shift, a third-party archive. Archived text may be outdated.</string>
-    <string name="tweakbox_reddit_settings_recover_threads">Deleted comments in threads</string>
-    <string name="tweakbox_reddit_settings_recover_threads_summary">With the archive on, show labelled copies of deleted or removed comments.</string>
-    <string name="tweakbox_reddit_settings_discover_replies">Find comments Reddit leaves out</string>
-    <string name="tweakbox_reddit_settings_discover_replies_summary">With the archive on, add archived comments that Reddit no longer lists in a thread, such as deleted comments without replies. Reads whole threads of up to 1,000 comments from Arctic Shift.</string>
-    <string name="tweakbox_reddit_settings_recover_profiles">Hidden profile activity</string>
-    <string name="tweakbox_reddit_settings_recover_profiles_summary">Show public posts and comments on filtered profiles and in Reddit’s profile search. With the archive on, include archived matches and check unavailable accounts.</string>
-    <string name="tweakbox_reddit_settings_recover_communities">Archived community posts</string>
-    <string name="tweakbox_reddit_settings_recover_communities_summary">With the archive on, send banned or private community names to Arctic Shift to find historical public posts.</string>
+    <string name="tweakbox_reddit_settings_archive">Arctic Shift archive</string>
+    <string name="tweakbox_reddit_settings_archive_summary">Look up deleted or archived content via Arctic Shift (third-party service)</string>
+    <string name="tweakbox_reddit_settings_recover_threads">Recover deleted comments</string>
+    <string name="tweakbox_reddit_settings_recover_threads_summary">Show archived copies of deleted or removed comments (requires archive)</string>
+    <string name="tweakbox_reddit_settings_discover_replies">Recover missing comments</string>
+    <string name="tweakbox_reddit_settings_discover_replies_summary">Fetch archived comments Reddit omits from threads of up to 1,000 comments (requires archive)</string>
+    <string name="tweakbox_reddit_settings_recover_profiles">Recover hidden profiles</string>
+    <string name="tweakbox_reddit_settings_recover_profiles_summary">Show hidden posts and comments on profiles and in profile search</string>
+    <string name="tweakbox_reddit_settings_recover_communities">Recover banned communities</string>
+    <string name="tweakbox_reddit_settings_recover_communities_summary">Show archived posts from banned or private communities (requires archive)</string>
     <string name="tweakbox_reddit_public_marker">From Reddit search</string>
     <string name="tweakbox_reddit_deleted_account">Deleted account</string>
     <string name="tweakbox_reddit_suspended_account">Suspended account</string>

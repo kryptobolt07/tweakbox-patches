@@ -38,7 +38,7 @@ final class SavedPages {
     synchronized void observe(String owner, boolean comments, String after, JSONObject connection, int rowCount) {
         if (owner == null || connection == null || active != this
                 || !owner.equals(PersonalLists.owner())
-                || !PersonalListOptions.enabled(owner, PersonalLists.SAVED)) return;
+                || !PersonalListOptions.active(owner, PersonalLists.SAVED)) return;
         applyObservation(comments, after, connection, rowCount);
     }
 
@@ -66,12 +66,13 @@ final class SavedPages {
     }
 
     synchronized boolean advance(Interceptor.Chain chain, Request request, String owner) throws Exception {
-        int limit = PersonalListOptions.limit(owner, PersonalLists.SAVED);
+        final boolean indexed = PersonalListOptions.indexed(owner, PersonalLists.SAVED);
+        final int limit = indexed ? PersonalListOptions.limit(owner, PersonalLists.SAVED) : 0;
         boolean more = false;
         for (int i = 0; i < 2; i++) {
             if (next[i] == null || limit > 0 && count[i] >= limit) continue;
             if (active != this || !owner.equals(PersonalLists.owner())
-                    || !PersonalListOptions.enabled(owner, PersonalLists.SAVED)) return false;
+                    || !PersonalListOptions.active(owner, PersonalLists.SAVED)) return false;
             boolean comments = i == 1;
             String op = comments ? "SavedComments" : "SavedPostsFeedSdui";
             String id = comments ? ProfileSearch.savedCommentsQuery() : ProfileSearch.savedPostsQuery();
@@ -88,8 +89,13 @@ final class SavedPages {
                 ListRecord row = edge == null ? null : ListRecord.saved(edge.optJSONObject("node"), comments);
                 if (row != null) rows.add(row);
             }
-            if (active != this || !owner.equals(PersonalLists.owner())) return false;
-            PersonalLists.store(owner, PersonalLists.SAVED, rows, !next[i].isEmpty());
+            if (active != this || !owner.equals(PersonalLists.owner())
+                    || !PersonalListOptions.active(owner, PersonalLists.SAVED)) return false;
+            if (indexed && PersonalListOptions.indexed(owner, PersonalLists.SAVED)) {
+                PersonalLists.store(owner, PersonalLists.SAVED, rows, !next[i].isEmpty());
+            } else {
+                PersonalSessionStore.store(owner, PersonalLists.SAVED, rows, !next[i].isEmpty());
+            }
             count[i] += rows.size();
             next[i] = cursor(connection, next[i]);
             more |= next[i] != null && (limit == 0 || count[i] < limit);

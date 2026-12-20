@@ -33,9 +33,18 @@ public final class ProfileSearchTab {
         pending = null;
     }
 
+    /** Whether blank/empty query submission is allowed on non-AI Reddit Search surfaces. */
+    public static boolean allowEmptySearch() {
+        return ExtraFeatures.emptySearch();
+    }
+
     /** Called from Profile's Search click handler with the handler object and profile userSubreddit. */
     public static void onProfileSearchClick(Object handler, String userSubreddit) {
         try {
+            if (!ExtraFeatures.keepSearchTab()) {
+                pending = null;
+                return;
+            }
             String paneName = handler == null ? null : activeTabName(handler);
             enteredFromProfile(userSubreddit, paneName);
         } catch (RuntimeException | LinkageError failure) {
@@ -71,7 +80,7 @@ public final class ProfileSearchTab {
     /** Resolves the pane for a confirmed profile search submit or query edit. */
     public static String resolveForProfile(Object resolver) {
         try {
-            if (resolver == null) return null;
+            if (!ExtraFeatures.keepSearchTab() || resolver == null) return null;
             String userSubreddit = resolverUserSubreddit(resolver);
             Object origin = resolverRefinementOrigin(resolver);
             String refinementPane = origin == null ? null : refinementPane(origin);

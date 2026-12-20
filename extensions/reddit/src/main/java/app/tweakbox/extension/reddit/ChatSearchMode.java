@@ -689,6 +689,11 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             restoringHeader = pendingRestore != null;
             if (isGlobal() && pendingRestore != null) motion.captureChat(content);
             build(background);
+            if (isGlobal()) worker.prepareUnread(session, () -> ui.post(() -> {
+                if (closing || navigating || restoringHeader) return;
+                resultVersion++;
+                renderUi(false);
+            }));
             directory.watch(directoryReady);
             observed = directory.snapshot;
             boolean hydrated = applyRestoreIfPresent() || showWarmBrowse();
@@ -1517,18 +1522,15 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     @Override
     public void onFiltersChanged(ChatQuery.FilterSpec next, boolean messageFilterAdded) {
         boolean wasSearching = hasActiveSearch();
+        boolean kindChanged = !activeFilters.kinds.ids().equals(next.kinds.ids());
         activeFilters = next;
         boolean nowSearching = hasActiveSearch();
         if (!wasSearching && nowSearching) {
             browseStripScrollX = tabScroller.getScrollX();
             priorBrowseTab = activeTab;
         }
-        // Choosing only types or statuses asks for a list of chats.
-        if (messageFilterAdded && isGlobal() && !next.kinds.ids().isEmpty() && !next.hasMessageConstraint()) {
-            activeTab = Tab.CHATS;
-        }
-        // A newly applied constraint must show all matching kinds, even from a narrower tab.
-        if (messageFilterAdded && (activeTab == Tab.MEMBERS || next.hasType != null
+        // A room restriction narrows the current section, including when combined with Has.
+        if (!kindChanged && messageFilterAdded && (activeTab == Tab.MEMBERS || next.hasType != null
                 || (next.inRoomId != null && (activeTab == Tab.ALL || activeTab == Tab.CHATS)))) {
             activeTab = Tab.MESSAGES;
             explicitContentTab = true;
@@ -1706,7 +1708,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                         snapshotMessages, roomModel, shared);
                 if (submitted != revision) return;
 
-                ChatSelections rooms = isGlobal() ? ChatRoomFilter.scope(loaded.rooms, filterSpec) : ChatSelections.EMPTY;
+                ChatSelections rooms = isGlobal() ? ChatRoomFilter.scope(loaded.rooms, filterSpec, worker.unread) : ChatSelections.EMPTY;
                 ChatQuery parsed = new ChatQuery(words, isGlobal() ? filterSpec.withRooms(rooms) : filterSpec,
                         scopeKind, roomId(), roomName());
                 ChatBrowse matches = !parsed.hasCriteria && loaded.browse != null ? loaded.browse
@@ -1737,7 +1739,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                         directory = activeChats;
                     } else {
                         directory = ChatSearchWorker.filterDirectory(
-                                ChatRoomFilter.filter(loaded.rooms, filterSpec.kinds), words);
+                                ChatRoomFilter.filter(loaded.rooms, filterSpec.kinds, worker.unread), words);
                     }
                 } else if (scopeKind == ChatQuery.ScopeKind.GROUP) {
                     directory = worker.findRoomMembers(roomModel, loaded, words);
@@ -1975,10 +1977,10 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             if (stickyDate != null) stickyDate.setVisibility(View.INVISIBLE);
 
             List<ChatSearchRows.Item> suggestions = ChatFilterSuggestions.build(activity, draftFilter,
-                    draftInputText, draftSelections, allRooms, allSenders, currentNames);
+                    draftInputText, draftSelections, allRooms, allSenders, currentNames, worker.unread);
             List<String> needle = draftInputText.isEmpty() ? Collections.emptyList()
                     : Collections.singletonList(ChatSearchIndex.fold(draftInputText));
-            rows.setIdentityContext(currentUserId, roomById, worker.cache);
+            rows.setIdentityContext(currentUserId, roomById, worker.cache, worker.unread);
             rows.update(suggestions, needle);
 
             if (suggestions.isEmpty()) {
@@ -2033,7 +2035,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             page.recents = showRoomRecents;
             page.limit = renderedLimit;
             page.skeletons = showSkeletons;
-            rows.setIdentityContext(currentUserId, roomById, worker.cache);
+            rows.setIdentityContext(currentUserId, roomById, worker.cache, worker.unread);
             rows.update(buildRows(showRoomRecents, showSkeletons), queryText.isEmpty() ? Collections.emptyList()
                     : Collections.singletonList(ChatSearchIndex.fold(queryText)));
         }

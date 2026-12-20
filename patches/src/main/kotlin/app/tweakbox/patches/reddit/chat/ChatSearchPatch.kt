@@ -11,6 +11,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
+import app.morphe.patcher.util.findFreeRegister
 import app.morphe.patcher.util.registersUsed
 import app.tweakbox.patches.reddit.settings.tweakboxSettingsPatch
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
@@ -144,6 +145,17 @@ val chatSearchPatch = patch(
                 invoke-static {v$scratchState, v$scratchModel}, $SEARCH->bindViewModel(Ljava/lang/Object;Ljava/lang/Object;)V
             """,
         )
+        // Both immediate and reloaded timeline jumps build this same native anchor.
+        val anchor = ChatAnchorConstructorFingerprint.method
+        val scratch = anchor.findFreeRegister(0)
+        anchor.addInstructions(0, """
+            invoke-static/range {p2 .. p2}, $SEARCH->centerAnchor(Ljava/lang/String;)Z
+            move-result v$scratch
+            if-eqz v$scratch, :original
+            sget-object p3, $SCROLL_ALIGN->Center:$SCROLL_ALIGN
+            :original
+            nop
+        """)
         val scrollEvent = ScrollToMessageFingerprint.classDef.type
         replaceBridge(SEARCH, "newScrollToMessage", locals = 1) {
             """
@@ -251,6 +263,7 @@ val chatSearchPatch = patch(
         installReturnToResults()
         installHighlights(timelineEvent, eventId)
         installReadActions(timelineEvent.definingClass)
+        installChatPrivacy()
         header.method.addInstruction(
             firstStateRead.index,
             "invoke-static {v$state, v$composer}, $SEARCH->render(Ljava/lang/Object;Ljava/lang/Object;)V",

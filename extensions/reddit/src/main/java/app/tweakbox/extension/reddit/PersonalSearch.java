@@ -40,13 +40,14 @@ public final class PersonalSearch {
 
     private static void configure(JSONObject nav, String owner) throws JSONException {
         for (String key : PersonalListOptions.order(owner)) {
-            if (!PersonalListOptions.enabled(owner, key)) continue;
+            if (!PersonalListOptions.active(owner, key)) continue;
             String pane = paneForList(key);
             String labelKey = labelForList(key);
             if (pane != null && labelKey != null) append(nav, pane, RecoveryInterceptor.label(labelKey));
         }
         if (PersonalListOptions.custom(owner, true))
-            ProfileTabOrder.search(nav, PersonalListOptions.tabs(owner, true));
+            ProfileTabOrder.search(nav, PersonalListOptions.tabs(owner, true),
+                    PersonalListOptions.hiddenTabs(owner, true));
     }
 
     static String paneForList(String key) {
@@ -68,11 +69,11 @@ public final class PersonalSearch {
     }
 
     static boolean enabled() {
-        return PersonalListOptions.enabled(PersonalLists.SAVED)
-                || PersonalListOptions.enabled(PersonalLists.HISTORY)
-                || PersonalListOptions.enabled(PersonalLists.HIDDEN)
-                || PersonalListOptions.enabled(PersonalLists.UPVOTED)
-                || PersonalListOptions.enabled(PersonalLists.DOWNVOTED);
+        return PersonalListOptions.active(PersonalLists.SAVED)
+                || PersonalListOptions.active(PersonalLists.HISTORY)
+                || PersonalListOptions.active(PersonalLists.HIDDEN)
+                || PersonalListOptions.active(PersonalLists.UPVOTED)
+                || PersonalListOptions.active(PersonalLists.DOWNVOTED);
     }
 
     /** Force-refresh Reddit's in-memory search response cache for private local list panes and cursors. */
@@ -137,7 +138,7 @@ public final class PersonalSearch {
         String key = listKey(pane);
         String owner = PersonalLists.owner();
         return key != null && author != null && owner != null
-                && PersonalListOptions.enabled(owner, key)
+                && PersonalListOptions.active(owner, key)
                 && SignedOutEntry.ownsProfile(author, owner);
     }
 
@@ -179,7 +180,8 @@ public final class PersonalSearch {
         if (nav == null) return false;
         final boolean own = SignedOutEntry.ownsProfile(spec.author, owner);
         if (!own || !enabled()) return PersonalListOptions.custom(owner, own)
-                && ProfileTabOrder.search(nav, PersonalListOptions.tabs(owner, own));
+                && ProfileTabOrder.search(nav, PersonalListOptions.tabs(owner, own),
+                        PersonalListOptions.hiddenTabs(owner, own));
         JSONObject shell = new JSONObject().put("top", top).put("telemetry", layout.getJSONObject("telemetry"))
                 .put("appliedState", layout.getJSONObject("appliedState"));
         PersonalSearch clean = new PersonalSearch(owner, shell);
@@ -373,7 +375,7 @@ public final class PersonalSearch {
         String key = listKey(pane);
         if (key == null) throw new IOException("Unknown list");
         String activeOwner = PersonalLists.owner();
-        if (!eligible(spec) || activeOwner == null || !PersonalListOptions.enabled(activeOwner, key))
+        if (!eligible(spec) || activeOwner == null || !PersonalListOptions.active(activeOwner, key))
             throw new IOException("Inactive list");
         if (session == null || !session.owner.equals(activeOwner)) {
             session = bootstrap(chain, request, spec);
@@ -415,7 +417,10 @@ public final class PersonalSearch {
                 new ScanSource() {
                     @Override
                     public List<ListRecord> read(int offset, int limit) throws Exception {
-                        return PersonalLists.read(() -> PersonalLists.matches(activeOwner, key, words, offset, limit));
+                        if (PersonalListOptions.indexed(activeOwner, key)) {
+                            return PersonalLists.read(() -> PersonalLists.matches(activeOwner, key, words, offset, limit));
+                        }
+                        return PersonalSessionStore.matches(activeOwner, key, words, offset, limit, adult);
                     }
 
                     @Override
@@ -444,7 +449,7 @@ public final class PersonalSearch {
         boolean stale = saved ? savedSource != SavedPages.current()
                 : feed && feedSource != PersonalListPages.current(key);
         if (revision != PersonalLists.historyRevision() || stale || !eligible(spec)
-                || !PersonalListOptions.enabled(ownerFinal, key))
+                || !PersonalListOptions.active(ownerFinal, key))
             throw new IOException("List changed");
         JSONObject main = layout.getJSONObject("main");
         JSONArray edges = main.getJSONArray("edges");

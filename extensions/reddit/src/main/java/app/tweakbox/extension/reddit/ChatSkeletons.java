@@ -88,7 +88,7 @@ final class ChatSkeletons {
         LinearLayout row = new PulseLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         int pad = dp(ctx, 16);
-        int gap = dp(ctx, 6);
+        int gap = dp(ctx, ChatMediaRows.GAP_DP) / 2;
         row.setPaddingRelative(pad, gap, pad, gap);
         for (int i = 0; i < ChatMediaRows.MOST; i++) {
             SquareView tile = new SquareView(ctx);

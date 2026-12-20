@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 
 /**
  * Adds native own-profile tabs for Hidden, Upvoted, and Downvoted, each backed by Reddit's
@@ -52,7 +54,11 @@ public final class OwnProfileLists {
                     addIfEnabled(list, KEY_DOWNVOTED, "search_downvoted", "Downvoted", PANE_DOWNVOTED);
                 }
             }
-            if (custom) ProfileTabOrder.arrange(list, order, tab -> ProfileTabOrder.profileKey(paneName(tab)));
+            if (custom) {
+                final Set<String> hidden = PersonalListOptions.hiddenTabs(owner, own);
+                filterHidden(list, hidden, tab -> ProfileTabOrder.profileKey(paneName(tab)));
+                ProfileTabOrder.arrange(list, order, tab -> ProfileTabOrder.profileKey(paneName(tab)));
+            }
         } catch (RuntimeException | LinkageError failure) {
             Log.w(TAG, "Failed to arrange profile tabs", failure);
         }
@@ -70,6 +76,19 @@ public final class OwnProfileLists {
         return result;
     }
 
+    static <T> boolean filterHidden(List<T> list, Set<String> hidden, Function<T, String> key) {
+        if (list == null || hidden == null || hidden.isEmpty()) return false;
+        final List<T> kept = new ArrayList<>(list.size());
+        for (T item : list) {
+            final String k = key.apply(item);
+            if (k == null || !hidden.contains(k)) kept.add(item);
+        }
+        if (kept.isEmpty() || kept.size() == list.size()) return false;
+        list.clear();
+        list.addAll(kept);
+        return true;
+    }
+
     private static void addIfEnabled(
             List<Object> list,
             String optionKey,
@@ -77,7 +96,7 @@ public final class OwnProfileLists {
             String fallbackLabel,
             String paneName
     ) {
-        if (!PersonalListOptions.enabled(optionKey)) return;
+        if (!PersonalListOptions.active(optionKey)) return;
         final Object tab = newTab(label(labelSuffix, fallbackLabel), paneName);
         if (tab != null) list.add(Math.max(0, list.size() - 1), tab);
     }

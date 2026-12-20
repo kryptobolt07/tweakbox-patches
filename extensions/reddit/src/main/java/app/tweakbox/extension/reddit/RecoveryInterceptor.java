@@ -118,8 +118,12 @@ final class RecoveryInterceptor implements Interceptor {
             request = (Request) read[0];
             if (ArchivePages.local(op, (JSONObject) read[1])) return localComments(chain, request, op, (JSONObject) read[1]);
         }
-        if (NsfwPolicy.OPERATION.equals(op) && (ExtraFeatures.archive() || PersonalListOptions.enabled(PersonalLists.HISTORY)
-                || PersonalListOptions.enabled(PersonalLists.SAVED))) {
+        if (NsfwPolicy.OPERATION.equals(op) && (ExtraFeatures.archive()
+                || PersonalListOptions.active(PersonalLists.HISTORY)
+                || PersonalListOptions.active(PersonalLists.SAVED)
+                || PersonalListOptions.active(PersonalLists.HIDDEN)
+                || PersonalListOptions.active(PersonalLists.UPVOTED)
+                || PersonalListOptions.active(PersonalLists.DOWNVOTED))) {
             Archive owner = Archive.session();
             Response response = chain.proceed(request);
             try {

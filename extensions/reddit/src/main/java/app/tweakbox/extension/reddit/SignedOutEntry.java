@@ -48,7 +48,7 @@ public final class SignedOutEntry {
 
     public static void historyRead(Object session, java.util.Collection<?> ids) {
         try {
-            if (!PersonalListOptions.enabled(PersonalLists.HISTORY) || session == null
+            if (!PersonalListOptions.active(PersonalLists.HISTORY) || session == null
                     || incognito(session) || isSessionLoggedOut(session)) return;
             Object id = sessionId(session);
             String o = id == null ? null : ArchiveStore.digest(id.toString());
@@ -64,7 +64,7 @@ public final class SignedOutEntry {
                     || isSessionLoggedOut(session)) return;
             Object id = sessionId(session);
             String owner = id == null ? null : ArchiveStore.digest(id.toString());
-            if (PersonalListOptions.enabled(owner, PersonalLists.HISTORY)) PersonalLists.historyCleared(owner);
+            if (PersonalListOptions.active(owner, PersonalLists.HISTORY)) PersonalLists.historyCleared(owner);
         } catch (RuntimeException | LinkageError failure) {
             android.util.Log.w("Tweakbox", "Local history clear unavailable");
         }
@@ -72,7 +72,7 @@ public final class SignedOutEntry {
 
     public static void postVisited(Object args) {
         try {
-            if (args == null || !PersonalListOptions.enabled(PersonalLists.HISTORY)) return;
+            if (args == null || !PersonalListOptions.indexed(PersonalLists.HISTORY)) return;
             Object session = FEED_SESSION.get();
             if (session == null || incognito(session) || isSessionLoggedOut(session) || postVisitBlocked(args)) return;
             Object id = sessionId(session);
@@ -85,7 +85,7 @@ public final class SignedOutEntry {
 
     public static void mediaPostVisited(Object params) {
         try {
-            if (params == null || !PersonalListOptions.enabled(PersonalLists.HISTORY)) return;
+            if (params == null || !PersonalListOptions.indexed(PersonalLists.HISTORY)) return;
             Object session = FEED_SESSION.get();
             if (session == null || incognito(session) || isSessionLoggedOut(session) || mediaVisitPromoted(params)) return;
             Object id = sessionId(session);
