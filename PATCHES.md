@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.3.0** (`main`) · **8 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.4.0-dev.1** (`dev`) · **9 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -14,6 +14,7 @@
 | **Faster chats** | Refreshes chats after joining or creating a room and loads pinned chats with the first page. |
 | **Hide app update prompts** | Stops Reddit from opening Google Play's full-screen update page when the app starts. |
 | **Open blocked profiles directly** | Adds a checkbox and a setting to open profiles you blocked without Reddit's warning screen. |
+| **Patch diagnostics** | Adds optional recording and a shareable report under Extra features. Recording starts off. |
 | **Recover hidden and deleted content** | Finds public profile activity and optionally restores comments, accounts and community posts from Arctic Shift. |
 | **Search chat messages** | Adds scoped search on Chats home and inside Reddit conversations. |
 | **View posts signed out** | Loads eligible mature posts, communities and profiles from Reddit's public signed-out view, view only and inside their normal screens, and hides the mature banner. |
