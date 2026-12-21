@@ -1,3 +1,13 @@
+## [1.7.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.7.0-dev.1...v1.7.0-dev.2) (2026-12-21)
+
+### ✨ New Features
+
+* add Reddit search filters, post body copying and chat media layout options ([0970502](https://github.com/kryptobolt07/tweakbox-patches/commit/09705028aa96706bc711ba7e9ef2e9810b1651b5))
+
+### 🐛 Bug Fixes
+
+* isolate tooling Git fixtures from linked worktree hooks ([f59a305](https://github.com/kryptobolt07/tweakbox-patches/commit/f59a305e25f52773fd7a82a3bf7ad3977a39f37d))
+
 ## [1.7.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.6.1...v1.7.0-dev.1) (2026-12-21)
 
 ### ✨ New Features
