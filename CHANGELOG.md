@@ -1,3 +1,14 @@
+## [1.6.0](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0...v1.6.0) (2026-12-21)
+
+### ✨ New Features
+
+* show Saved comments as comment cards ([5b37cc9](https://github.com/kryptobolt07/tweakbox-patches/commit/5b37cc962d9dabc6bc0204bbd2b4615c3e3d00ec))
+
+### 🐛 Bug Fixes
+
+* fill in About every time, add a missing History tab and stop filter buttons being cut off ([13920c0](https://github.com/kryptobolt07/tweakbox-patches/commit/13920c077f14a98da954c6ec594501b77e2b0954))
+* resolve own-profile loading hang, filter pill layout and chat media identity ([8c7dfa3](https://github.com/kryptobolt07/tweakbox-patches/commit/8c7dfa3089d25dfd2d51006f68248fdb51c20658))
+
 ## [1.6.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.1-dev.1...v1.6.0-dev.1) (2026-12-21)
 
 ### ✨ New Features
