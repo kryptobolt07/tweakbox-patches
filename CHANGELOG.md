@@ -1,3 +1,11 @@
+## [1.6.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.6.0...v1.6.1) (2026-12-21)
+
+### 🐛 Bug Fixes
+
+* **reddit:** hide Saved's filter buttons while scrolling like the other tabs ([17446a0](https://github.com/kryptobolt07/tweakbox-patches/commit/17446a05292da9dbb1d2ea656bdceaa57ca3dbe4))
+* **reddit:** make the added History tab look native and refresh after every opened post ([99de8eb](https://github.com/kryptobolt07/tweakbox-patches/commit/99de8ebb14fd62fcd63bbd4875a3dfac454f3636))
+* **reddit:** speed up settings search, close the keyboard behind sheets and clarify setting names ([00ea38f](https://github.com/kryptobolt07/tweakbox-patches/commit/00ea38fe28f49aa26a6406ed0a3f95f1008e50d2))
+
 ## [1.6.1-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.6.0...v1.6.1-dev.1) (2026-12-21)
 
 ### 🐛 Bug Fixes
