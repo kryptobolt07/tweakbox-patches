@@ -127,6 +127,13 @@ public final class ActivityFilters {
                     || date != DateRange.ANY || (posts && postType != PostType.ALL);
         }
 
+        /** The same for two states exactly when they show the same rows. */
+        String signature() {
+            DateSheet.Choice picked = dates;
+            return java.util.Arrays.asList(flair, picked == null ? null : picked.mode + " " + picked.days + " " + picked.end,
+                    activity, date, postType, oldestFirst, sort, range, more.signature()).toString();
+        }
+
         long minTimestamp(long nowSec) {
             DateSheet.Choice selected = dates;
             if (selected != null) {
@@ -217,7 +224,7 @@ public final class ActivityFilters {
                 return menus;
             }
             tabSheet = null;
-            if (!ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES) && !ExtraFeatures.archive()) return menus;
+            if (!ExtraFeatures.read(ExtraFeatures.FEED_FILTERS)) return menus;
             int rootId = menuId(root);
             int rootTitleRes = menuTitleRes(root);
             if (origGroups == null || origGroups.isEmpty()) return menus;
@@ -225,8 +232,8 @@ public final class ActivityFilters {
             String scope = resolveScope(subreddit);
             if (scope == null) return menus;
             boolean isProfile = scope.startsWith("u/");
-            if (isProfile ? !ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES)
-                    : !CommunityPages.enabled() || !Archive.session().activity.isArchivedCommunity(scope.substring(2))) {
+            if (!isProfile && (!CommunityPages.enabled()
+                    || !Archive.session().activity.isArchivedCommunity(scope.substring(2)))) {
                 return menus;
             }
             boolean posts = ExtraFeatures.read(ExtraFeatures.FEED_FILTERS);
@@ -240,7 +247,7 @@ public final class ActivityFilters {
             Object listStyle = groupStyle(groups.get(0));
             if (posts && isProfile) correctSort(groups, state, listStyle);
             // If archive is enabled, append "Oldest (Archive)" to the first Sort group when present.
-            if (posts && ExtraFeatures.archive() && !groups.isEmpty()) {
+            if (posts && (isProfile ? ProfileSort.oldestOffered() : ExtraFeatures.archive()) && !groups.isEmpty()) {
                 Object firstGroup = groups.get(0);
                 ArrayList<Object> sortItems = groupItems(firstGroup);
                 if (sortItems != null && isSortGroup(sortItems)) {
@@ -360,7 +367,8 @@ public final class ActivityFilters {
         /** The tab has separate buttons, so the Subreddit row and More filters are not in its Filters sheet. */
         boolean flat() { return main != null && !single; }
         boolean typeRow() { return posts && (main != Main.TYPE || single); }
-        boolean activityRow() { return activity; }
+        /** Hidden only and Archived only pick out recovered rows, so they need profile recovery. */
+        boolean activityRow() { return activity && ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES); }
     }
 
     static boolean singleMenu() { return ExtraFeatures.read(ExtraFeatures.SINGLE_FILTER_MENU); }

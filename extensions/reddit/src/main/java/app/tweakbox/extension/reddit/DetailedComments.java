@@ -255,7 +255,7 @@ public final class DetailedComments {
     }
 
     /**
-     * Called by RecoveryInterceptor on SubmittedComments responses when Detailed layout is enabled.
+     * Called by RecoveryInterceptor on a profile's Comments and on Saved comments when Detailed layout is enabled.
      * Runs bounded parallel enrichment before returning the response so cards bind with zero layout jump.
      */
     static void enrich(Interceptor.Chain chain, Request request, JSONObject vars, JSONObject data) {
@@ -457,6 +457,7 @@ public final class DetailedComments {
         boolean signedIn = PersonalLists.owner() != null;
         Request template = voteTemplate;
         Object currentSession = Archive.session();
+        String owner = PersonalLists.owner();
         String queryHash = updateCommentSaveQuery();
         if (!signedIn || model == null || model.commentId == null || !model.commentId.startsWith("t1_")
                 || template == null || voteSession != currentSession
@@ -481,6 +482,8 @@ public final class DetailedComments {
                     if (existing != null) {
                         putEntries(Collections.singletonMap(model.commentId, existing.withSaved(save)));
                     }
+                    // This request does not pass the capture that keeps the local Saved list current.
+                    if (!save) PersonalLists.unsaved(owner, model.commentId);
                 }
             } catch (Exception failure) {
                 Log.w(LOG_TAG, "Save mutation failed (" + failure.getClass().getSimpleName() + ")");
@@ -509,8 +512,8 @@ public final class DetailedComments {
         try {
             Object[] fields = extractCard(sectionHolder);
             if (fields == null || fields.length < 10) return false;
-            // Saved Comments (shouldShowOverflowMenu == true) stays untouched.
-            if (Boolean.TRUE.equals(fields[8])) return false;
+            // Reddit gives only the rows in Saved a menu of their own; the card brings its own for every row.
+            boolean savedRow = Boolean.TRUE.equals(fields[8]);
 
             observeVoteTick();
             ensureActionIcons(currentActivity());
@@ -555,7 +558,7 @@ public final class DetailedComments {
                     : (enriched != null ? enriched.voteState : (hasUpvoted ? "UP" : "NONE"));
             boolean archived = (enriched != null && enriched.archived) || ActivityBadges.readOnlyVote(commentId);
             boolean canVote = !archived && PersonalLists.owner() != null;
-            boolean saved = enriched != null && enriched.saved;
+            boolean saved = enriched != null ? enriched.saved : savedRow;
 
             final CommentCardModel model = new CommentCardModel(
                     postId, commentId, postTitle, subreddit, subIcon, author, isOP, parentAuthor, topLevel,

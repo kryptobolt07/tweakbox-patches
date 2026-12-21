@@ -85,7 +85,13 @@ public final class ListFilters {
                 String next = SavedPages.cursor(page, vars.optString("after", ""));
                 if (next == null) break;
                 JSONObject more = new JSONObject(vars.toString()).put("after", next);
-                JSONObject moreConnection = connection(SavedPages.query(chain, request, op, id, more), op, list);
+                JSONObject moreConnection;
+                try {
+                    moreConnection = connection(SavedPages.query(chain, request, op, id, more), op, list);
+                } catch (java.io.IOException unread) {
+                    // Keep what matched so far. Reddit asks for this page itself next.
+                    break;
+                }
                 JSONArray moreEdges = moreConnection == null ? null : moreConnection.optJSONArray("edges");
                 if (moreEdges == null) break;
                 JSONArray moreKept = keep(moreEdges, state, comments, reader);

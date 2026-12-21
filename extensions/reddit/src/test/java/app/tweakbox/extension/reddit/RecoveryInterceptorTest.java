@@ -19,6 +19,8 @@ public class RecoveryInterceptorTest {
     private final AtomicInteger requests = new AtomicInteger();
     private static final MediaType JSON = MediaType.parse("application/json");
     private static final String ORIGINAL = "{ \"data\": {} }";
+    private static final String REFUSED = "{\"errors\":[{\"message\":\"x\",\"extensions\":{\"code\":\"FORBIDDEN\"}}],"
+            + "\"data\":{\"profileFeed\":null}}";
     private static final String FAILED = "{\"errors\":[{\"message\":\"x\"}],\"data\":{\"redditorInfoByName\":null}}";
 
     private String reply = ORIGINAL;
@@ -58,7 +60,7 @@ public class RecoveryInterceptorTest {
         assertEquals(0, requests.get());
     }
 
-    @Test public void aCommentsPageThatFailedOnRedditsSideIsAskedForAgain() throws Exception {
+    @Test public void aProfilePageThatFailedOnRedditsSideIsAskedForAgain() throws Exception {
         failures = 1;
         assertEquals(ORIGINAL, read("SubmittedComments", ""));
         assertEquals(2, requests.get());
@@ -67,11 +69,22 @@ public class RecoveryInterceptorTest {
         requests.set(0);
         failures = 99;
         assertEquals(FAILED, read("SubmittedComments", ""));
-        assertEquals(1 + RecoveryInterceptor.COMMENT_RETRIES, requests.get());
+        assertEquals(1 + RecoveryInterceptor.FEED_RETRIES, requests.get());
 
-        // Other reads are not repeated.
         requests.set(0);
-        assertEquals(FAILED, read("SubmittedPostsFeedSdui", ""));
+        failures = 1;
+        assertEquals(ORIGINAL, read("SubmittedPostsFeedSdui", ""));
+        assertEquals(2, requests.get());
+
+        // A refusal is an answer, and other reads are not repeated.
+        requests.set(0);
+        failures = 0;
+        reply = REFUSED;
+        assertEquals(REFUSED, read("SubmittedPostsFeedSdui", ""));
+        assertEquals(1, requests.get());
+        requests.set(0);
+        failures = 99;
+        assertEquals(FAILED, read("PostComments", ""));
         assertEquals(1, requests.get());
     }
 }

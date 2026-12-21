@@ -50,7 +50,7 @@ final class RecoveryInterceptor implements Interceptor {
     }
 
     /** How often a Comments page that failed on Reddit's side is asked for again. */
-    static final int COMMENT_RETRIES = 2;
+    static final int FEED_RETRIES = 2;
 
     static boolean isolatedRead(String op) {
         if ("DynamicSearch".equals(op) && (PersonalSearch.enabled() || PersonalSearch.ordering())) return true;
@@ -78,16 +78,24 @@ final class RecoveryInterceptor implements Interceptor {
             Response response = route(chain, request, op);
             PersonalListCapture.observe(owner, op, (JSONObject) read[1], response, revision);
             String narrowed = ListFilters.narrow(chain, request, owner, op, (JSONObject) read[1], response);
-            return narrowed == null ? response : withBody(response, narrowed);
+            return savedCards(chain, request, op, narrowed == null ? response : withBody(response, narrowed));
         }
         if (ListFilters.wants(op)) {
             Object[] read = readVariables(request, op);
             request = (Request) read[0];
             Response response = route(chain, request, op);
             String narrowed = ListFilters.narrow(chain, request, PersonalLists.owner(), op, (JSONObject) read[1], response);
-            return narrowed == null ? response : withBody(response, narrowed);
+            return savedCards(chain, request, op, narrowed == null ? response : withBody(response, narrowed));
         }
-        return route(chain, request, op);
+        return savedCards(chain, request, op, route(chain, request, op));
+    }
+
+    /** Reads what the comment cards need for the Saved comments that are left after filtering. */
+    private static Response savedCards(Chain chain, Request request, String op, Response response) {
+        if (ListFilters.SAVED_COMMENTS.equals(op) && DetailedComments.enabled()) {
+            enrichDetailedComments(chain, request, new JSONObject(), response, Archive.session());
+        }
+        return response;
     }
 
     private Response route(Chain chain, Request request, String op) throws IOException {
@@ -156,6 +164,7 @@ final class RecoveryInterceptor implements Interceptor {
         boolean detailedComments = ProfileRecovery.COMMENTS.equals(op) && DetailedComments.enabled();
         JSONObject variables = null;
         JSONObject payload = null;
+        String pacing = null;
         if (!recover && !ActivityRecovery.feed(op) && !detailedComments) return chain.proceed(request);
         Archive archive = Archive.session();
         if (activity) {
@@ -175,8 +184,10 @@ final class RecoveryInterceptor implements Interceptor {
             if (variables != null && ProfileSort.applySort(op, variables)) {
                 request = jsonRequest(request, payload.toString());
             }
-            String resume = FeedPacing.resume(op, variables);
-            if (resume != null) {
+            pacing = FeedPacing.key(op, variables);
+            String resume = FeedPacing.resume(pacing);
+            // One of our own cursors ends with the session that made it.
+            if (resume != null && (!resume.startsWith(ProfileRecovery.CURSOR) || archive.activity.remembers(resume))) {
                 // Try again after a scan that found nothing: carry on where it stopped.
                 try {
                     variables.put("after", resume);
@@ -187,7 +198,7 @@ final class RecoveryInterceptor implements Interceptor {
             }
             if (ActivityRecovery.feed(op) && variables != null && variables.optString("after", "").startsWith(ProfileRecovery.CURSOR)) {
                 // Never send a local cursor to Reddit, even after disabling the archive or changing accounts.
-                return continuation(chain, request, archive, op, variables, recover);
+                return continuation(chain, request, archive, op, variables, recover, pacing);
             }
         }
         boolean useAnonymous = false;
@@ -202,8 +213,8 @@ final class RecoveryInterceptor implements Interceptor {
         } else {
             original = chain.proceed(request);
         }
-        for (int retry = 0; ProfileRecovery.COMMENTS.equals(op) && retry < COMMENT_RETRIES
-                && archive == Archive.session() && missingComments(readJson(original))
+        for (int retry = 0; (ProfileRecovery.COMMENTS.equals(op) || ActivityRecovery.POSTS.equals(op))
+                && retry < FEED_RETRIES && archive == Archive.session() && missingList(op, readJson(original))
                 && archive.activity.archivedAccount(ActivityRecovery.name(op, variables)) == null; retry++) {
             original.close();
             original = useAnonymous ? SignedOutInterceptor.anonymous(chain, request) : null;
@@ -266,7 +277,7 @@ final class RecoveryInterceptor implements Interceptor {
                     final JSONObject sent = payload;
                     final boolean anonymous = useAnonymous;
                     final Request base = request;
-                    FeedPacing.fill(op, vars, data,
+                    FeedPacing.fill(op, pacing, data,
                             cursor -> nextFeedPage(chain, base, archive, op, sent, cursor, icons, anonymous));
                     changed = true;
                 }
@@ -525,7 +536,7 @@ final class RecoveryInterceptor implements Interceptor {
     }
 
     private static Response continuation(Chain chain, Request request, Archive archive, String op,
-                                         JSONObject variables, boolean recover) throws IOException {
+                                         JSONObject variables, boolean recover, String pacing) throws IOException {
         try {
             JSONObject data = null;
             if (recover) {
@@ -551,7 +562,7 @@ final class RecoveryInterceptor implements Interceptor {
             if (recover && archive == Archive.session() && ActivityRecovery.enabled(op)
                     && FeedPacing.emptyWithMore(op, data)) {
                 AuthorIcons icons = AuthorIcons.forRequest(chain, request);
-                FeedPacing.fill(op, variables, data, cursor -> !cursor.startsWith(ProfileRecovery.CURSOR) ? null
+                FeedPacing.fill(op, pacing, data, cursor -> !cursor.startsWith(ProfileRecovery.CURSOR) ? null
                         : WORK.submit(() -> icons.run(() -> archive.activity.continuation(archive, op,
                                 new JSONObject(variables.toString()).put("after", cursor), true)))
                         .get(PROFILE_WAIT_MS, TimeUnit.MILLISECONDS));
@@ -564,17 +575,19 @@ final class RecoveryInterceptor implements Interceptor {
         }
     }
 
-    /** The recovered data of a feed's page after {@code cursor}, read the way Reddit would have asked for it. */
     /**
-     * Whether Reddit answered a Comments page with an error and no list. Its app shows that as "You don't have any
-     * comments yet", and asking again usually works: long sorts such as Top of all time fail now and then.
+     * Whether Reddit answered a profile's Posts or Comments with an error and no list. Its app shows that as an empty
+     * profile, and asking again usually works: long sorts such as Top of all time fail now and then. A refusal, as
+     * for a suspended account, stays an answer.
      */
-    static boolean missingComments(JSONObject reply) {
-        if (reply == null || !reply.has("errors")) return false;
+    static boolean missingList(String op, JSONObject reply) {
+        if (reply == null || !reply.has("errors")
+                || reply.opt("errors").toString().toUpperCase(java.util.Locale.ROOT).contains("FORBIDDEN")) return false;
         JSONObject data = reply.optJSONObject("data");
-        return data == null || ActivityRows.connection(ProfileRecovery.COMMENTS, data) == null;
+        return data == null || ActivityRows.connection(op, data) == null;
     }
 
+    /** The recovered data of a feed's page after {@code cursor}, read the way Reddit would have asked for it. */
     private static JSONObject nextFeedPage(Chain chain, Request request, Archive archive, String op, JSONObject payload,
                                            String cursor, AuthorIcons icons, boolean anonymous) throws Exception {
         JSONObject copy = new JSONObject(payload.toString());

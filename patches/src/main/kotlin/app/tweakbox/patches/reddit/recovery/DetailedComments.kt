@@ -85,10 +85,9 @@ private object CommentStatsRowFingerprint : Fingerprint(
 )
 
 /**
- * Installs optional comment cards (I12–I14) on profile Comments:
+ * Installs optional comment cards (I12–I14) on profile Comments and Saved comments:
  * - Replaces the compact comment section composable (case 2) with our Reddit Sans header/body view
- *   followed by Reddit's own Compose VoteButtonGroup and ContentActionButton action bar,
- *   while leaving Saved Comments (overflow flag == true) untouched.
+ *   followed by Reddit's own Compose VoteButtonGroup and ContentActionButton action bar.
  * - Preserves Reddit's native CommentStatsSection (views + "See More Insights") below own comments.
  * - Bridges card field extraction, navigation events, Compose action primitives, and persisted query IDs.
  */
