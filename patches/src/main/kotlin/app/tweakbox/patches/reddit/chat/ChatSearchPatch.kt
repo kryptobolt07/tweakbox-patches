@@ -13,6 +13,7 @@ import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.morphe.patcher.util.findFreeRegister
 import app.morphe.patcher.util.registersUsed
+import app.tweakbox.patches.reddit.settings.enablePatch
 import app.tweakbox.patches.reddit.settings.tweakboxSettingsPatch
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
 import com.android.tools.smali.dexlib2.Opcode
@@ -28,13 +29,11 @@ private const val VISIBLE_EVENT = "Lapp/tweakbox/extension/reddit/ChatSearchInde
 
 private object SearchResources
 
-@Suppress("unused")
-val chatSearchPatch = patch(
-    name = "Search chat messages",
-    description = "Adds scoped search on Chats home and inside Reddit conversations.",
-    default = false,
-) {
-    compatibleWith(COMPATIBILITY_REDDIT)
+/**
+ * Shared runtime plumbing used by both `Search chat messages` and `Mark chat messages unread`.
+ * Unnamed so it is never offered on its own.
+ */
+internal val chatCorePatch = patch {
     extendWith("extensions/reddit.mpe")
     dependsOn(tweakboxSettingsPatch, redditImagesPatch)
 
@@ -104,26 +103,6 @@ val chatSearchPatch = patch(
                 return-object v0
             """
         }
-
-        // Every reader of the title takes it from this state, so a recovered name belongs in its constructor.
-        val titled = Fingerprint(
-            classFingerprint = RoomStateFingerprint,
-            name = "<init>",
-            filters = listOf(
-                fieldAccess(definingClass = roomId.definingClass, name = roomId.name, opcode = Opcode.IPUT_OBJECT),
-                fieldAccess(definingClass = roomName.definingClass, name = roomName.name, opcode = Opcode.IPUT_OBJECT),
-            ),
-        ).match()
-        val (idRegister, nameRegister) = titled.instructionMatches.map {
-            (it.instruction as TwoRegisterInstruction).registerA
-        }
-        titled.method.addInstructions(
-            0,
-            """
-                invoke-static {v$idRegister, v$nameRegister}, $SEARCH->roomTitle(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-                move-result-object v$nameRegister
-            """,
-        )
 
         // Jump: the view state builder records its view model; results dispatch the app's own scroll event.
         val viewStateType = ChatViewStateFingerprint.classDef.type
@@ -260,14 +239,49 @@ val chatSearchPatch = patch(
 
         val navigator = installChatPeople(builder.classDef.fields, session.type)
         installHomeSearch(androidView, composerType, navigator.navigatorType, navigator.route)
-        installReturnToResults()
         installHighlights(timelineEvent, eventId)
-        installReadActions(timelineEvent.definingClass)
-        installChatPrivacy()
         header.method.addInstruction(
             firstStateRead.index,
             "invoke-static {v$state, v$composer}, $SEARCH->render(Ljava/lang/Object;Ljava/lang/Object;)V",
         )
+    }
+}
+
+@Suppress("unused")
+val chatSearchPatch = patch(
+    name = "Search chat messages",
+    description = "Adds search on Chats home and inside conversations, with filters, media gallery and local history options.",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_REDDIT)
+    extendWith("extensions/reddit.mpe")
+    dependsOn(chatCorePatch)
+
+    execute {
+        val room = RoomStateFingerprint.match().instructionMatches
+        val roomId = room[1].fieldReference
+        val roomName = room[3].fieldReference
+        // Every reader of the title takes it from this state, so a recovered name belongs in its constructor.
+        val titled = Fingerprint(
+            classFingerprint = RoomStateFingerprint,
+            name = "<init>",
+            filters = listOf(
+                fieldAccess(definingClass = roomId.definingClass, name = roomId.name, opcode = Opcode.IPUT_OBJECT),
+                fieldAccess(definingClass = roomName.definingClass, name = roomName.name, opcode = Opcode.IPUT_OBJECT),
+            ),
+        ).match()
+        val (idRegister, nameRegister) = titled.instructionMatches.map {
+            (it.instruction as TwoRegisterInstruction).registerA
+        }
+        titled.method.addInstructions(
+            0,
+            """
+                invoke-static {v$idRegister, v$nameRegister}, $SEARCH->roomTitle(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+                move-result-object v$nameRegister
+            """,
+        )
+        installReturnToResults()
+        enablePatch("chatSearch")
     }
 }
 

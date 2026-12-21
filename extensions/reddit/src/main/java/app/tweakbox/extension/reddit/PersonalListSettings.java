@@ -91,6 +91,7 @@ final class PersonalListSettings {
         }
 
         page.section(column, SettingsPage.string(activity, "list_options"));
+        column.addView(page.toggle("auto_refresh_history", ExtraFeatures.AUTO_REFRESH_HISTORY));
         limitGroup = new LinearLayout(activity);
         limitGroup.setOrientation(LinearLayout.VERTICAL);
         column.addView(limitGroup);
@@ -299,6 +300,7 @@ final class PersonalListSettings {
     private void bindMode(View row, String key) {
         final String title = listTitle(key);
         final String subtitle = modeLabel(key, PersonalListOptions.mode(owner, key));
+        SettingsPage.words(row, title + " " + subtitle);
         RedditCompose.content(row, (composer, flags) -> {
             RedditCompose.renderEntry(title, subtitle, SettingsIcon.of(iconName(key)), () -> {
                 if (row.isShown() && isCurrent()) chooseMode(row, key);
@@ -329,6 +331,7 @@ final class PersonalListSettings {
     private void bindLimit(View row, String key, String title) {
         final boolean indexed = PersonalListOptions.indexed(owner, key);
         final String value = indexed ? limitLabel(PersonalListOptions.limit(owner, key)) : text("list_limit_index_only");
+        SettingsPage.words(row, title + " " + value);
         RedditCompose.content(row, (composer, flags) -> {
             RedditCompose.renderEntry(title, value, null, () -> {
                 if (!row.isShown() || !isCurrent() || !PersonalListOptions.active(owner, key)) {

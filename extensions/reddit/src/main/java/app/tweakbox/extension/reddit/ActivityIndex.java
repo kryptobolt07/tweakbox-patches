@@ -142,6 +142,7 @@ final class ActivityIndex {
         String body = row.optString("selftext", "");
         if (!comment && !row.isNull("selftext") && ThreadRecovery.usable(body)) text += "\n" + body;
         String key = (comment ? "t1_" : "t3_") + raw;
+        AuthorIcons.wantCommunity(row.optString("subreddit_id"), row.optString("subreddit"));
         JSONObject known = records.get(key);
         if (known == null || source == Source.PUBLIC) records.put(key, row);
         put(new Item(key, post, text, row.optString("subreddit"),
@@ -160,9 +161,10 @@ final class ActivityIndex {
         if (comments && !key.matches("t1_[a-z0-9]{1,13}")) return;
         JSONObject content = node.optJSONObject("content");
         String text = comments ? (content == null ? "" : content.optString("preview")) : post.optString("title");
-        String community = ActivityFilters.community(node);
+        String community = ActivityMatching.community(node);
         JSONObject sub = post.optJSONObject("subreddit");
         JSONObject styles = sub == null ? null : sub.optJSONObject("styles");
+        if (sub != null) AuthorIcons.wantCommunity(sub.optString("id"), community);
         if (styles != null) {
             AuthorIcons.rememberIcon(community, styles.optString("icon"));
             JSONObject legacy = styles.optJSONObject("legacyIcon");

@@ -37,6 +37,12 @@ final class SettingsToggle {
             BINDERS.put(view, rebind);
         }
         bind(view, title, read, write, read.test(context));
+        try {
+            // Reddit draws the label later; read its words now so settings search can find the row.
+            SettingsPage.words(view, SettingsPage.searchText(label.apply(context)));
+        } catch (RuntimeException ignored) {
+            // A label that needs its row to be on screen is found by its page and section instead.
+        }
         return view;
     }
 

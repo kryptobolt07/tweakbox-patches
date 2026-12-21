@@ -100,8 +100,9 @@ final class ChatSkeletons {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         int pad = dp(ctx, 16);
-        int gap = dp(ctx, ChatMediaRows.GAP_DP) / 2;
-        row.setPaddingRelative(pad, gap, pad, gap);
+        int gap = dp(ctx, ChatMediaRows.GUTTER_DP) / 2;
+        int rowGap = dp(ctx, ChatMediaRows.ROW_GAP_DP) / 2;
+        row.setPaddingRelative(pad, rowGap, pad, rowGap);
         for (int i = 0; i < ChatMediaRows.MOST; i++) {
             SquareView tile = new SquareView(ctx);
             tile.addView(shimmerSurface(ctx, 12), new FrameLayout.LayoutParams(-1, -1));
@@ -148,6 +149,31 @@ final class ChatSkeletons {
             this.onDrawableLoaded = listener;
         }
 
+        /** Sets how the picture fills its box. {@code MATRIX} means fill the width and keep the top. */
+        void place(ScaleType type) {
+            if (getScaleType() != type) setScaleType(type);
+            fitTop();
+        }
+
+        private void fitTop() {
+            Drawable d = getDrawable();
+            int vw = getWidth(), vh = getHeight();
+            if (getScaleType() != ScaleType.MATRIX || d == null || vw <= 0 || vh <= 0) return;
+            int dw = d.getIntrinsicWidth(), dh = d.getIntrinsicHeight();
+            if (dw <= 0 || dh <= 0) return;
+            float scale = Math.max((float) vw / dw, (float) vh / dh);
+            android.graphics.Matrix matrix = new android.graphics.Matrix();
+            matrix.setScale(scale, scale);
+            matrix.postTranslate((vw - dw * scale) / 2f, 0f);
+            setImageMatrix(matrix);
+        }
+
+        @Override protected boolean setFrame(int l, int t, int r, int b) {
+            boolean changed = super.setFrame(l, t, r, b);
+            fitTop();
+            return changed;
+        }
+
         void prepare(boolean sticker, boolean hasUrl) {
             transparent = sticker;
             animate().cancel();
@@ -164,6 +190,7 @@ final class ChatSkeletons {
         public void setImageDrawable(Drawable drawable) {
             super.setImageDrawable(drawable);
             if (drawable == null) return;
+            fitTop();
             if (shimmer != null) shimmer.setVisibility(GONE);
             animate().cancel();
             if (transparent || !ValueAnimator.areAnimatorsEnabled()) {

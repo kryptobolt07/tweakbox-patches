@@ -71,7 +71,7 @@ final class PersonalListOptions {
     }
 
     static Mode mode(String owner, String key) {
-        if (owner == null || !isListKey(key)) return Mode.OFF;
+        if (!InstalledPatches.personalLists() || owner == null || !isListKey(key)) return Mode.OFF;
         final SharedPreferences prefs = prefs();
         if (prefs == null) return Mode.OFF;
         final String legacyKey = scoped(owner, key);
@@ -107,7 +107,7 @@ final class PersonalListOptions {
     }
 
     static boolean active(String owner, String key) {
-        return mode(owner, key) != Mode.OFF;
+        return InstalledPatches.personalLists() && mode(owner, key) != Mode.OFF;
     }
 
     static boolean indexed(String key) {
@@ -115,7 +115,7 @@ final class PersonalListOptions {
     }
 
     static boolean indexed(String owner, String key) {
-        return mode(owner, key) == Mode.INDEX;
+        return InstalledPatches.personalLists() && mode(owner, key) == Mode.INDEX;
     }
 
     static boolean enabled(String key) {
@@ -123,6 +123,7 @@ final class PersonalListOptions {
     }
 
     static boolean enabled(String owner, String key) {
+        if (!InstalledPatches.personalLists()) return false;
         if (isListKey(key)) return indexed(owner, key);
         if (owner == null) return false;
         SharedPreferences prefs = prefs();
@@ -216,6 +217,7 @@ final class PersonalListOptions {
     }
 
     static boolean custom(String owner, boolean own) {
+        if (!InstalledPatches.profileTabs()) return false;
         final SharedPreferences prefs = owner == null ? null : prefs();
         if (prefs == null) return false;
         final String key = orderKey(owner, own);
@@ -224,14 +226,15 @@ final class PersonalListOptions {
 
     static void customize(String owner, boolean own, boolean value) {
         synchronized (PersonalLists.class) {
-            if (owner == null || !owner.equals(PersonalLists.owner())) return;
+            if (!InstalledPatches.profileTabs() || owner == null || !owner.equals(PersonalLists.owner())) return;
             final SharedPreferences prefs = prefs();
             if (prefs != null) prefs.edit().putBoolean(orderKey(owner, own) + ".enabled", value).apply();
         }
     }
 
     static List<String> tabs(String owner, boolean own) {
-        final String saved = custom(owner, own) ? prefs().getString(orderKey(owner, own), null) : null;
+        final String saved = InstalledPatches.profileTabs() && custom(owner, own)
+                ? prefs().getString(orderKey(owner, own), null) : null;
         return ProfileTabOrder.parse(saved, own);
     }
 
@@ -266,6 +269,7 @@ final class PersonalListOptions {
     }
 
     static Set<String> hiddenTabs(String owner, boolean own) {
+        if (!InstalledPatches.profileTabs()) return new LinkedHashSet<>();
         final SharedPreferences prefs = owner == null ? null : prefs();
         if (prefs == null) return new LinkedHashSet<>();
         return parseHidden(prefs.getString(hiddenKey(owner, own), null), own);

@@ -62,7 +62,7 @@ final class PersonalListPages {
         return null;
     }
 
-    private static String queryId(String listKey) {
+    static String queryId(String listKey) {
         if (PersonalLists.HIDDEN.equals(listKey)) return ProfileSearch.hiddenPostsQuery();
         if (PersonalLists.UPVOTED.equals(listKey)) return ProfileSearch.upvotedPostsQuery();
         if (PersonalLists.DOWNVOTED.equals(listKey)) return ProfileSearch.downvotedPostsQuery();

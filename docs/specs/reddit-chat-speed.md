@@ -1,7 +1,7 @@
 # Reddit — Chat Speed
 
 - **Status:** `in-progress`
-- **Updated:** `2026-12-20`
+- **Updated:** `2026-12-21`
 - **Verified:** `2026.50.0`
 - **App:** `com.reddit.frontpage`
 - **Summary:** Shorten the wait after joining or creating a chat and include cached pins in the first Chats page.
@@ -17,7 +17,7 @@ Reddit waits for the Matrix session database to see a new room before proceeding
 
 ## Behaviour
 
-Opt in when patching. Extra features › Chats › Chat speed works with or without Chat Search. Separate switches for join, creation, first-page pins and 50-row pages. Join and creation start on. Pins and 50-row pages start off on a new install. An install that ran an earlier version keeps them on unless the user turned them off. The Matrix long poll defaults to 10 seconds. Only dev bundles offer the opt-in Patch diagnostics patch, which adds one session-only Diagnostics page under Extra features. Stable releases omit it. Keep Reddit's sync loop, session, send path, ordering and membership checks. Never fabricate membership, retry a write or start another poller. The web extension's IndexedDB and background grace period do not apply.
+Selected by default when patching. Extra features › Chats › Chat speed works with or without Chat Search. Separate switches for join, creation, first-page pins and 50-row pages. Join and creation start on. Pins and 50-row pages start off on a new install. An install that ran an earlier version keeps them on unless the user turned them off. The Matrix long poll defaults to 10 seconds. Only dev bundles offer the opt-in Patch diagnostics patch, which adds one session-only Diagnostics page under Extra features. Stable releases omit it. Keep Reddit's sync loop, session, send path, ordering and membership checks. Never fabricate membership, retry a write or start another poller. The web extension's IndexedDB and background grace period do not apply.
 
 ## Interaction contract
 
@@ -30,7 +30,7 @@ Opt in when patching. Extra features › Chats › Chat speed works with or with
 | I05 | Choose Reddit default or 10, 15, 20, 25, 30 seconds and reopen | Selection persists. Next normal poll uses that value. Cancel preserves choice | Poll duration | Paused zero | Next poll | Unit + device |
 | I06 | Enable diagnostics on a dev build | Only event kinds, numeric sizes, status classes and durations while enabled | Logging | All other choices | Immediate | Filtered log |
 | I07 | Open settings alone or with search, press Back | One Chats category, installed controls only, independently labelled rows and saved values | Page | Host navigation and theme | Native settings | Both patch sets |
-| I08 | Type "pinned" in the Extra features search field | Only "Show pinned chats first" appears and switches in place. Clearing the field shows the areas again | Results | Saved values | Immediate | Unit + device |
+| I08 | Type "pinned" in the Extra features search field | Only "Show pinned chats right away" appears, under Chats › Chat speed, and switches in place. Clearing the field shows the areas again | Results | Saved values | Immediate | Unit + device |
 | I09 | Open Extra features or search for Diagnostics | Only dev builds with Patch diagnostics selected offer the page. Old feature logging preferences never enable it. | Process restart or Off clears the report | Other settings | Immediate | Stable and dev builds |
 | I10 | Enable, hold then tap room search, return and copy | Private in-memory trace distinguishes touches over the button from button delivery, cancellation, tooltip handling and editor launch. Copy includes device/build and selected patch names when available, never patch values, identifiers, content or raw input. | Oldest events evicted | Normal gestures | No disk or network | Check report and disabled control |
 | I11 | Show or reattach a Tweakbox control during recording | Capture measured, laid-out and visible dimensions, visibility, enabled state and click readiness. Include zero-size first layouts even when no layout callback fires. Distinguish delegated controls from direct clicks. | Bounded per-role samples | Normal gestures and private data | Coalesce checks after layout | Check room, launcher, settings, search results, filters, calendar and dialogs |

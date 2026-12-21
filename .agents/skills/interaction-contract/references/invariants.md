@@ -34,7 +34,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 ## 4. Loading, progress and feedback
 
 - Show progress when work may take longer than about 300 ms, and only then. Remove it as soon as the work ends.
-- **Placement:** progress must not shift the layout, and must not sit where it reads as part of another control (for example right under a tab strip, where it looks like the selected tab's underline). Prefer a thin bar at the edge of the region that is loading.
+- **Placement:** progress must not shift the layout, and must not sit where it reads as part of another control (for example right under a tab strip, where it looks like the selected tab's underline). When a screen adds a top bar or sticky filter strip above or inside a scrollable list, offset the list's refresh indicator by that strip's height so it drops cleanly below the strip and never collides with or hides behind it. Prefer a thin bar at the edge of the region that is loading.
 - Use a determinate indicator when the total is known.
 - Loading never blocks input that is still valid, such as typing, cancelling or going back.
 - Define the empty, partial, error and offline states with the same care as the loaded one.
@@ -62,7 +62,8 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **No duplicate controls.** When extending a host screen, either own the whole surface or add only what is new. The same action must never appear twice.
 - Only add sections that have content the product actually supports. Remove placeholders for features the host does not have.
 - **A built object needs an id of its own.** Hosts that cache by id (Apollo) merge objects that share one, and the screen then reads back the wrong type. Give each nested object you build its own id, never its parent's or a real object's. Test it.
-- **Mark recovered state quietly.** Keep the plain name as the title and add one short line in the host's own secondary-text slot (bio, description). No banners, repeated disclaimers or new rows.
+- **Mark recovered state quietly.** Keep the plain name as the title and add one short line in the host's own secondary-text slot (bio, description). No banners, repeated disclaimers or new rows. Floating status indicators (dots or pills) sit in the app bar's edge chrome, never centered over feed, media or search content, and never steal taps from adjacent buttons.
+- **Media keeps its own shape.** Grids show each picture at its own proportions, as the host's own media grid does. Never crop or stretch pictures to level columns; cap only extreme shapes and say which edge is kept. Group by the same headings as the host's other lists (for example day dividers) instead of repeating a date on every tile.
 - **Stay inside the host's comfortable capacity.** When the user can add items to a host control (tabs, chips, actions), cap them at what the control shows in its normal look. Do not lean on the host's crowded fallback (icons without labels, shrunk text). Say the limit where the choice is made, and refuse the extra item with a reason.
 - Touch targets are at least 48 dp (or the platform's equivalent). No focus rings or keyboard-only highlights appear on touch input.
 
@@ -80,7 +81,8 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **Defaults are stated** and match the contract.
 - **Only core switches start on.** Applying a patch turns on its main behaviour only. Anything that sends data to a third party, reorders or restyles Reddit, or logs starts off. Distinct optional features each get their own opt-in switch starting off rather than being bundled into an unrelated toggle. When a default changes, an install that ran an earlier version keeps the value it had for every switch the user never touched.
 - **Disabling keeps saved data until cleared explicitly.** Turning a local index off or switching to a live mode preserves saved local data on disk; give the user a dedicated data management view to inspect and clear it with confirmation. When a control requires enabling an index or prerequisite mode first, offer a native confirmation dialog explaining why instead of hiding or ignoring the control.
-- **Settings can be searched.** A search field on the first settings page finds any switch by its name or description, with every word typed, and the result rows work in place.
+- **Settings can be searched.** A search field on the first settings page finds any row by its name, description or choices, and by the titles of its section and page, with every word typed. Result rows work in place. Build the index from the pages themselves, never from a second hand-kept list, so a new row is searchable by construction.
+- **Names say what the user gets.** A setting's title names the outcome in plain words, and its description says when or why to use it. Leave out mechanism, numbers and jargon (page sizes, timeouts, "index") unless the user chooses them.
 - **Changes apply without restarting** where possible. If a restart is required, say so in the setting.
 
 ## 9. Lifecycle and resources

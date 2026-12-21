@@ -35,7 +35,7 @@ final class ChoiceSheet {
     private boolean closed;
 
     private ChoiceSheet(Activity activity, CharSequence title, CharSequence[] labels,
-                        CharSequence[] descriptions, int selected, IntConsumer onChoose) {
+                        CharSequence[] descriptions, int[] icons, int selected, IntConsumer onChoose) {
         int surface = color(activity, "rdt_body_color");
         int line = color(activity, "rdt_line_color");
         int fg = color(activity, "rdt_ds_color_tone1");
@@ -74,31 +74,43 @@ final class ChoiceSheet {
         handleParams.bottomMargin = dp(activity, 6);
         sheet.addView(handle, handleParams);
 
-        TextView heading = text(activity, "Body.H4");
-        heading.setText(title);
-        heading.setTextColor(fg);
-        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        heading.setTypeface(heading.getTypeface(), Typeface.BOLD);
-        heading.setPaddingRelative(dp(activity, 20), dp(activity, 4), dp(activity, 20), dp(activity, 8));
-        sheet.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        if (title != null && title.length() > 0) {
+            TextView heading = text(activity, "Body.H4");
+            heading.setText(title);
+            heading.setTextColor(fg);
+            heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            heading.setTypeface(heading.getTypeface(), Typeface.BOLD);
+            heading.setPaddingRelative(dp(activity, 20), dp(activity, 4), dp(activity, 20), dp(activity, 8));
+            sheet.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        }
 
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             final CharSequence description = descriptions != null && i < descriptions.length ? descriptions[i] : null;
             final boolean hasDescription = description != null && description.length() > 0;
+            final int iconRes = icons != null && i < icons.length ? icons[i] : 0;
             LinearLayout row = new LinearLayout(activity);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(activity, 56));
+            row.setMinimumHeight(dp(activity, iconRes != 0 ? 52 : 56));
             int padY = dp(activity, 10);
             row.setPaddingRelative(dp(activity, 20), padY, dp(activity, 20), padY);
             row.setBackgroundResource(attribute(activity, android.R.attr.selectableItemBackground));
             row.setClickable(true);
             row.setFocusable(true);
             row.setSelected(i == selected);
+            if (iconRes != 0) {
+                ImageView lead = new ImageView(activity);
+                lead.setImageResource(iconRes);
+                lead.setColorFilter(fg);
+                lead.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                LinearLayout.LayoutParams leadParams = new LinearLayout.LayoutParams(dp(activity, 20), dp(activity, 20));
+                leadParams.setMarginEnd(dp(activity, 16));
+                row.addView(lead, leadParams);
+            }
             TextView label = text(activity, "Body");
             label.setText(labels[i]);
             label.setTextColor(fg);
-            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, iconRes != 0 ? 15 : 16);
             if (hasDescription) {
                 label.setTypeface(label.getTypeface(), Typeface.BOLD);
                 LinearLayout textColumn = new LinearLayout(activity);
@@ -145,10 +157,21 @@ final class ChoiceSheet {
     /** Shows a sheet with optional per-row descriptions; returns null when the activity cannot host it. */
     static ChoiceSheet show(Activity activity, CharSequence title, CharSequence[] labels,
                             CharSequence[] descriptions, int selected, IntConsumer onChoose) {
+        return show(activity, title, labels, descriptions, null, selected, onChoose);
+    }
+
+    /** Shows an action sheet with leading Reddit icons per row (Post/Comment overflow style). */
+    static ChoiceSheet showActions(Activity activity, CharSequence title, CharSequence[] labels,
+                                   int[] icons, IntConsumer onChoose) {
+        return show(activity, title, labels, null, icons, -1, onChoose);
+    }
+
+    private static ChoiceSheet show(Activity activity, CharSequence title, CharSequence[] labels,
+                                    CharSequence[] descriptions, int[] icons, int selected, IntConsumer onChoose) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
         ViewGroup host = activity.findViewById(android.R.id.content);
         if (host == null) return null;
-        ChoiceSheet choice = new ChoiceSheet(activity, title, labels, descriptions, selected, onChoose);
+        ChoiceSheet choice = new ChoiceSheet(activity, title, labels, descriptions, icons, selected, onChoose);
         host.addView(choice.scrim, new FrameLayout.LayoutParams(-1, -1));
         choice.back.register(choice.scrim);
         if (android.animation.ValueAnimator.areAnimatorsEnabled()) {

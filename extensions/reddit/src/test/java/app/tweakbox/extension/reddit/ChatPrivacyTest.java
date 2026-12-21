@@ -11,7 +11,7 @@ public class ChatPrivacyTest {
     }
 
     @Test public void trailingUnreadDotMatchesNativeWhenUnreadOff() {
-        assertTrue(ChatReadActions.trailing(true));
-        assertFalse(ChatReadActions.trailing(false));
+        assertTrue(ChatReadActions.trailing(null, true));
+        assertFalse(ChatReadActions.trailing(null, false));
     }
 }

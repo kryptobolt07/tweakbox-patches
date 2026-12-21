@@ -18,10 +18,21 @@ final class ChatPreferences {
     private static final String FILE = "tweakbox_chat_search_prefs";
     private static final String KEEP = "keep_history";
 
-    static final String MEDIA_DETAILS = "media_details", MEDIA_QUALITY = "media_quality";
+    static final String MEDIA_QUALITY = "media_quality";
+    /** {@link ChatMediaRows#LABEL_NONE} to {@link ChatMediaRows#LABEL_BOTH}. */
+    static final String MEDIA_LABELS = "media_labels";
+    /** Earlier choice: 0 date only, 1 sender and message above, 2 below. Read once to carry the choice over. */
+    private static final String MEDIA_DETAILS = "media_details";
 
     static int media(Context context, String key) {
-        int value = preferences(context).getInt(key, 0);
+        SharedPreferences preferences = preferences(context);
+        if (MEDIA_LABELS.equals(key)) {
+            int fallback = !preferences.contains(MEDIA_DETAILS) ? ChatMediaRows.LABEL_BOTH
+                    : preferences.getInt(MEDIA_DETAILS, 0) == 0 ? ChatMediaRows.LABEL_NONE : ChatMediaRows.LABEL_BOTH;
+            int value = preferences.getInt(key, fallback);
+            return value >= ChatMediaRows.LABEL_NONE && value <= ChatMediaRows.LABEL_BOTH ? value : fallback;
+        }
+        int value = preferences.getInt(key, 0);
         return value >= 0 && value <= 2 ? value : 0;
     }
 

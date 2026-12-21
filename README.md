@@ -16,7 +16,7 @@ Click the button below to add this source in Morphe Manager (supports both `main
 </a>
 
 - **Stable (`main`):** Default after adding the source, or manually add `https://github.com/kryptobolt07/tweakbox-patches` in Morphe Manager / Morphe Desktop.
-- **Pre-release (`dev`):** Open the **Tweakbox Patches** source card in Morphe Manager and enable **Pre-release patches** (and **Experimental app versions** for experimental targets; opt-in patches require Expert mode), or manually add `https://github.com/kryptobolt07/tweakbox-patches/tree/dev`.
+- **Pre-release (`dev`):** Open the **Tweakbox Patches** source card in Morphe Manager and enable **Pre-release patches** (and **Experimental app versions** for experimental targets), or manually add `https://github.com/kryptobolt07/tweakbox-patches/tree/dev`. Reddit patches are selected by default except for the optional dev diagnostics patch.
 
 ## 🩹 Patches list
 

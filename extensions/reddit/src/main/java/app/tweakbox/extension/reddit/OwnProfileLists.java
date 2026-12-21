@@ -167,6 +167,28 @@ public final class OwnProfileLists {
         return dataSource != null && DATA_SOURCES.containsKey(dataSource);
     }
 
+    static String pinnedSortOfDataSource(Object dataSource) {
+        return dataSource == null ? null : DATA_SOURCES.get(dataSource);
+    }
+
+    /** Pinned tabs keep Reddit's sort header when Extra post filters is on: its tap opens the filter sheet. */
+    public static boolean skipsHeaders(Object dataSource) {
+        return isPinnedDataSource(dataSource) && !FilterPills.enabled();
+    }
+
+    public static boolean skipsHeadersOnScreen(Object screen) {
+        return isPinnedScreen(screen) && !FilterPills.enabled();
+    }
+
+    /**
+     * Number of non-post header elements a pinned screen keeps (0 when headers are hidden, 1 when the Feed Options
+     * pill header is shown without the History visibility banner), or -1 for the native History screen.
+     */
+    public static int expectedHeaderCount(Object screen) {
+        if (!isPinnedScreen(screen)) return -1;
+        return FilterPills.enabled() ? 1 : 0;
+    }
+
     static void bindSortProviderWithSort(Object sortProvider, String sortName) {
         if (sortProvider != null && sortName != null) {
             SORT_PROVIDERS.put(sortProvider, sortName);
@@ -175,6 +197,10 @@ public final class OwnProfileLists {
 
     static String sortOfProvider(Object sortProvider) {
         return sortProvider == null ? null : SORT_PROVIDERS.get(sortProvider);
+    }
+
+    static boolean isPinnedSortProvider(Object sortProvider) {
+        return sortOfProvider(sortProvider) != null;
     }
 
     static void bindDataSourceWithSort(Object dataSource, String sortName) {

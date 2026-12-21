@@ -251,14 +251,15 @@ final class ChatPeople {
         }
     }
 
-    static void bindCommunity(ImageView image, String url, int fallback) {
+    /** Loads a round picture. {@link NameIcon} keeps its own default while there is none. */
+    static void bindRound(NameIcon image, String url) {
         cancelImage(image);
-        image.setImageResource(fallback);
+        image.setImageDrawable(null);
         if (url == null || url.isEmpty()) return;
         try {
-            loadImage(image, null, url, 0, fallback, true);
+            loadImage(image, null, url, 0, 0, true);
         } catch (RuntimeException | LinkageError failed) {
-            android.util.Log.w("TweakboxRecover", "Community icon unavailable", failed);
+            android.util.Log.w("TweakboxRecover", "Name icon unavailable", failed);
         }
     }
 

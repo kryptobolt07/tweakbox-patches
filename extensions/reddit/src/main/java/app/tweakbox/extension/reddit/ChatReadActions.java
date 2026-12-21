@@ -174,8 +174,33 @@ public final class ChatReadActions {
 
     private static boolean counted(Object chat) { throw new IllegalStateException(); }
 
-    public static boolean trailing(boolean original) {
-        return original && !ExtraFeatures.chatUnread();
+    /** Reddit's trailing dot, for chats it counts as unread and, by choice, chats marked unread here. */
+    public static boolean trailing(Object chat, boolean original) {
+        if (!ExtraFeatures.chatUnread()) return original;
+        try {
+            observe();
+            return ChatUnreadStyle.dot(ChatUnreadStyle.mark(), original || marked(chat));
+        } catch (RuntimeException failure) {
+            ChatSearch.logFailure("Could not display unread dot", failure);
+            return original;
+        }
+    }
+
+    /** Reddit's bold name and preview, for unread chats and chats marked unread here, or for none. */
+    public static boolean bold(Object chat, boolean original) {
+        if (!ExtraFeatures.chatUnread()) return original;
+        try {
+            observe();
+            return ChatUnreadStyle.bold(ChatUnreadStyle.bold(), original || marked(chat));
+        } catch (RuntimeException failure) {
+            ChatSearch.logFailure("Could not display unread weight", failure);
+            return original;
+        }
+    }
+
+    private static boolean marked(Object chat) {
+        SharedPreferences store = marks;
+        return store != null && store.contains(roomId(chat));
     }
 
     /** The host row inserts 5 dp between children. Borrow that and the stripe from avatar padding. */
@@ -183,7 +208,7 @@ public final class ChatReadActions {
         if (!ExtraFeatures.chatUnread()) return padding;
         try {
             observe();
-            if (counted(chat) || (marks != null && marks.contains(roomId(chat)))) {
+            if (ChatUnreadStyle.bar(ChatUnreadStyle.mark(), counted(chat) || marked(chat))) {
                 ChatUnread.render(composer);
                 return padding - ChatUnread.WIDTH - 5;
             }

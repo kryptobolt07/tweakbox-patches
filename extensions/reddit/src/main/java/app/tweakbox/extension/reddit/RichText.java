@@ -59,7 +59,7 @@ final class RichText {
         if (metadata == null) return null;
         Matcher m = MEDIA_LINE.matcher(line.trim());
         if (!m.matches()) return null;
-        JSONObject element = ArchiveMedia.mediaElement(m.group(1) != null ? m.group(1) : m.group(2), metadata);
+        JSONObject element = ArchiveGallery.mediaElement(m.group(1) != null ? m.group(1) : m.group(2), metadata);
         if (element == null) return null;
         // Reddit sends giphy and emote media inside a paragraph, and uploaded images as blocks of their own.
         String id = element.optString("id");

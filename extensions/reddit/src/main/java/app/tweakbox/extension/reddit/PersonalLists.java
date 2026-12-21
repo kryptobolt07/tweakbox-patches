@@ -142,6 +142,7 @@ final class PersonalLists {
         PersonalSearch.reset();
         SavedPages.reset();
         PersonalListPages.reset();
+        HistoryAutoRefresh.reset();
     }
 
     static String owner() { return account; }

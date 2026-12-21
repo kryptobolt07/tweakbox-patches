@@ -3,6 +3,7 @@ package app.tweakbox.extension.reddit;
 import static org.junit.Assert.*;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -29,16 +30,46 @@ public class PersonalFiltersTest {
         JSONArray options = actions.getJSONObject(1).getJSONArray("filters");
         assertFalse(options.toString().contains("Trips"));
         PersonalFilters.Selection scoped = filters.read(PANE, options);
-        assertEquals("Trips", scoped.community);
-        assertEquals("", filters.read(PersonalSearch.HIDDEN, options).community);
-        assertEquals("", new PersonalFilters().read(PANE, options).community);
+        assertEquals(Collections.singleton("Trips"), scoped.communities);
+        assertTrue(filters.read(PersonalSearch.HIDDEN, options).communities.isEmpty());
+        assertTrue(new PersonalFilters().read(PANE, options).communities.isEmpty());
         JSONArray updated = filters.bar(nav, scoped, choices);
         assertTrue(updated.getJSONObject(2).getJSONObject("presentation").getJSONArray("options")
                 .getJSONObject(1).getBoolean("isSelected"));
-        assertEquals("", filters.read(PANE, updated.getJSONObject(2).getJSONArray("behaviors")
-                .getJSONObject(0).getJSONArray("filters")).community);
-        assertEquals("Trips", filters.read(PANE, updated.getJSONObject(3).getJSONArray("behaviors")
-                .getJSONObject(1).getJSONArray("filters")).community);
+        assertTrue(filters.read(PANE, updated.getJSONObject(2).getJSONArray("behaviors")
+                .getJSONObject(0).getJSONArray("filters")).communities.isEmpty());
+        assertEquals(Collections.singleton("Trips"), filters.read(PANE, updated.getJSONObject(3).getJSONArray("behaviors")
+                .getJSONObject(1).getJSONArray("filters")).communities);
+    }
+
+    @Test public void severalNamesApplyThroughTheFirstChoiceAndKeepTheOtherFilters() throws Exception {
+        PersonalFilters filters = new PersonalFilters();
+        assertFalse(filters.prepare(PersonalFilters.COMMUNITY_AXIS, Arrays.asList("Trips")));
+        PersonalFilters.Choices choices = new PersonalFilters.Choices();
+        choices.add("Trips", "Sam");
+        choices.add("Cats", "Ana");
+        choices.add("Dogs", "Ana");
+        JSONObject nav = new JSONObject().put("behaviors", new JSONArray().put(new JSONObject()
+                .put("pane", PANE).put("telemetry", new JSONObject())));
+        JSONArray bar = filters.bar(nav, filters.read(PANE, null).change(1, "week"), choices);
+        assertTrue(filters.chosen(PersonalFilters.COMMUNITY_AXIS).isEmpty());
+        assertTrue(filters.prepare(PersonalFilters.COMMUNITY_AXIS, Arrays.asList("cats", "Trips")));
+        PersonalFilters.Selection two = filters.read(PANE, bar.getJSONObject(2).getJSONArray("behaviors")
+                .getJSONObject(0).getJSONArray("filters"));
+        assertEquals("week", two.range);
+        assertEquals(2, two.communities.size());
+        assertTrue(two.matches(row("t3_a", "IMAGE", "Cats", "Ana", NOW, false)));
+        assertFalse(two.matches(row("t3_b", "IMAGE", "Dogs", "Ana", NOW, false)));
+
+        bar = filters.bar(nav, two, choices);
+        assertEquals("2 subreddits", bar.getJSONObject(2).getJSONObject("presentation").getString("buttonText"));
+        assertTrue(filters.prepare(PersonalFilters.AUTHOR_AXIS, Arrays.asList("Ana")));
+        PersonalFilters.Selection both = filters.read(PANE, bar.getJSONObject(3).getJSONArray("behaviors")
+                .getJSONObject(0).getJSONArray("filters"));
+        assertFalse(both.matches(row("t3_c", "IMAGE", "Trips", "Sam", NOW, false)));
+        assertEquals("u/Ana", filters.bar(nav, both, choices).getJSONObject(3).getJSONObject("presentation")
+                .getString("buttonText"));
+        assertTrue(filters.prepare(PersonalFilters.COMMUNITY_AXIS, Collections.emptySet()));
     }
 
     @Test public void archiveIsLocalAndPublicRequestsDropOnlyThePrivateFilter() throws Exception {
@@ -72,7 +103,8 @@ public class PersonalFiltersTest {
                     row("t3_e", "IMAGE", "Trips", "Sam", NOW, true),
                     row("t3_f", "IMAGE", "Trips", "Sam", NOW, false));
             PersonalSessionStore.store(owner, list, rows, true);
-            PersonalFilters.Selection images = new PersonalFilters.Selection(PANE, "IMAGE", "week", "trips", "sam");
+            PersonalFilters.Selection images = new PersonalFilters.Selection(PANE, "IMAGE", "week",
+                    Collections.singleton("trips"), Collections.singleton("sam"));
             assertTrue(images.wants(false));
             assertFalse(images.wants(true));
             PersonalFilters.Selection comments = images.change(0, "COMMENT");

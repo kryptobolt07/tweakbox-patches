@@ -55,6 +55,12 @@ private object ChatAvatarInsetFingerprint : Fingerprint(
         string("chat_row_avatar"),
         opcode(Opcode.MOVE_OBJECT),
         methodCall(parameters = listOf("L", "L", "Z", "L", "L", "L", "I"), returnType = "V"),
+        // Reddit's own `peek ? false : hasUnread` boolean drives both name and preview weight.
+        fieldAccess(
+            definingClass = "Lorg/matrix/android/sdk/api/session/room/model/Membership;",
+            name = "PEEK", opcode = Opcode.SGET_OBJECT,
+        ),
+        fieldAccess(type = "Z", opcode = Opcode.IGET_BOOLEAN),
         string("chat_row_metadata"),
     ),
 )
@@ -143,12 +149,27 @@ internal fun installReadActions(message: String) {
     val item = points[4].instruction.registersUsed.first()
     check(((points[4].instruction as ReferenceInstruction).reference as MethodReference)
         .parameterTypes.first().toString() == room.definingClass)
+    val unread = points[6]
+    check((unread.fieldReference.definingClass == room.type) && unread.fieldReference != flag.fieldReference)
+    val weight = (unread.instruction as TwoRegisterInstruction).registerA
+    check(item <= 15 && weight <= 15)
+    // Insert later points first: an earlier insertion shifts every index after it. The row item register still
+    // holds the row item here, and the flag is the freshly loaded boolean of the non-peek branch.
+    avatar.method.addInstructions(unread.index + 1, """
+        invoke-static {v$item, v$weight}, $MARKS->bold(Ljava/lang/Object;Z)Z
+        move-result v$weight
+    """)
     avatar.method.addInstructions(points[1].index, """
         invoke-static {v$item, v$composerRow, v$inset}, $MARKS->leading(Ljava/lang/Object;Ljava/lang/Object;F)F
         move-result v$inset
     """)
+    // The row item is the object the summary field was read from; keep it intact until the dot flag is loaded.
+    val read = badge.instructionMatches[1].instruction as TwoRegisterInstruction
+    check(read.registerA != read.registerB)
+    val owner = badge.method.findFreeRegister(flag.index + 1, read.registerB, value)
     badge.method.addInstructions(flag.index + 1, """
-        invoke-static {v$value}, $MARKS->trailing(Z)Z
+        move-object/from16 v$owner, v${read.registerB}
+        invoke-static {v$owner, v$value}, $MARKS->trailing(Ljava/lang/Object;Z)Z
         move-result v$value
     """)
     // At the start of Reddit's message column, after its optional day separator.

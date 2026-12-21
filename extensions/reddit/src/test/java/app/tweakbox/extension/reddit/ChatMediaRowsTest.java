@@ -16,30 +16,44 @@ public class ChatMediaRowsTest {
         return new ChatSearchIndex.Match(photo, 0, Collections.emptyList());
     }
 
-    @Test public void recycledBlocksLevelGentlyWithoutDistortingAspectRatios() {
+    @Test public void picturesKeepTheirHeightsAndFillTheShorterColumn() {
         int[] heights = {100, 202, 120, 193, 162};
+        int[] original = heights.clone();
         int[] tops = new int[5];
         boolean[] first = new boolean[5];
-        int height = ChatMediaRows.arrange(heights, tops, first, 5, ChatMediaRows.GAP_DP, true);
+        int gap = ChatMediaRows.ROW_GAP_DP;
+        int height = ChatMediaRows.arrange(heights, tops, first, 5, gap);
+        org.junit.Assert.assertArrayEquals(original, heights);
         int[] bottoms = {0, 0};
         for (int i = 0; i < heights.length; i++) {
             int column = first[i] ? 0 : 1;
             assertEquals(bottoms[column], tops[i]);
-            bottoms[column] += heights[i] + ChatMediaRows.GAP_DP;
+            bottoms[column] += heights[i] + gap;
         }
-        assertEquals(height, bottoms[0]);
-        assertEquals(height, bottoms[1]);
-
-        // Extreme column mismatch caps per-tile shift to ±15% so wide tiles are never turned into squares.
-        int[] mismatched = {90, 280, 90, 280};
-        ChatMediaRows.arrange(mismatched, tops, first, 4, ChatMediaRows.GAP_DP, true);
-        assertTrue(mismatched[0] <= 104);
-        assertTrue(mismatched[1] >= 238);
-
+        assertEquals(height, Math.max(bottoms[0], bottoms[1]));
         int[] tail = {90, 240};
-        assertEquals(240 + ChatMediaRows.GAP_DP, ChatMediaRows.arrange(tail, tops, first, 2, ChatMediaRows.GAP_DP, false));
-        assertEquals(90, tail[0]);
-        assertEquals(90 + ChatMediaRows.GAP_DP, ChatMediaRows.arrange(tail, tops, first, 1, ChatMediaRows.GAP_DP, false));
+        assertEquals(240 + gap, ChatMediaRows.arrange(tail, tops, first, 2, gap));
+        assertEquals(90 + gap, ChatMediaRows.arrange(tail, tops, first, 1, gap));
+    }
+
+    @Test public void tallScreenshotsShowWholeUpToTheCapThenTheirTop() {
+        // A 20:9 phone screenshot fits whole, as in Reddit Search; nothing is cut to level the columns.
+        assertEquals(Math.round(160 * 2400f / 1080), ChatMediaRows.height(160, 1080, 2400));
+        assertFalse(ChatMediaRows.isTall(1080, 2400));
+        // A long scrolling screenshot is capped and keeps its top.
+        assertEquals(Math.round(160 * ChatMediaRows.TALL_RATIO), ChatMediaRows.height(160, 1080, 6000));
+        assertTrue(ChatMediaRows.isTall(1080, 6000));
+    }
+
+    @Test public void labelChoicesShowSenderAboveAndMessageBelow() {
+        assertFalse(ChatMediaRows.sender(ChatMediaRows.LABEL_NONE));
+        assertFalse(ChatMediaRows.message(ChatMediaRows.LABEL_NONE));
+        assertTrue(ChatMediaRows.message(ChatMediaRows.LABEL_MESSAGE));
+        assertFalse(ChatMediaRows.sender(ChatMediaRows.LABEL_MESSAGE));
+        assertTrue(ChatMediaRows.sender(ChatMediaRows.LABEL_SENDER));
+        assertFalse(ChatMediaRows.message(ChatMediaRows.LABEL_SENDER));
+        assertTrue(ChatMediaRows.sender(ChatMediaRows.LABEL_BOTH));
+        assertTrue(ChatMediaRows.message(ChatMediaRows.LABEL_BOTH));
     }
 
     @Test public void ultraWideImagesSpanFullWidthAndExtremeStripsFitInside() {
@@ -62,8 +76,8 @@ public class ChatMediaRowsTest {
         assertEquals(72, h8);
         assertTrue(ChatMediaRows.fitInside(328, h8, 1600, 200));
 
-        // Tall portrait screenshot stays CENTER_CROP.
-        assertFalse(ChatMediaRows.fitInside(158, 281, 1080, 3200));
+        // Tall portrait screenshot is never fitted inside with side bars.
+        assertFalse(ChatMediaRows.fitInside(158, 379, 1080, 3200));
 
         // Wide image flushes the preceding 2-column block and occupies its own full-width row.
         List<ChatSearchIndex.Match> mixed = Arrays.asList(
@@ -74,7 +88,6 @@ public class ChatMediaRowsTest {
         List<ChatMediaRows.Row<ChatSearchIndex.Match>> rows = ChatMediaRows.masonry(mixed);
         assertEquals(3, rows.size());
         assertFalse(rows.get(0).wide);
-        assertTrue(rows.get(0).level);
         assertEquals(2, rows.get(0).cells.size());
         assertTrue(rows.get(1).wide);
         assertEquals(1, rows.get(1).cells.size());
@@ -115,9 +128,13 @@ public class ChatMediaRowsTest {
     @Test public void stableTwoColumnRowsAndPartialTail() {
         ChatSearchIndex.Match match = mediaMatch("id", 640, 480);
         List<ChatMediaRows.Row<ChatSearchIndex.Match>> rows = ChatMediaRows.masonry(Collections.nCopies(7, match));
+        assertEquals(1, rows.size());
+        assertEquals(7, rows.get(0).cells.size());
+        rows = ChatMediaRows.masonry(Collections.nCopies(15, match));
         assertEquals(2, rows.size());
-        assertEquals(4, rows.get(0).cells.size());
-        assertEquals(3, rows.get(1).cells.size());
+        // Blocks end where columns are level and never strand a lone picture.
+        assertEquals(0, rows.get(0).cells.size() % 2);
+        assertTrue(rows.get(1).cells.size() > 1);
         assertTrue(ChatMediaRows.masonry(Collections.emptyList()).isEmpty());
         assertEquals("trip\nfile.jpg", ChatMediaRows.overlay("trip", "old caption\nfile.jpg"));
         assertEquals("new caption", ChatMediaRows.overlay("new caption", "old caption"));
@@ -125,7 +142,7 @@ public class ChatMediaRowsTest {
         assertEquals(90, ChatMediaRows.height(160, 1920, 1080));
         assertEquals(240, ChatMediaRows.height(160, 2, 3));
         assertEquals("file.jpg", ChatMediaRows.caption("caption\nfile.jpg", "sender"));
-        assertEquals(496, ChatMediaRows.size(1000, ChatMediaRows.GAP_DP));
-        assertEquals(1, ChatMediaRows.size(0, ChatMediaRows.GAP_DP));
+        assertEquals(494, ChatMediaRows.size(1000, ChatMediaRows.GUTTER_DP));
+        assertEquals(1, ChatMediaRows.size(0, ChatMediaRows.GUTTER_DP));
     }
 }

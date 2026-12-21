@@ -37,7 +37,11 @@ final class ChatUnread {
         View view = new View(context);
         GradientDrawable bar = new GradientDrawable();
         bar.setColor(ChatSearchUi.accent(context));
-        bar.setCornerRadius(dp(context, WIDTH) / 2f);
+        // Flush with the screen edge: square on the outer side, rounded on the side facing the row.
+        float round = dp(context, WIDTH);
+        boolean rtl = context.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        float start = rtl ? round : 0f, end = rtl ? 0f : round;
+        bar.setCornerRadii(new float[]{start, start, end, end, end, end, start, start});
         view.setBackground(bar);
         view.setContentDescription(context.getString(ChatSearchUi.string(context, "status_unread")));
         view.setLayoutParams(new ViewGroup.LayoutParams(dp(context, WIDTH), dp(context, HEIGHT)));

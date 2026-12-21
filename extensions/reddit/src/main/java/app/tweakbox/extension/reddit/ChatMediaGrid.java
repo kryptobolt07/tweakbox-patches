@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,19 +20,21 @@ import android.widget.TextView;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 
-/** A recycled masonry block. Only the picture flexes when adjacent columns need levelling. */
+/**
+ * A recycled block of one day's media in two columns, like Reddit Search's Media tab. Each picture keeps its own
+ * proportions. The sender sits above the picture and the message below it, as chosen in settings.
+ */
 final class ChatMediaGrid extends ViewGroup {
     private final Object session;
     private final ChatSearchRows.Callback callback;
     private final LongFunction<String> date;
     private final Function<ChatSearchIndex.Message, CharSequence> author;
     private final Function<ChatSearchIndex.Message, String> portrait;
-    private final int gap, minWide, details, quality;
+    private final int gutter, rowGap, minWide, labels, quality;
     private final int[] heights = new int[ChatMediaRows.BATCH], tops = new int[ChatMediaRows.BATCH];
-    private final int[] infoHeights = new int[ChatMediaRows.BATCH];
     private final boolean[] first = new boolean[ChatMediaRows.BATCH];
     private int count;
-    private boolean wide, level;
+    private boolean wide;
 
     ChatMediaGrid(Context context, Object session, ChatSearchRows.Callback callback,
                   LongFunction<String> date, Function<ChatSearchIndex.Message, CharSequence> author,
@@ -42,17 +45,18 @@ final class ChatMediaGrid extends ViewGroup {
         this.date = date;
         this.author = author;
         this.portrait = portrait;
-        gap = dp(context, ChatMediaRows.GAP_DP);
+        gutter = dp(context, ChatMediaRows.GUTTER_DP);
+        rowGap = dp(context, ChatMediaRows.ROW_GAP_DP);
         minWide = dp(context, ChatMediaRows.MIN_WIDE_DP);
-        details = ChatPreferences.media(context, ChatPreferences.MEDIA_DETAILS);
+        labels = ChatPreferences.media(context, ChatPreferences.MEDIA_LABELS);
         quality = ChatPreferences.media(context, ChatPreferences.MEDIA_QUALITY);
-        setPaddingRelative(dp(context, 16), 0, dp(context, 16), 0);
+        int side = dp(context, ChatMediaRows.SIDE_DP);
+        setPaddingRelative(side, 0, side, 0);
     }
 
     void bind(ChatMediaRows.Row<ChatSearchIndex.Match> row) {
         count = row == null ? 0 : row.cells.size();
         wide = row != null && row.wide;
-        level = row != null && row.level;
         int size = dp(getContext(), ChatMediaRows.previewDp(quality, wide));
         while (getChildCount() < count) addView(new Card(getContext()));
         for (int i = 0; i < getChildCount(); i++) {
@@ -68,25 +72,22 @@ final class ChatMediaGrid extends ViewGroup {
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         int width = MeasureSpec.getSize(widthSpec);
         int inner = Math.max(1, width - getPaddingLeft() - getPaddingRight());
-        int w = wide ? inner : ChatMediaRows.size(inner, gap);
+        int w = wide ? inner : ChatMediaRows.size(inner, gutter);
+        int open = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
         for (int i = 0; i < count; i++) {
             Card card = (Card) getChildAt(i);
-            card.info.measure(exact(w), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
             card.resolveMediaSize();
-            infoHeights[i] = card.info.getMeasuredHeight();
-            heights[i] = infoHeights[i] + (wide
-                    ? ChatMediaRows.wideHeight(w, minWide, card.mw, card.mh)
-                    : ChatMediaRows.height(w, card.mw, card.mh));
-        }
-        int height = ChatMediaRows.arrange(heights, tops, first, count, gap, level, infoHeights);
-        for (int i = 0; i < count; i++) {
-            Card card = (Card) getChildAt(i);
-            int h = Math.max(1, heights[i] - infoHeights[i]);
+            int h = wide ? ChatMediaRows.wideHeight(w, minWide, card.mw, card.mh)
+                    : ChatMediaRows.height(w, card.mw, card.mh);
             card.photo.getLayoutParams().height = h;
-            card.image.setScaleType(card.sticker || ChatMediaRows.fitInside(w, h, card.mw, card.mh)
-                    ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP);
-            card.measure(exact(w), exact(heights[i]));
+            card.image.place(card.sticker || ChatMediaRows.fitInside(w, h, card.mw, card.mh)
+                    ? ImageView.ScaleType.FIT_CENTER
+                    : ChatMediaRows.isTall(card.mw, card.mh) ? ImageView.ScaleType.MATRIX
+                    : ImageView.ScaleType.CENTER_CROP);
+            card.measure(exact(w), open);
+            heights[i] = card.getMeasuredHeight();
         }
+        int height = ChatMediaRows.arrange(heights, tops, first, count, rowGap);
         setMeasuredDimension(width, height);
     }
 
@@ -102,10 +103,10 @@ final class ChatMediaGrid extends ViewGroup {
 
     private final class Card extends LinearLayout {
         final FrameLayout photo;
-        final LinearLayout info;
         final ChatSkeletons.MediaImageView image;
         final GradientDrawable surface, border = new GradientDrawable();
-        final TextView badge, stamp;
+        final TextView badge;
+        LinearLayout byline;
         ChatAvatarView avatar;
         TextView name, message;
         ChatSearchIndex.Match match;
@@ -119,6 +120,23 @@ final class ChatMediaGrid extends ViewGroup {
             setForeground(c.getDrawable(attribute(c, android.R.attr.selectableItemBackground)));
             setOnClickListener(v -> { if (match != null) callback.onMediaClick(match); });
             if (Diagnostics.RECORDING) Diagnostics.watch(this, "results.media");
+
+            if (ChatMediaRows.sender(labels)) {
+                byline = new LinearLayout(c);
+                byline.setGravity(Gravity.CENTER_VERTICAL);
+                byline.setPadding(0, 0, 0, dp(c, 6));
+                avatar = ChatPeople.createAvatarView(c);
+                byline.addView(avatar, dp(c, ChatAvatarView.ROW_WIDTH_DP / 2), dp(c, ChatAvatarView.ROW_HEIGHT_DP / 2));
+                name = text(c, "Body.Small");
+                name.setTextColor(color(c, "rdt_body_text_color"));
+                name.setTypeface(name.getTypeface(), Typeface.BOLD);
+                name.setSingleLine();
+                name.setEllipsize(TextUtils.TruncateAt.END);
+                name.setPaddingRelative(dp(c, 6), 0, 0, 0);
+                byline.addView(name, new LayoutParams(0, -2, 1));
+                addView(byline, new LayoutParams(-1, -2));
+            }
+
             photo = new FrameLayout(c);
             surface = ChatPeople.createMediaSkeleton(c, 12);
             border.setCornerRadius(dp(c, 12));
@@ -145,36 +163,17 @@ final class ChatMediaGrid extends ViewGroup {
             int inset = dp(c, 6);
             bp.setMargins(inset, inset, inset, inset);
             photo.addView(badge, bp);
+            addView(photo, new LayoutParams(-1, 1));
 
-            info = new LinearLayout(c);
-            info.setOrientation(VERTICAL);
-            info.setPadding(0, details == 1 ? 0 : inset, 0, details == 1 ? inset : 0);
-            LinearLayout line = new LinearLayout(c);
-            line.setGravity(Gravity.CENTER_VERTICAL);
-            info.addView(line, -1, -2);
-            stamp = label(c, "Meta", 1);
-            stamp.setTextColor(color(c, "rdt_meta_text_color"));
-            if (details != 0) {
-                avatar = ChatPeople.createAvatarView(c);
-                line.addView(avatar, dp(c, ChatAvatarView.ROW_WIDTH_DP / 2), dp(c, ChatAvatarView.ROW_HEIGHT_DP / 2));
-                name = label(c, "Meta", 1);
-                name.setTypeface(name.getTypeface(), Typeface.BOLD);
-                name.setPaddingRelative(inset, 0, inset, 0);
-                line.addView(name, new LayoutParams(0, -2, 1));
-                message = label(c, "Body", 2);
-                info.addView(message, -1, -2);
+            if (ChatMediaRows.message(labels)) {
+                message = text(c, "Body");
+                message.setTextColor(color(c, "rdt_body_text_color"));
+                message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                message.setMaxLines(2);
+                message.setEllipsize(TextUtils.TruncateAt.END);
+                message.setPadding(0, dp(c, 6), 0, 0);
+                addView(message, new LayoutParams(-1, -2));
             }
-            line.addView(stamp, -2, -2);
-            addView(photo, -1, 1);
-            addView(info, details == 1 ? 0 : 1, new LayoutParams(-1, -2));
-        }
-
-        private TextView label(Context c, String style, int lines) {
-            TextView label = text(c, style);
-            label.setTextColor(color(c, "rdt_body_text_color"));
-            label.setEllipsize(TextUtils.TruncateAt.END);
-            label.setMaxLines(lines);
-            return label;
         }
 
         void resolveMediaSize() {
@@ -193,14 +192,10 @@ final class ChatMediaGrid extends ViewGroup {
             setVisibility(VISIBLE);
             ChatSearchIndex.Message m = next.message;
             Context c = getContext();
-            String day = date.apply(m.timestamp);
-            stamp.setText(day);
             CharSequence sender = author.apply(m);
-            String caption = details == 0 ? ChatMediaRows.caption(m.body, "") : ChatMediaRows.message(m.body);
-            if (details != 0) {
+            String caption = ChatMediaRows.message(m.body);
+            if (name != null) {
                 name.setText(sender);
-                message.setText(caption);
-                message.setVisibility(caption.isEmpty() ? GONE : VISIBLE);
                 String url = portrait.apply(m);
                 if (url == null) url = "";
                 if (!url.equals(boundAvatar)) {
@@ -208,7 +203,12 @@ final class ChatMediaGrid extends ViewGroup {
                     ChatPeople.bindAvatar(avatar, session, url, false);
                 }
             }
-            setContentDescription(sender + ", " + day + ", " + c.getString(string(c, m.isGif() ? "gif" : "image"))
+            if (message != null) {
+                message.setText(caption);
+                message.setVisibility(caption.isEmpty() ? GONE : VISIBLE);
+            }
+            setContentDescription(sender + ", " + date.apply(m.timestamp) + ", "
+                    + c.getString(string(c, m.isGif() ? "gif" : "image"))
                     + (caption.isEmpty() ? "" : ", " + caption));
             sticker = "sticker".equals(m.media);
             photo.setBackground(sticker ? null : surface);

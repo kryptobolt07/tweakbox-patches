@@ -3,22 +3,41 @@ package app.tweakbox.extension.reddit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.ToIntFunction;
 
-/** Reddit Search's two-column media layout. Ultra-wide images span full width; a lone last normal item keeps one column. */
+/**
+ * Reddit Search's two-column media layout, grouped by day like Messages. Pictures keep their own proportions: nothing
+ * is stretched or cropped to level the columns. Ultra-wide images span full width; very tall ones show their top.
+ */
 final class ChatMediaRows {
-    static final int GAP_DP = 8;
-    static final int TOP_PAD_DP = 8;
+    static final int GUTTER_DP = 12;
+    static final int ROW_GAP_DP = 16;
+    static final int SIDE_DP = 16;
     static final int MIN_WIDE_DP = 72;
     static final int MOST = 2;
-    static final int BATCH = 6;
+    /** Most pictures in one recycled block. Blocks end where both columns are nearly level. */
+    static final int BATCH = 12;
+    private static final int MIN_BATCH = 6;
     /** Images at least this wide relative to height span both columns instead of being squashed into half width. */
     static final float WIDE_RATIO = 2.2f;
-    private static final float MAX_LEVEL_FRACTION = 0.15f;
+    /** Taller pictures than this (height / width) keep their top and lose the rest, like a long screenshot. */
+    static final float TALL_RATIO = 2.4f;
     private static final float FIT_INSIDE_RATIO = 1.35f;
     private static final float RATIO_DRIFT = 1.15f;
 
+    /** What each picture shows besides itself. Stored. Append only. */
+    static final int LABEL_NONE = 0, LABEL_MESSAGE = 1, LABEL_SENDER = 2, LABEL_BOTH = 3;
+
+    static boolean sender(int labels) { return labels == LABEL_SENDER || labels == LABEL_BOTH; }
+    static boolean message(int labels) { return labels == LABEL_MESSAGE || labels == LABEL_BOTH; }
+
     static boolean isWide(int w, int h) {
         return w > 0 && h > 0 && (float) w / h >= WIDE_RATIO;
+    }
+
+    /** True when the picture is taller than its box can show, so it is aligned to the top instead of the centre. */
+    static boolean isTall(int w, int h) {
+        return w > 0 && h > 0 && (float) h / w > TALL_RATIO;
     }
 
     /** True when decoded bitmap dimensions disagree with metadata (missing, EXIF-rotated, or bad server size). */
@@ -56,7 +75,7 @@ final class ChatMediaRows {
 
     static int height(int width, int w, int h) {
         if (w <= 0 || h <= 0) return width;
-        return Math.max(1, Math.round(width * Math.max(1f / WIDE_RATIO, Math.min(16f / 9f, (float) h / w))));
+        return Math.max(1, Math.round(width * Math.max(1f / WIDE_RATIO, Math.min(TALL_RATIO, (float) h / w))));
     }
 
     /** Full-width height for very wide, short images: follows natural ratio down to a tappable minimum height. */
@@ -115,27 +134,30 @@ final class ChatMediaRows {
 
     static final class Row<T> {
         final List<T> cells;
-        final boolean level;
         final boolean wide;
 
-        Row(List<T> items, boolean level) { this(items, level, false); }
-
-        Row(List<T> items, boolean level, boolean wide) {
+        Row(List<T> items, boolean wide) {
             cells = new ArrayList<>(items);
-            this.level = level;
             this.wide = wide;
         }
     }
 
-    // Finish near a level pair of columns so recycling boundaries do not leave a tile-sized blank;
-    // promote ultra-wide images to their own full-width row.
     static List<Row<ChatSearchIndex.Match>> masonry(List<ChatSearchIndex.Match> items) {
+        return masonry(items, match -> 0);
+    }
+
+    /**
+     * Splits one day's pictures into recycled blocks. Ultra-wide images get a row of their own. Other blocks end
+     * where the two columns are closest to level, estimated with each picture's labels ({@code labelDp}).
+     */
+    static List<Row<ChatSearchIndex.Match>> masonry(List<ChatSearchIndex.Match> items,
+                                                    ToIntFunction<ChatSearchIndex.Match> labelDp) {
         List<Row<ChatSearchIndex.Match>> rows = new ArrayList<>();
         int size = items.size();
         for (int at = 0; at < size;) {
             ChatSearchIndex.Message head = items.get(at).message;
             if (isWide(head.mediaWidth, head.mediaHeight)) {
-                rows.add(new Row<>(Collections.singletonList(items.get(at)), false, true));
+                rows.add(new Row<>(Collections.singletonList(items.get(at)), true));
                 at++;
                 continue;
             }
@@ -146,60 +168,39 @@ final class ChatMediaRows {
                 runEnd++;
             }
             while (at < runEnd) {
-                int remaining = runEnd - at;
-                int count = Math.min(BATCH, remaining);
+                int count = Math.min(BATCH, runEnd - at);
                 if (at + count < runEnd) {
                     int left = 0, right = 0, best = Integer.MAX_VALUE;
                     for (int n = 1; n <= BATCH; n++) {
-                        ChatSearchIndex.Message msg = items.get(at + n - 1).message;
-                        int tile = height(160, msg.mediaWidth, msg.mediaHeight) + GAP_DP;
+                        ChatSearchIndex.Match match = items.get(at + n - 1);
+                        int tile = height(160, match.message.mediaWidth, match.message.mediaHeight)
+                                + labelDp.applyAsInt(match) + ROW_GAP_DP;
                         if (left <= right) left += tile;
                         else right += tile;
                         int gap = Math.abs(left - right);
-                        if (n >= 4 && gap <= best && at + n != runEnd - 1) {
+                        // Never leave a lone picture for the next block.
+                        if (n >= MIN_BATCH && gap <= best && at + n != runEnd - 1) {
                             best = gap;
                             count = n;
                         }
                     }
                 }
-                rows.add(new Row<>(items.subList(at, at + count), at + count < size, false));
+                rows.add(new Row<>(items.subList(at, at + count), false));
                 at += count;
             }
         }
         return rows;
     }
 
-    /** Level adjacent recycled blocks gently (capped at ±15% per tile) so aspect ratios stay faithful. */
-    static int arrange(int[] heights, int[] tops, boolean[] first, int count, int gap, boolean level) {
-        return arrange(heights, tops, first, count, gap, level, null);
-    }
-
-    static int arrange(int[] heights, int[] tops, boolean[] first, int count, int gap, boolean level, int[] info) {
-        int left = 0, right = 0, n = 0;
+    /** Places each picture in the shorter column. Heights stay as measured. Returns the block height. */
+    static int arrange(int[] heights, int[] tops, boolean[] first, int count, int gap) {
+        int left = 0, right = 0;
         for (int i = 0; i < count; i++) {
             first[i] = left <= right;
             if (first[i]) {
-                left += heights[i] + gap;
-                n++;
-            } else right += heights[i] + gap;
-        }
-        int mid = (left + right) / 2;
-        int a = level && right > 0 ? mid - left : 0;
-        int b = level && right > 0 ? mid - right : 0;
-        left = right = 0;
-        int m = count - n;
-        for (int i = 0; i < count; i++) {
-            int rawShift = first[i] ? a / n-- : b / m--;
-            int image = heights[i] - (info == null ? 0 : info[i]);
-            int cap = Math.max(1, Math.round(image * MAX_LEVEL_FRACTION));
-            int shift = Math.max(-cap, Math.min(cap, rawShift));
-            heights[i] = Math.max(1, heights[i] + shift);
-            if (first[i]) {
-                a -= shift;
                 tops[i] = left;
                 left += heights[i] + gap;
             } else {
-                b -= shift;
                 tops[i] = right;
                 right += heights[i] + gap;
             }
