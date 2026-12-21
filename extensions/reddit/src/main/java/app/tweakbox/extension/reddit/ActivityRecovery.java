@@ -234,6 +234,56 @@ final class ActivityRecovery {
         return (community ? "r/" : "u/") + name.toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * Handles live profile and community headers inline without queuing on {@link RecoveryInterceptor}'s worker pool.
+     * Returns {@code true} when the reply is a live header that needs no archive lookup or response mutation.
+     */
+    boolean handleLiveHeaderInline(String op, JSONObject vars, JSONObject data) {
+        if (feed(op) || data == null) return false;
+        String name = name(op, vars);
+        if (name == null) return true;
+        final boolean community = SUB.equals(op);
+        String field = community ? "subredditInfoByName" : "redditorInfoByName";
+        if (!data.has(field)) return true;
+        String key = key(name, community);
+        ActivityFilters.recordScope(name, community);
+        final boolean recover = community
+                ? ExtraFeatures.archive() && ExtraFeatures.read(ExtraFeatures.COMMUNITIES)
+                : ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES);
+        if (!recover) return true;
+        JSONObject node = data.optJSONObject(field);
+        if (node == null) {
+            scopes.remove(key);
+            return true;
+        }
+        if (community ? ActivityHeaders.closed(node) : ActivityHeaders.missingAccount(node)) {
+            return false;
+        }
+        scopes.remove(key);
+        if (!community) {
+            String id = node.optString("id");
+            if (id.matches("t2_[a-z0-9]{1,13}")) {
+                ActivityIndex index = index(name);
+                if (index.accountId != null && !id.equals(index.accountId)) {
+                    indexes.remove(key);
+                    index = index(name);
+                }
+                index.accountId = id;
+                index.filtered = node.optBoolean("isProfileContentFiltered");
+                if (node.optBoolean("isBlocked")) blockedByViewer.put(key, Boolean.TRUE);
+                else blockedByViewer.remove(key);
+                index.unavailable = false;
+                if ("Redditor".equals(node.optString("__typename"))
+                        && node.optBoolean("isProfileContentFiltered")
+                        && name.equalsIgnoreCase(node.optString("name"))
+                        && !node.optBoolean("isBlocked")) {
+                    scopes.put(key, new Scope(id, false, true));
+                }
+            }
+        }
+        return true;
+    }
+
     boolean apply(Archive archive, String op, JSONObject vars, JSONObject data) throws Exception {
         String name = name(op, vars);
         if (name == null || data == null || !data.has(feed(op) ? parent(op)

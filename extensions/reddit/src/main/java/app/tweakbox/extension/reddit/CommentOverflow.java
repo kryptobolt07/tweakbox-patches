@@ -15,7 +15,7 @@ import java.util.List;
 final class CommentOverflow {
     private CommentOverflow() {}
 
-    static void showOverflowSheet(CardModel model, Runnable openThread, Runnable openCommunity) {
+    static void showOverflowSheet(CommentCardModel model, Runnable openThread, Runnable openCommunity) {
         if (model == null) return;
         Activity activity = currentActivity();
         if (activity == null) return;

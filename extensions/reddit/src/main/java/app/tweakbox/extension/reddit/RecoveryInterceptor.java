@@ -254,6 +254,9 @@ final class RecoveryInterceptor implements Interceptor {
                 final JSONObject vars = variables;
                 final JSONObject data = reply.optJSONObject("data");
                 if (Diagnostics.RECORDING) Diagnostics.event("Feed " + op + " after=" + (vars != null && !vars.isNull("after")));
+                if (!ActivityRecovery.feed(op) && archive.activity.handleLiveHeaderInline(op, vars, data)) {
+                    return original;
+                }
                 AuthorIcons icons = AuthorIcons.forRequest(chain, request);
                 Future<Boolean> work = WORK.submit(() -> icons.run(() -> archive == Archive.session()
                         && ActivityRecovery.enabled(op) && archive.activity.apply(archive, op, vars, data)));

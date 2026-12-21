@@ -154,8 +154,11 @@
     <string name="tweakbox_reddit_settings_media_labels">Show with media</string>
     <string name="tweakbox_reddit_settings_media_none">Nothing</string>
     <string name="tweakbox_reddit_settings_media_message">Message</string>
-    <string name="tweakbox_reddit_settings_media_sender">Sender</string>
-    <string name="tweakbox_reddit_settings_media_both">Sender and message</string>
+    <string name="tweakbox_reddit_settings_media_sender">Name</string>
+    <string name="tweakbox_reddit_settings_media_both">Name and message</string>
+    <string name="tweakbox_reddit_settings_media_identity">Show name of</string>
+    <string name="tweakbox_reddit_settings_media_chat">Chat</string>
+    <string name="tweakbox_reddit_settings_media_identity_sender">Sender</string>
     <string name="tweakbox_reddit_settings_media_quality">Media quality</string>
     <string name="tweakbox_reddit_settings_media_standard">Standard</string>
     <string name="tweakbox_reddit_settings_media_saver">Data saver</string>

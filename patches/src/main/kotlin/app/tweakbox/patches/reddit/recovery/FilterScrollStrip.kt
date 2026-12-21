@@ -87,7 +87,17 @@ internal fun installScrollRow(composer: String) {
         "Feed options bar ends differently"
     }
     val composerEnd = (ended as FiveRegisterInstruction).registerC
+    val selectedTabReg = (insns[row] as FiveRegisterInstruction).registerC
+    check(selectedTabReg <= 15 && row < done) { "Feed options tab index register unsupported" }
     bar.addInstructions(done, "invoke-static {v$composerEnd}, $PILLS->feedBarLine(Ljava/lang/Object;)V")
+    // Suppress ScrollableTabRow selected-index auto-scroll on profile Posts so pill 0 never clips on the left.
+    bar.addInstructions(
+        row,
+        """
+            invoke-static {v$selectedTabReg}, $PILLS->postsTabIndex(I)I
+            move-result v$selectedTabReg
+        """.trimIndent(),
+    )
     bar.addInstructions(
         0,
         "invoke-static/range {p4 .. p6}, $PILLS->feedBar(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",

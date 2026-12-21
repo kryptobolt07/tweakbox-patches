@@ -28,8 +28,7 @@ final class ChatMediaGrid extends ViewGroup {
     private final Object session;
     private final ChatSearchRows.Callback callback;
     private final LongFunction<String> date;
-    private final Function<ChatSearchIndex.Message, CharSequence> author;
-    private final Function<ChatSearchIndex.Message, String> portrait;
+    private final Function<ChatSearchIndex.Message, ChatMediaRows.Identity> identity;
     private final int gutter, rowGap, minWide, labels, quality;
     private final int[] heights = new int[ChatMediaRows.BATCH], tops = new int[ChatMediaRows.BATCH];
     private final boolean[] first = new boolean[ChatMediaRows.BATCH];
@@ -37,14 +36,12 @@ final class ChatMediaGrid extends ViewGroup {
     private boolean wide;
 
     ChatMediaGrid(Context context, Object session, ChatSearchRows.Callback callback,
-                  LongFunction<String> date, Function<ChatSearchIndex.Message, CharSequence> author,
-                  Function<ChatSearchIndex.Message, String> portrait) {
+                  LongFunction<String> date, Function<ChatSearchIndex.Message, ChatMediaRows.Identity> identity) {
         super(context);
         this.session = session;
         this.callback = callback;
         this.date = date;
-        this.author = author;
-        this.portrait = portrait;
+        this.identity = identity;
         gutter = dp(context, ChatMediaRows.GUTTER_DP);
         rowGap = dp(context, ChatMediaRows.ROW_GAP_DP);
         minWide = dp(context, ChatMediaRows.MIN_WIDE_DP);
@@ -192,22 +189,22 @@ final class ChatMediaGrid extends ViewGroup {
             setVisibility(VISIBLE);
             ChatSearchIndex.Message m = next.message;
             Context c = getContext();
-            CharSequence sender = author.apply(m);
+            ChatMediaRows.Identity who = identity.apply(m);
+            CharSequence displayName = ChatPreview.name(c, who.name, who.gone);
             String caption = ChatMediaRows.message(m.body);
             if (name != null) {
-                name.setText(sender);
-                String url = portrait.apply(m);
-                if (url == null) url = "";
-                if (!url.equals(boundAvatar)) {
-                    boundAvatar = url;
-                    ChatPeople.bindAvatar(avatar, session, url, false);
+                name.setText(displayName);
+                String avatarKey = (who.group ? "G:" : "U:") + who.avatar;
+                if (!avatarKey.equals(boundAvatar)) {
+                    boundAvatar = avatarKey;
+                    ChatPeople.bindAvatar(avatar, session, who.avatar, who.group);
                 }
             }
             if (message != null) {
                 message.setText(caption);
                 message.setVisibility(caption.isEmpty() ? GONE : VISIBLE);
             }
-            setContentDescription(sender + ", " + date.apply(m.timestamp) + ", "
+            setContentDescription(displayName + ", " + date.apply(m.timestamp) + ", "
                     + c.getString(string(c, m.isGif() ? "gif" : "image"))
                     + (caption.isEmpty() ? "" : ", " + caption));
             sticker = "sticker".equals(m.media);

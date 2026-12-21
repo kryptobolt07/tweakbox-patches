@@ -145,4 +145,67 @@ public class ChatMediaRowsTest {
         assertEquals(494, ChatMediaRows.size(1000, ChatMediaRows.GUTTER_DP));
         assertEquals(1, ChatMediaRows.size(0, ChatMediaRows.GUTTER_DP));
     }
+
+    @Test public void mediaIdentityDefaultsToConversationAndSupportsSenderOverride() {
+        ChatPeople.Member dmRoom = new ChatPeople.Member("!dm:r", "alex", "https://img/alex.png", 0, true, false);
+        ChatPeople.Member goneDm = ChatPeople.Member.person("!gone:r", "old_user", "", true);
+        ChatPeople.Member groupRoom = new ChatPeople.Member("!grp:r", "Weekend Crew", "https://img/group.png", 0, true, true);
+
+        ChatSearchIndex.Message selfDm = new ChatSearchIndex.Message("$1", "@me:r", "kryptobolt", 10L, "pic",
+                "https://img/me.png", "!dm:r", "alex", "image", "mxc://1", 400, 300, false);
+        ChatSearchIndex.Message peerDm = new ChatSearchIndex.Message("$2", "@alex:r", "alex", 11L, "pic",
+                "https://img/alex.png", "!dm:r", "alex", "image", "mxc://2", 400, 300, false);
+        ChatSearchIndex.Message selfGroup = new ChatSearchIndex.Message("$3", "@me:r", "kryptobolt", 12L, "pic",
+                "https://img/me.png", "!grp:r", "Weekend Crew", "image", "mxc://3", 400, 300, false);
+        ChatSearchIndex.Message peerGroup = new ChatSearchIndex.Message("$4", "@sam:r", "sam", 13L, "pic",
+                "https://img/sam.png", "!grp:r", "Weekend Crew", "image", "mxc://4", 400, 300, false);
+
+        // Chat mode (default): outgoing 1:1 DM shows partner, not self.
+        ChatMediaRows.Identity outDmChat = ChatMediaRows.resolveIdentity(
+                selfDm, dmRoom, "@me:r", ChatMediaRows.IDENTITY_CHAT, "kryptobolt", "https://img/me.png");
+        assertEquals("alex", outDmChat.name);
+        assertEquals("https://img/alex.png", outDmChat.avatar);
+        assertFalse(outDmChat.group);
+        assertFalse(outDmChat.gone);
+
+        // Chat mode: deleted partner preserves gone flag.
+        ChatMediaRows.Identity goneId = ChatMediaRows.resolveIdentity(
+                selfDm, goneDm, "@me:r", ChatMediaRows.IDENTITY_CHAT, "kryptobolt", "https://img/me.png");
+        assertEquals("old_user", goneId.name);
+        assertEquals("", goneId.avatar);
+        assertTrue(goneId.gone);
+
+        // Chat mode: group media shows group name and group avatar regardless of sender.
+        ChatMediaRows.Identity outGrpChat = ChatMediaRows.resolveIdentity(
+                selfGroup, groupRoom, "@me:r", ChatMediaRows.IDENTITY_CHAT, "kryptobolt", "https://img/me.png");
+        assertEquals("Weekend Crew", outGrpChat.name);
+        assertEquals("https://img/group.png", outGrpChat.avatar);
+        assertTrue(outGrpChat.group);
+
+        ChatMediaRows.Identity inGrpChat = ChatMediaRows.resolveIdentity(
+                peerGroup, groupRoom, "@me:r", ChatMediaRows.IDENTITY_CHAT, "sam", "https://img/sam.png");
+        assertEquals("Weekend Crew", inGrpChat.name);
+        assertEquals("https://img/group.png", inGrpChat.avatar);
+        assertTrue(inGrpChat.group);
+
+        // Sender mode: always shows actual sender and non-group user avatar.
+        ChatMediaRows.Identity outDmSender = ChatMediaRows.resolveIdentity(
+                selfDm, dmRoom, "@me:r", ChatMediaRows.IDENTITY_SENDER, "kryptobolt", "https://img/me.png");
+        assertEquals("kryptobolt", outDmSender.name);
+        assertEquals("https://img/me.png", outDmSender.avatar);
+        assertFalse(outDmSender.group);
+
+        ChatMediaRows.Identity inGrpSender = ChatMediaRows.resolveIdentity(
+                peerGroup, groupRoom, "@me:r", ChatMediaRows.IDENTITY_SENDER, "sam", "https://img/sam.png");
+        assertEquals("sam", inGrpSender.name);
+        assertEquals("https://img/sam.png", inGrpSender.avatar);
+        assertFalse(inGrpSender.group);
+
+        // Incoming 1:1 DM in chat mode uses partner metadata cleanly.
+        ChatMediaRows.Identity inDmChat = ChatMediaRows.resolveIdentity(
+                peerDm, dmRoom, "@me:r", ChatMediaRows.IDENTITY_CHAT, "alex", "https://img/alex.png");
+        assertEquals("alex", inDmChat.name);
+        assertEquals("https://img/alex.png", inDmChat.avatar);
+        assertFalse(inDmChat.group);
+    }
 }

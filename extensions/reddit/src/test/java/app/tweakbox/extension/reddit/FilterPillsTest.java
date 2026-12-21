@@ -76,9 +76,11 @@ public class FilterPillsTest {
     }
 
     @Test public void buttonsShareTheSpaceLeftWithinLimits() {
-        assertEquals((411f - 48 - 3 * 24 - 124) / 6, FilterPills.padding(411, 27, 59, 38), .01f);
+        assertEquals((411f - 48 - 3 * 26 - 124) / 6, FilterPills.padding(411, 27, 59, 38), .01f);
         assertEquals(FilterPills.MAX_PADDING, FilterPills.padding(900, 27, 59, 38), 0);
         assertEquals(FilterPills.MIN_PADDING, FilterPills.padding(300, 90, 90, 90), 0);
+        assertEquals(52f, FilterPills.barHeightForScale(1.0f), 0);
+        assertEquals(56f, FilterPills.barHeightForScale(1.15f), 0);
     }
 
     @Test public void theStripShowsOnTheWayUpAndHidesOnTheWayDown() {

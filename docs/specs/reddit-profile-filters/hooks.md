@@ -48,17 +48,17 @@
 | `SavedButtonContentFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterPillFace.kt:30` | `class(Lcom/reddit/profile/savedcontent/impl/ui/composables/SavedDropdownButton;)`, `name(Content)`; returns `V` |
 | `method` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterPillFace.kt:171` | returns `V` |
 | `rowMethod` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:60` | returns `V` |
-| `posts` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:99` | `string("submitted_posts_screen_surface")` |
-| `wrap` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:129` | — |
-| `divider` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:184` | returns `V` |
-| `section` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:248` | `string("sort_bar_section_")`; returns `Ljava/lang/String;` |
-| `contextInit` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:277` | `name(<init>)`, `field(Lkotlin/jvm/functions/Function0;)`; returns `V` |
-| `FilterScrollStrip#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:306` | `name(<init>)` |
-| `comments` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:336` | `string("submitted_comments_screen_surface")` |
-| `history` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:338` | `string("history_screen_surface")` |
-| `feedMethod` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:350` | returns `V` |
-| `method` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:386` | `string("saved_screen_surface")` |
-| `pager` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:409` | returns `Ljava/lang/Object;` |
+| `posts` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:109` | `string("submitted_posts_screen_surface")` |
+| `wrap` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:139` | — |
+| `divider` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:194` | returns `V` |
+| `section` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:258` | `string("sort_bar_section_")`; returns `Ljava/lang/String;` |
+| `contextInit` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:287` | `name(<init>)`, `field(Lkotlin/jvm/functions/Function0;)`; returns `V` |
+| `FilterScrollStrip#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:316` | `name(<init>)` |
+| `comments` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:346` | `string("submitted_comments_screen_surface")` |
+| `history` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:348` | `string("history_screen_surface")` |
+| `feedMethod` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:360` | returns `V` |
+| `method` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:396` | `string("saved_screen_surface")` |
+| `pager` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:419` | returns `Ljava/lang/Object;` |
 | `HistoryClearFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:8` | `class(Lcom/reddit/feeds/impl/data/RedditRecentPostHistory$clear$2;)`, `name(invokeSuspend)`, `string("news_returned_post_ids_v1")`, `call(java.util.AbstractCollection.clear)`, `call(com.reddit.session.Session.isIncognito)`, `field(Lcom/reddit/session/Session;)` |
 | `HistoryReadFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:19` | `class(Lcom/reddit/feeds/impl/data/RedditRecentPostHistory$recordViews$1;)`, `name(invokeSuspend)`, `call(Lkotlin/collections/CollectionsKt;)`, `call(com.reddit.session.Session.isIncognito)`, `field(Ljava/util/LinkedHashSet;)`, `field(Lcom/reddit/session/Session;)` |
 | `RecentIdsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:30` | `class(Lcom/reddit/feeds/impl/data/RedditRecentPostHistory$getIds$2;)`, `name(invokeSuspend)`, `call(Lkotlin/collections/CollectionsKt;)`, `field(Ljava/util/LinkedHashSet;)` |

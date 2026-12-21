@@ -39,9 +39,9 @@ The profile Posts tab has Reddit's **Feed Options** pill and sheet. The other pr
      | Hidden, Upvoted, Downvoted | Post type |
 
   2. **Subreddit**: opens the community picker directly. Icon only while off; `r/name` for one, the number for several.
-  3. **Filters**: opens one flat sheet with everything else that fits the tab: Date, Post type, Author, Your vote (Saved), NSFW, Spoilers, Upvotes, Comments, Link site, Reset filters. Icon only while off, the number of filters that are on otherwise.
+  3. **Filters**: opens one flat sheet with everything else that fits the tab: Date, Post type, View (Card/Classic on History, Hidden, Upvoted and Downvoted), Author, Your vote (Saved), NSFW, Spoilers, Upvotes, Comments, Link site, Reset filters. Icon only while off, the number of filters that are on otherwise.
 - **Must** keep Reddit's own Feed Options pill (sort, view, flair) on the Posts tab and add buttons 2 and 3 beside it. The filters leave Reddit's sheet there. A community's page keeps its single sheet.
-- **Must** centre the buttons in the 52 dp bar, start them 16 dp in, and keep the layout toggle and ⋮ visible.
+- **Must** centre the buttons vertically in a `≥ 52 dp` bar (`heightIn(min = 52 dp)` so larger font scales never clip pill outlines), keep symmetric 16 dp leading and trailing margins, disable `ScrollableTabRow` auto-scroll on the Posts profile bar so pill 0 never clips off the leading edge, and move Reddit's Card/Classic toggle into the **Filters** sheet in separate-buttons mode on History, Hidden, Upvoted and Downvoted (keeping the standalone layout toggle on the bar in single-menu mode, and keeping ⋮ visible).
 - **Must** let the community, author and link site pickers take several names. Rows show the community icon or the author's avatar. A community without an icon shows Reddit's default r/ icon.
 - **Must** offer the same pickers for Subreddit and Author when searching a private list from the profile.
 - **Must** apply the same filters to native rows, archive rows and recovered rows (`matchesNode` / `matchesRecord`).
@@ -63,7 +63,7 @@ The profile Posts tab has Reddit's **Feed Options** pill and sheet. The other pr
 
 ## Native integration
 
-ProfileFilterRows builds the native menu. ActivityMatching classifies and filters rows. ProfileSort maps native and archive sort choices. CommentMutations shares transport for explicit Save and Vote actions. CommentProjection merges enrichment data and CommentOverflow builds actions. The patch installs the filter face, scroll strip, bar styling, action bar and share sheet from separate hook files.
+`ProfileTabMenus` builds tab sheets and their selected header choices. `ProfileFilterRows` supplies shared rows. `ProfileFilterSelection` mutates the chosen scope and leaves reloads to `ActivityFilters`. ActivityMatching classifies and filters rows. ProfileSort maps native and archive sort choices. CommentMutations shares transport for explicit Save and Vote actions. `CommentEnrichment` shares one deadline across lookups. `CommentProjection` merges the data. The detailed view and actions use the same `CommentCardModel`. `CommentOverflow` builds actions. The patch installs the filter face, scroll strip, bar styling, action bar and share sheet from separate hook files.
 
 | Concern | Decision |
 |---|---|
