@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-21T17:10:15",
-  "description": "## [1.6.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.6.0...v1.6.1) (2026-12-21)\n\n### 🐛 Bug Fixes\n\n* **reddit:** hide Saved's filter buttons while scrolling like the other tabs ([17446a0](https://github.com/kryptobolt07/tweakbox-patches/commit/17446a05292da9dbb1d2ea656bdceaa57ca3dbe4))\n* **reddit:** make the added History tab look native and refresh after every opened post ([99de8eb](https://github.com/kryptobolt07/tweakbox-patches/commit/99de8ebb14fd62fcd63bbd4875a3dfac454f3636))\n* **reddit:** speed up settings search, close the keyboard behind sheets and clarify setting names ([00ea38f](https://github.com/kryptobolt07/tweakbox-patches/commit/00ea38fe28f49aa26a6406ed0a3f95f1008e50d2))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.6.1/patches-1.6.1.mpp",
+  "created_at": "2026-12-21T18:36:41",
+  "description": "## [1.7.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.6.1...v1.7.0-dev.1) (2026-12-21)\n\n### ✨ New Features\n\n* open Saved and pinned personal feeds from the Reddit dock with native navigation ([455c97f](https://github.com/kryptobolt07/tweakbox-patches/commit/455c97ffec1dcb210c02451e11d82f49e9c9f242))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.7.0-dev.1/patches-1.7.0-dev.1.mpp",
   "signature_download_url": "",
-  "version": "1.6.1",
+  "version": "1.7.0-dev.1",
   "public_key": "uZEm76I7mJHtksHN0rv1zkhfSVTMjEp89fuMCi/mOAI="
 }
