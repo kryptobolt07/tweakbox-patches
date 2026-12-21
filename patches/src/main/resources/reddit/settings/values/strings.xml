@@ -4,6 +4,7 @@
     <string name="tweakbox_reddit_settings_page_chats">Chats</string>
     <string name="tweakbox_reddit_settings_page_recovery">Filters and deleted content</string>
     <string name="tweakbox_reddit_settings_page_signed_out">Signed-out view</string>
+    <string name="tweakbox_reddit_settings_page_posts">Posts</string>
     <string name="tweakbox_reddit_settings_page_blocked">Blocked profiles</string>
     <string name="tweakbox_reddit_settings_page_dock">Navigation bar</string>
     <string name="tweakbox_reddit_settings_page_updates">App updates</string>
@@ -54,6 +55,8 @@
     <string name="tweakbox_reddit_settings_feed_filters_summary">Filter posts by date, type and community on profiles and in Saved, History and your other lists</string>
     <string name="tweakbox_reddit_settings_comment_filters">Comment filters</string>
     <string name="tweakbox_reddit_settings_comment_filters_summary">Filter comments by date, source and community on profiles</string>
+    <string name="tweakbox_reddit_settings_search_filters">Search filters</string>
+    <string name="tweakbox_reddit_settings_search_filters_summary">Filter search results by post type, community, author, upvotes and more</string>
     <string name="tweakbox_reddit_settings_filter_style">Show filters as</string>
     <string name="tweakbox_reddit_settings_filter_style_buttons">Separate buttons</string>
     <string name="tweakbox_reddit_settings_filter_style_menu">One button with a menu</string>
@@ -115,7 +118,7 @@
     <string name="tweakbox_reddit_settings_page_profile_tabs">Profile and Search tabs</string>
     <string name="tweakbox_reddit_settings_tabs_search_section">Search</string>
     <string name="tweakbox_reddit_settings_keep_search_tab">Stay on the same tab for new searches</string>
-    <string name="tweakbox_reddit_settings_keep_search_tab_summary">Instead of going back to Posts</string>
+    <string name="tweakbox_reddit_settings_keep_search_tab_summary">When you change the words of a search, instead of going back to the first tab</string>
     <string name="tweakbox_reddit_settings_empty_search">Search without typing</string>
     <string name="tweakbox_reddit_settings_empty_search_summary">Leave the search field empty to browse everything</string>
     <string name="tweakbox_reddit_settings_tabs_self_section">My profile and Search</string>
@@ -158,6 +161,10 @@
     <string name="tweakbox_reddit_settings_media_message">Message</string>
     <string name="tweakbox_reddit_settings_media_sender">Name</string>
     <string name="tweakbox_reddit_settings_media_both">Name and message</string>
+    <string name="tweakbox_reddit_settings_media_place">Where the text goes</string>
+    <string name="tweakbox_reddit_settings_media_below">Below the picture</string>
+    <string name="tweakbox_reddit_settings_media_split">Name above, message below</string>
+    <string name="tweakbox_reddit_settings_media_above">Above the picture</string>
     <string name="tweakbox_reddit_settings_media_identity">Name shown with photos and videos</string>
     <string name="tweakbox_reddit_settings_media_chat">Chat name</string>
     <string name="tweakbox_reddit_settings_media_identity_sender">Sender’s name</string>

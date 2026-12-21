@@ -30,12 +30,9 @@ public final class PersonalSearch {
         this.shell = shell.toString();
     }
 
-    static void reset() { current = null; }
-
-    /** The filters behind the search on screen, or null. */
-    static PersonalFilters filters() {
-        PersonalSearch search = current;
-        return search == null ? null : search.filters;
+    static void reset() {
+        current = null;
+        SearchFilters.clear();
     }
 
     static String listKey(String pane) {

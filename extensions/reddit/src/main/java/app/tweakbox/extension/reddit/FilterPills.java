@@ -87,7 +87,7 @@ public final class FilterPills {
         }
     }
 
-    /** Captured native Card/Compact view state and callback for a sort bar whose standalone icon moved into Filters. */
+    /** Captured native Card/Compact view state and callback for a sort bar whose standalone icon moved into our menu. */
     static final class ViewMode {
         final boolean card;
         final Object onClick;
@@ -108,7 +108,7 @@ public final class FilterPills {
         pendingViewClick = onClick;
     }
 
-    /** True when the standalone Card/Classic button should be hidden: on Comments, or on 3-button profile bars. */
+    /** True when the standalone Card/Classic button should be hidden: on Comments, or where our menu has it. */
     public static boolean hidesViewMode(Object sortClick) {
         Object button = pendingViewButton, click = pendingViewClick;
         pendingViewButton = pendingViewClick = null;
@@ -119,7 +119,7 @@ public final class FilterPills {
             if (button instanceof Enum && click != null) {
                 VIEW_MODES.put(id, new ViewMode("CARD".equals(((Enum<?>) button).name()), click));
             }
-            return !ActivityFilters.singleMenu();
+            return true;
         } catch (RuntimeException | LinkageError failed) {
             android.util.Log.w("TweakboxRecover", "Sort view mode check unavailable", failed);
             return false;
@@ -127,8 +127,7 @@ public final class FilterPills {
     }
 
     static ViewMode viewModeFor(String elementId) {
-        if (elementId == null || ActivityFilters.singleMenu()) return null;
-        return VIEW_MODES.get(elementId);
+        return elementId == null ? null : VIEW_MODES.get(elementId);
     }
 
     @SuppressWarnings("unchecked")
@@ -214,7 +213,8 @@ public final class FilterPills {
         List<String> chosen = FeedFilter.sorted(state.more.communities);
         String title = ActivityFilters.str("filter_community", "Subreddit");
         out.add(new Pill(Button.COMMUNITY, "icon_community", communityText(chosen),
-                chosen.isEmpty() ? title : title + ", " + String.join(", ", chosen), source,
+                chosen.isEmpty() ? title : title + ", " + chosen.stream().map(SubredditPicker.Kind.COMMUNITY::label)
+                        .collect(java.util.stream.Collectors.joining(", ")), source,
                 () -> tapped.accept(Button.COMMUNITY)));
         int on = ProfileFilterRows.filterCount(state, offer);
         String filters = ActivityFilters.str("filter_button", "Filters");
@@ -238,10 +238,14 @@ public final class FilterPills {
 
     static String communityText(List<String> chosen) {
         if (chosen.isEmpty()) return ActivityFilters.str("filter_community", "Subreddit");
-        if (chosen.size() > 1) return String.format(Locale.getDefault(),
-                ActivityFilters.str("filter_n_communities", "%d subreddits"), chosen.size());
+        if (chosen.size() > 1) return NamePart.count(chosen, "filter_n_communities", "%d subreddits");
         String name = chosen.get(0);
-        return "r/" + (name.length() <= NAME_LENGTH ? name : name.substring(0, NAME_LENGTH - 1) + "\u2026");
+        if (NamePart.is(name)) return shortened(NamePart.quoted(name));
+        return "r/" + shortened(name);
+    }
+
+    private static String shortened(String name) {
+        return name.length() <= NAME_LENGTH ? name : name.substring(0, NAME_LENGTH - 1) + "\u2026";
     }
 
     // ---- Drawing: called while Reddit composes ----------------------------------------------------
@@ -435,7 +439,7 @@ public final class FilterPills {
             if (sheet == null) return false;
             follow();
             // Reddit's own tap carries the feed to reload, so it runs first and we answer the event it sends.
-            // In 3-button mode the standalone view-mode toggle moves into Filters -> View; only the menu takes room.
+            // The standalone view-mode toggle moves into our menu; only the "more" menu takes room.
             scrollRow(composer, new Row(fit(pills(sheet, ActivityFilters.tabState(sheet.key), onClick, tapped -> {
                 pending = tapped;
                 ((Function0<Object>) onClick).invoke();
@@ -915,8 +919,11 @@ public final class FilterPills {
     private static void drawPill(Object composer, float start, float top, float end, float bottom, Object onClick) {
         throw new IllegalStateException();
     }
-    /** Applies Compose heightIn(min = minDp) to a bar modifier so scaled fonts never clip our pills. */
-    public static Object minBarHeight(Object modifier, float minDp) {
+    /**
+     * Compose's heightIn(minDp, {@link #barHeight}). The most matters over a page: Reddit's buttons fill the height they
+     * are given, which there is the whole screen.
+     */
+    public static Object barHeightIn(Object modifier, float minDp) {
         throw new IllegalStateException();
     }
     /** The scrolling row Reddit puts Feed Options and flairs in, taking the width its neighbours leave. */

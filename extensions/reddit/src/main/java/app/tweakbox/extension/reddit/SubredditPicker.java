@@ -30,7 +30,10 @@ import java.util.function.Consumer;
 import static app.tweakbox.extension.reddit.ActivityFilters.str;
 import static app.tweakbox.extension.reddit.ChatSearchUi.*;
 
-/** Picks several communities, authors or sites from the names a list holds, with their icons and a local search. */
+/**
+ * Picks several communities, authors or sites from the names a list holds, with their icons and a local search. What is
+ * searched for can be chosen itself, for every name that contains it ({@link NamePart}).
+ */
 final class SubredditPicker extends BaseAdapter {
     private static final int FIRST_SCREEN = 10;
     private static final java.util.Set<String> warming = new java.util.HashSet<>();
@@ -80,6 +83,7 @@ final class SubredditPicker extends BaseAdapter {
         }
 
         String label(String name) {
+            if (NamePart.is(name)) return NamePart.label(name);
             switch (this) {
                 case COMMUNITY: return ArchiveModel.prefixed(name);
                 case AUTHOR: return "u/" + name;
@@ -90,7 +94,7 @@ final class SubredditPicker extends BaseAdapter {
 
     private final Kind kind;
     private final java.util.Set<String> picked;
-    private final android.graphics.drawable.Drawable missing, everything;
+    private final android.graphics.drawable.Drawable missing, everything, part;
     private List<String> visible;
     private boolean reset = true;
 
@@ -99,32 +103,58 @@ final class SubredditPicker extends BaseAdapter {
         this.kind = kind;
         missing = kind == Kind.COMMUNITY ? NameIcon.community(host) : NameIcon.plain(host, "icon_link");
         everything = NameIcon.plain(host, "icon_all");
+        part = NameIcon.plain(host, "icon_search");
         this.picked = picked;
         visible = names;
     }
 
     static List<String> match(List<String> names, String raw) {
-        String term = raw.trim().toLowerCase(Locale.ROOT);
-        if (term.startsWith("r/") || term.startsWith("u/")) term = term.substring(2).trim();
+        String term = NamePart.plain(raw).toLowerCase(Locale.ROOT);
         if (term.isEmpty()) return names;
         List<String> matches = new ArrayList<>();
         for (String name : names) if (name.toLowerCase(Locale.ROOT).contains(term)) matches.add(name);
         return matches;
     }
 
+    /** Pure: the name written in the search field when it could be one and the list does not hold it, or null. */
+    static String typedName(Kind kind, List<String> names, String raw) {
+        String name = NamePart.plain(raw);
+        if (!name.matches(kind == Kind.AUTHOR ? "[A-Za-z0-9_-]{3,20}" : "[A-Za-z0-9][A-Za-z0-9_]{1,20}")) return null;
+        for (String known : names) if (known.equalsIgnoreCase(name)) return null;
+        return name;
+    }
+
+    /** Pure: the rows for what is written: every name that contains it, the name itself, then the names it is in. */
+    static List<String> rows(Kind kind, List<String> all, boolean typed, String raw) {
+        List<String> matches = match(all, raw);
+        if (matches == all) return all;
+        List<String> rows = new ArrayList<>();
+        String part = NamePart.of(raw), name = typed ? typedName(kind, all, raw) : null;
+        if (part != null) rows.add(part);
+        if (name != null) rows.add(name);
+        for (String match : matches) if (!match.equals(part)) rows.add(match);
+        return rows;
+    }
+
     /** Several names at once. Apply hands back the whole choice; Cancel, Back or the scrim change nothing. */
     static void showMany(Kind kind, List<String> names, java.util.Set<String> active,
+                         Consumer<java.util.Set<String>> apply) {
+        showMany(kind, names, active, false, apply);
+    }
+
+    /** {@code typed}: a name written in full can be chosen too, listed or not. */
+    static void showMany(Kind kind, List<String> names, java.util.Set<String> active, boolean typed,
                          Consumer<java.util.Set<String>> apply) {
         java.util.Set<String> picked = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         picked.addAll(FeedFilter.sorted(active));
         java.util.Set<String> before = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         before.addAll(picked);
-        open(kind, names, picked, chosen -> {
+        open(kind, names, picked, typed, chosen -> {
             if (!chosen.equals(before)) apply.accept(chosen);
         });
     }
 
-    private static void open(Kind kind, List<String> names, java.util.Set<String> picked,
+    private static void open(Kind kind, List<String> names, java.util.Set<String> picked, boolean typed,
                              Consumer<java.util.Set<String>> done) {
         Activity a = FeedCalendar.activity();
         if (!FeedCalendar.available() || a == null) return;
@@ -194,7 +224,7 @@ final class SubredditPicker extends BaseAdapter {
             public void onTextChanged(CharSequence s, int start, int before, int count) {}
             public void afterTextChanged(Editable s) {
                 clear.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
-                adapter.visible = match(all, s.toString());
+                adapter.visible = rows(kind, all, typed, s.toString());
                 adapter.reset = adapter.visible == all;
                 adapter.notifyDataSetChanged();
                 list.setSelection(0);
@@ -205,6 +235,10 @@ final class SubredditPicker extends BaseAdapter {
             String next = adapter.getItem(pos);
             if (next == null) picked.clear();
             else if (!picked.remove(next)) picked.add(next);
+            if (next != null && !all.contains(next)) {
+                all.add(next);
+                java.util.Collections.sort(all, String.CASE_INSENSITIVE_ORDER);
+            }
             adapter.notifyDataSetChanged();
         });
         body.addView(footer(a, dialog, () -> {
@@ -213,6 +247,7 @@ final class SubredditPicker extends BaseAdapter {
             done.accept(copy);
         }), -1, -2);
         dialog.setContentView(body);
+        body.getViewTreeObserver().addOnGlobalLayoutListener(() -> aboveKeyboard(body));
         Window window = dialog.getWindow();
         window.setGravity(Gravity.BOTTOM);
         window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -222,6 +257,18 @@ final class SubredditPicker extends BaseAdapter {
         dialog.show();
         if (kind == Kind.COMMUNITY) adapter.fill();
         window.setLayout(-1, a.getWindow().getDecorView().getHeight() * 2 / 3);
+    }
+
+    /** The sheet is taller than what the keyboard leaves, so its end, with Apply, moves up to stay in reach. */
+    private static void aboveKeyboard(View body) {
+        android.graphics.Rect seen = new android.graphics.Rect();
+        body.getWindowVisibleDisplayFrame(seen);
+        int[] at = new int[2];
+        body.getLocationOnScreen(at);
+        int hidden = seen.isEmpty() ? 0 : Math.max(0, at[1] + body.getHeight() - seen.bottom);
+        if (hidden >= body.getHeight() / 8 || hidden == 0) {
+            if (body.getPaddingBottom() != hidden) body.setPadding(0, 0, 0, hidden);
+        }
     }
 
     /** The title, close button and line on top of Reddit's own filter sheets. */
@@ -331,32 +378,39 @@ final class SubredditPicker extends BaseAdapter {
             row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
             ImageView tick = new ImageView(host);
             tick.setImageResource(icon(host, "icon_checkmark"));
-            tick.setColorFilter(color(host, "rdt_body_text_color"));
             row.addView(tick, -2, -2);
         }
         String name = getItem(position);
         bindPicture(row.getChildAt(0), name);
         ((TextView) row.getChildAt(1)).setText(name == null ? kind.all : kind.label(name));
         row.setSelected(name == null ? picked.isEmpty() : picked.contains(name));
-        row.getChildAt(2).setVisibility(row.isSelected() ? View.VISIBLE : View.INVISIBLE);
+        // A name a chosen part takes in is on as well, though not by its own tick.
+        boolean covered = name != null && !NamePart.is(name) && NamePart.covers(picked, name);
+        ImageView tick = (ImageView) row.getChildAt(2);
+        tick.setColorFilter(color(host, row.isSelected() ? "rdt_body_text_color" : "rdt_meta_text_color"));
+        tick.setAlpha(row.isSelected() ? 1f : .5f);
+        tick.setVisibility(row.isSelected() || covered ? View.VISIBLE : View.INVISIBLE);
         if (Diagnostics.RECORDING) Diagnostics.delegated(row, "community.row");
         return row;
     }
 
     private void bindPicture(View view, String name) {
         if (kind != Kind.AUTHOR) {
-            ((NameIcon) view).bind(name == null || kind == Kind.SITE ? "" : iconUrl(name),
-                    name == null ? everything : missing);
+            boolean plain = name == null || kind == Kind.SITE || NamePart.is(name);
+            ((NameIcon) view).bind(plain ? "" : iconUrl(name),
+                    name == null ? everything : NamePart.is(name) ? part : missing);
             return;
         }
+        // Anyone, or everyone a part takes in: the same picture of several people.
+        boolean several = name == null || NamePart.is(name);
         // An author not asked about yet keeps the plain silhouette until Reddit answers.
-        boolean known = name != null && AuthorIcons.asked(name);
+        boolean known = !several && AuthorIcons.asked(name);
         String url = known ? ArchiveModel.avatar(name, AuthorIcons.current()) : "";
-        if (name != null && !known && unasked.add(name)) fill();
-        Object bound = name == null ? "all" : url;
+        if (!several && !known && unasked.add(name)) fill();
+        Object bound = several ? "all" : url;
         if (bound.equals(view.getTag())) return;
         view.setTag(bound);
-        ChatPeople.bindAvatar((ChatAvatarView) view, null, url, name == null);
+        ChatPeople.bindAvatar((ChatAvatarView) view, null, url, several);
     }
 
     /** Rows on screen whose author Reddit has not been asked about. */

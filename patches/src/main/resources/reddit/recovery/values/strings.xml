@@ -62,6 +62,8 @@
     <string name="tweakbox_reddit_filter_all_flairs">All flairs</string>
     <string name="tweakbox_reddit_search_older">Search older results</string>
     <string name="tweakbox_reddit_search_continue">More archived activity is available to search.</string>
+    <string name="tweakbox_reddit_search_none_yet">No matches yet</string>
+    <string name="tweakbox_reddit_search_none_yet_more">There are more results to look through.</string>
     <string name="tweakbox_reddit_search_load_more">Load more</string>
     <string name="tweakbox_reddit_filter_type_post">Posts</string>
     <string name="tweakbox_reddit_filter_type_comment">Comments</string>
@@ -81,6 +83,8 @@
     <string name="tweakbox_reddit_filter_no_authors">No matching authors</string>
     <string name="tweakbox_reddit_filter_n_authors">%d authors</string>
     <string name="tweakbox_reddit_filter_n_communities">%d subreddits</string>
+    <string name="tweakbox_reddit_filter_n_selected">%d selected</string>
+    <string name="tweakbox_reddit_filter_contains">Contains %s</string>
     <string name="tweakbox_reddit_filter_nsfw">NSFW</string>
     <string name="tweakbox_reddit_filter_nsfw_only">Only NSFW</string>
     <string name="tweakbox_reddit_filter_spoilers">Spoilers</string>

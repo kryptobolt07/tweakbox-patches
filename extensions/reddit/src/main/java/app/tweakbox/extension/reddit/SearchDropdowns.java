@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Opens {@link SubredditPicker} for the Subreddit and Author dropdowns of private-list Search instead of Reddit's
+ * Opens {@link SubredditPicker} for the Subreddit and Author dropdowns we add to Search instead of Reddit's
  * text-only choice sheet, which takes one name. Reddit still owns the button, its text and the search: the chosen
  * names are put behind the dropdown's first choice, which is then sent as the event Reddit's own sheet sends.
  */
@@ -51,7 +51,7 @@ public final class SearchDropdowns {
 
     private SearchDropdowns() {}
 
-    /** Pure: the names of a personal list's Subreddit or Author dropdown, or null for any other dropdown. */
+    /** Pure: the names of our Subreddit or Author dropdown, or null for any other dropdown. */
     static Choices choices(List<Option> options) {
         if (options == null || options.size() < 2) return null;
         String first = options.get(0).behavior;
@@ -63,11 +63,14 @@ public final class SearchDropdowns {
         for (int i = 1; i < options.size(); i++) {
             Option option = options.get(i);
             if (!option.behavior.startsWith(behavior(axis))) return null;
+            if (option.label.indexOf('\u201c') >= 0) continue; // A chosen part, which the picker lists itself.
             String name = option.label.startsWith(prefix) ? option.label.substring(2) : option.label;
             if (!name.isEmpty() && !choices.names.contains(name)) choices.names.add(name);
         }
         return choices;
     }
+
+    private static boolean on() { return ExtraFeatures.read(ExtraFeatures.FEED_FILTERS) || SearchFilters.enabled(); }
 
     static String behavior(int axis) { return PersonalFilters.OPTION + axis + "_"; }
 
@@ -75,7 +78,7 @@ public final class SearchDropdowns {
     public static void bind(Object viewState, Object sheet, Object consumer) {
         try {
             String id = stateId(viewState);
-            if (id != null && consumer != null && ExtraFeatures.read(ExtraFeatures.FEED_FILTERS)) {
+            if (id != null && consumer != null && on()) {
                 consumers.put(id, new WeakReference<>(consumer));
             }
         } catch (RuntimeException | LinkageError failed) {
@@ -85,7 +88,7 @@ public final class SearchDropdowns {
 
     /** Called when a dropdown button is tapped. True when the picker replaces Reddit's sheet. */
     public static boolean open(Object viewState, boolean disabled) {
-        if (disabled || viewState == null || !ExtraFeatures.read(ExtraFeatures.FEED_FILTERS)) return false;
+        if (disabled || viewState == null || !on()) return false;
         try {
             String id = stateId(viewState);
             WeakReference<Object> ref = consumers.get(id);
@@ -100,13 +103,12 @@ public final class SearchDropdowns {
                 options.add(new Option(itemText(item), itemBehavior(item), itemSelected(item)));
             }
             Choices choices = choices(options);
-            PersonalFilters filters = PersonalSearch.filters();
-            java.util.Set<String> chosen = choices == null || filters == null ? null : filters.chosen(choices.axis);
-            if (chosen == null || choices.names.isEmpty()) return false;
+            PersonalFilters.Bar bar = choices == null ? null : PersonalFilters.barOf(choices.all);
+            if (bar == null || choices.names.isEmpty() && bar.chosen(choices.axis).isEmpty()) return false;
             String type = stateType(viewState);
             SubredditPicker.showMany(choices.axis == PersonalFilters.COMMUNITY_AXIS ? SubredditPicker.Kind.COMMUNITY
-                    : SubredditPicker.Kind.AUTHOR, choices.names, chosen, picked -> {
-                if (!filters.prepare(choices.axis, picked)) return;
+                    : SubredditPicker.Kind.AUTHOR, choices.names, bar.chosen(choices.axis), bar.open, picked -> {
+                if (!bar.prepare(choices.axis, picked)) return;
                 try {
                     dispatch(consumer, type, id, choices.all);
                 } catch (RuntimeException | LinkageError failed) {

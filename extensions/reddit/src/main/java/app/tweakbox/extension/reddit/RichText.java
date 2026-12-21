@@ -67,7 +67,7 @@ final class RichText {
                 ? new JSONObject().put("e", "par").put("c", new JSONArray().put(element)) : element;
     }
 
-    private static String decode(String text) {
+    static String decode(String text) {
         return text.replace("\r\n", "\n").replace("&#x200B;", "").replace("&nbsp;", " ")
                 .replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
                 .replace("&amp;", "&");

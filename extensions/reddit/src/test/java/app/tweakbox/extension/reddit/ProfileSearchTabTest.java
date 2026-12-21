@@ -86,4 +86,15 @@ public class ProfileSearchTabTest {
         assertFalse(ProfileSearchTab.allowEmptySearch());
         assertNull(ProfileSearchTab.resolveForProfile(new Object()));
     }
+
+    @Test
+    public void otherSearchesKeepAnyTabOfRedditsOwn() {
+        assertEquals("media", ProfileSearchTab.elsewhere("media"));
+        assertEquals("communities", ProfileSearchTab.elsewhere(" communities "));
+        assertNull(ProfileSearchTab.elsewhere(null));
+        assertNull(ProfileSearchTab.elsewhere(""));
+        assertNull(ProfileSearchTab.elsewhere("unknown"));
+        assertNull(ProfileSearchTab.elsewhere("ai_search"));
+        assertNull(ProfileSearchTab.elsewhere(PersonalSearch.SAVED));
+    }
 }

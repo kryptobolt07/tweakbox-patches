@@ -166,7 +166,7 @@ internal fun installPill() {
     }
 }
 
-/** Lets a button of ours put its own icon, description and label on Reddit's pill, and wires minBarHeight. */
+/** Lets a button of ours put its own icon, description and label on Reddit's pill, and wires barHeightIn. */
 private fun installPillFace(pill: MethodReference, modifier: String) {
     val method = Fingerprint(
         definingClass = pill.definingClass, name = pill.name,
@@ -181,11 +181,12 @@ private fun installPillFace(pill: MethodReference, modifier: String) {
                 it.parameterTypes.map(CharSequence::toString) == listOf(modifier, "F", "F", "I")
         }
     }
-    replaceSignedOutBridge(PILLS, "minBarHeight", locals = 3) {
+    replaceSignedOutBridge(PILLS, "barHeightIn", locals = 3) {
         """
             check-cast p0, $modifier
-            const/4 v0, 0x0
-            const/4 v1, 0x2
+            invoke-static {}, $PILLS->barHeight()F
+            move-result v0
+            const/4 v1, 0x0
             invoke-static {p0, p1, v0, v1}, $heightIn
             move-result-object v0
             return-object v0

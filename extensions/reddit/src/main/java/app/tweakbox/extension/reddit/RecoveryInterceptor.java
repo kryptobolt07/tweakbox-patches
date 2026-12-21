@@ -53,7 +53,7 @@ final class RecoveryInterceptor implements Interceptor {
     static final int FEED_RETRIES = 2;
 
     static boolean isolatedRead(String op) {
-        if ("DynamicSearch".equals(op) && (PersonalSearch.enabled() || PersonalSearch.ordering())) return true;
+        if ("DynamicSearch".equals(op) && (SearchFilters.enabled() || PersonalSearch.enabled() || PersonalSearch.ordering())) return true;
         if (ThreadRecovery.OPERATIONS.contains(op))
             return archiveOn(ExtraFeatures.RECOVER_THREADS) || archiveOn(ExtraFeatures.DISCOVER);
         return ActivityRecovery.enabled(op);
@@ -128,7 +128,7 @@ final class RecoveryInterceptor implements Interceptor {
             }
         }
         if ("DynamicSearch".equals(op)) {
-            return RecoverySearch.search(chain, request);
+            return SearchFilters.search(chain, request, RecoverySearch::search);
         }
         if (ArchivePages.COMMENTS.equals(op) || ArchivePages.THREAD.equals(op)) {
             Object[] read = readVariables(request, op);

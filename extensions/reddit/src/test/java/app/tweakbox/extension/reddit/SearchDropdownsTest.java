@@ -39,4 +39,14 @@ public class SearchDropdownsTest {
                 option(2, "r/Alpha", 1), option(2, "r/Alpha", 2), option(2, "r/", 3)));
         assertEquals(Arrays.asList("Alpha"), choices.names);
     }
+
+    @Test public void aNameWrittenInFullCanBeChosen() {
+        List<String> names = Arrays.asList("Alpha", "Beta");
+        assertEquals("Gamma", SubredditPicker.typedName(SubredditPicker.Kind.COMMUNITY, names, " r/Gamma "));
+        assertNull(SubredditPicker.typedName(SubredditPicker.Kind.COMMUNITY, names, "alpha"));
+        assertNull(SubredditPicker.typedName(SubredditPicker.Kind.COMMUNITY, names, "two words"));
+        assertNull(SubredditPicker.typedName(SubredditPicker.Kind.COMMUNITY, names, "a-b"));
+        assertNull(SubredditPicker.typedName(SubredditPicker.Kind.AUTHOR, names, ""));
+        assertEquals("a-b", SubredditPicker.typedName(SubredditPicker.Kind.AUTHOR, names, "u/a-b"));
+    }
 }

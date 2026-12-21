@@ -32,7 +32,7 @@ final class ProfileFilterRows {
                     state.savedComments ? str("filter_show_comments", "Comments")
                             : str("filter_show_posts", "Posts")));
         }
-        if (viewMode != null && offer.flat()) {
+        if (viewMode != null) {
             rows.add(row(ITEM_VIEW + offset, redditStr("view_mode_options_title", "Post view"),
                     viewMode.card ? "icon_card" : "icon_classic", MENU_PICKER, false,
                     redditStr(viewMode.card ? "option_card" : "option_compact", viewMode.card ? "Card" : "Compact")));
@@ -77,7 +77,7 @@ final class ProfileFilterRows {
         java.util.Set<String> names = new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         names.addAll(state.choices);
         names.addAll(FeedFilter.sorted(state.more.seenCommunities));
-        names.addAll(FeedFilter.sorted(state.more.communities));
+        for (String name : FeedFilter.sorted(state.more.communities)) if (!NamePart.is(name)) names.add(name);
         state.choices = new ArrayList<>(names);
         return state.choices;
     }
@@ -191,10 +191,10 @@ final class ProfileFilterRows {
         List<String> list = FeedFilter.sorted(names);
         if (list.isEmpty()) return none;
         if (list.size() == 1) return kind.label(list.get(0));
-        return String.format(java.util.Locale.getDefault(), str(countKey, countFallback), list.size());
+        return NamePart.count(list, countKey, countFallback);
     }
 
-    private static String atLeast(int value) {
+    static String atLeast(int value) {
         if (value <= 0) return str("filter_any", "Any");
         return java.text.NumberFormat.getIntegerInstance().format(value) + "+";
     }

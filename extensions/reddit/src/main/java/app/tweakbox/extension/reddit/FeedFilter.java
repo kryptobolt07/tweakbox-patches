@@ -110,8 +110,8 @@ final class FeedFilter {
 
     boolean matches(Row row, boolean comments) {
         if (row == null) return true;
-        if (!communities.isEmpty() && !row.community.isEmpty() && !communities.contains(row.community)) return false;
-        if (!authors.isEmpty() && !row.author.isEmpty() && !authors.contains(row.author)) return false;
+        if (!communities.isEmpty() && !row.community.isEmpty() && !NamePart.covers(communities, row.community)) return false;
+        if (!authors.isEmpty() && !row.author.isEmpty() && !NamePart.covers(authors, row.author)) return false;
         if (row.nsfw != null && (nsfw == Nsfw.HIDE && row.nsfw || nsfw == Nsfw.ONLY && !row.nsfw)) return false;
         if (vote != Vote.ANY && !row.vote.isEmpty() && !vote.name().equals(row.vote)) return false;
         if (hideSpoilers && Boolean.TRUE.equals(row.spoiler)) return false;
@@ -119,7 +119,7 @@ final class FeedFilter {
         if (comments) return true;
         if (minComments > 0 && row.comments >= 0 && row.comments < minComments) return false;
         if (sites.isEmpty()) return true;
-        return row.site.isEmpty() ? !row.self : sites.contains(row.site);
+        return row.site.isEmpty() ? !row.self : NamePart.covers(sites, row.site);
     }
 
     static List<String> sorted(Set<String> names) {
