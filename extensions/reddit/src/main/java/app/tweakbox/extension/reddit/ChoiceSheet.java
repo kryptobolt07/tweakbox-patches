@@ -171,6 +171,7 @@ final class ChoiceSheet {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
         ViewGroup host = activity.findViewById(android.R.id.content);
         if (host == null) return null;
+        SoftKeyboard.hide(activity);
         ChoiceSheet choice = new ChoiceSheet(activity, title, labels, descriptions, icons, selected, onChoose);
         host.addView(choice.scrim, new FrameLayout.LayoutParams(-1, -1));
         choice.back.register(choice.scrim);

@@ -239,6 +239,29 @@ internal fun wireHistoryPinnedScreen() {
         """.trimIndent(),
     )
 
+    // Reddit asks its server flag twice: for the menu in the header and for the banner. Our tab counts as on.
+    val flagField = (flagFieldAccess as ReferenceInstruction).reference as FieldReference
+    val flagCalls = (headerNewIndex until sortFieldAccessIndex).filter {
+        dataInsns[it].opcode == Opcode.INVOKE_VIRTUAL &&
+            ((dataInsns[it] as ReferenceInstruction).reference as MethodReference).let { ref ->
+                ref.definingClass == flagField.type && ref.returnType == "Z" && ref.parameterTypes.isEmpty()
+            }
+    }
+    check(flagCalls.size == 2) { "Expected 2 flag checks in the History data source, found ${flagCalls.size}" }
+    val flagCall = (dataInsns[flagCalls[0]] as ReferenceInstruction).reference as MethodReference
+    replaceSignedOutBridge(OWN_LISTS, "tabFlag", locals = 1) {
+        """
+            check-cast p0, $dataSourceType
+            iget-object v0, p0, $flagField
+            invoke-virtual {v0}, $flagCall
+            move-result v0
+            return v0
+        """
+    }
+    for (index in flagCalls) {
+        dataMethod.replaceInstruction(index, "invoke-static {v$dataSelfReg}, $OWN_LISTS->startsAsTab($PAGER_OBJECT)Z")
+    }
+
     // Pinned lists that keep the header for the Feed Options pill drop Reddit's "History is only visible to you"
     // banner, which only describes History. Insert first: it sits after the header hook below.
     val bannerNew = (sortHeaderIndex + 1 until dataInsns.size).first {
@@ -314,7 +337,7 @@ private fun wireHistoryScreenChrome() {
     val emptyFlagIndex = flagCheckIndices[0]
     val toolbarFlagIndex = flagCheckIndices[1]
 
-    // 1. Toolbar hook (higher index first): treat pinned screens like flag == true so the History toolbar is skipped.
+    // 1. Toolbar hook (higher index first): treat our tabs like flag == true so the History toolbar is skipped.
     val toolbarFlagReg = (insns[toolbarFlagIndex + 1] as OneRegisterInstruction).registerA
     val toolbarScreenReg = ((toolbarFlagIndex - 1) downTo 0).first {
         insns[it].opcode == Opcode.IGET_OBJECT &&
@@ -367,7 +390,7 @@ private fun wireHistoryScreenChrome() {
         toolbarFlagIndex + 2,
         """
             if-nez v$toolbarFlagReg, :tweakbox_keep_toolbar_flag
-            invoke-static {v$toolbarScreenReg}, $OWN_LISTS->isPinnedScreen($PAGER_OBJECT)Z
+            invoke-static {v$toolbarScreenReg}, $OWN_LISTS->isTab($PAGER_OBJECT)Z
             move-result v$toolbarFlagReg
             :tweakbox_keep_toolbar_flag
             nop

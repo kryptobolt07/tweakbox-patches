@@ -24,7 +24,7 @@ The profile Posts tab has Reddit's **Feed Options** pill and sheet. The other pr
 - The same buttons in the same order on every tab, drawn with Reddit's own pill and opening Reddit's own Feed options sheet, never a lookalike.
 - What people change often is one tap away, and the header says what is on without opening anything.
 - Filters narrow what Reddit already sends; they never change Reddit's paging, cards or actions.
-- Off means untouched: with **More post filters** off every tab looks exactly like Reddit.
+- Off means untouched: with **Post filters** off every tab looks exactly like Reddit.
 
 ## Behaviour
 
@@ -52,7 +52,7 @@ The profile Posts tab has Reddit's **Feed Options** pill and sheet. The other pr
 
 ### Comment cards (optional)
 
-- Setting **Comment layout** under Extra features → Profile and Search tabs: **Reddit** (default) or **Cards**.
+- Setting **Comment style** under Extra features → Profile and Search tabs: **Compact, like Reddit** (default) or **Full, with author and votes**.
 - Cards renders each profile comment to match Reddit's native Post card typography and layout: bundled feed `Roboto` font family (`roboto_regular`, `roboto_semi_bold`, `roboto_bold`, `roboto_italic`, `roboto_bold_italic`, `roboto_mono_regular`), Post-style top row (`24 dp` circular community icon, inline SemiBold `r/name` + muted `·` + regular-weight `13 sp` post title flowing up to 2 ellipsized lines with separate community/thread tap spans, optional recovery badge, and trailing `⋮` overflow button top-right opening an icon-led Post-style bottom sheet with Save/Unsave via `UpdateCommentSaveState`, Share, Copy text, Copy link, Open thread, Go to community, and Open in browser), reply context line (`author [OP] replied to parent · time` for comment replies, `author [OP] commented · time` for confirmed top-level comments, `[deleted]` when the parent is deleted/removed, or `author [OP] · time` when parent cannot be determined), full untruncated comment body (formatted markdown with clickable links, plus inline media preview when present), then Reddit's native Compose Post action bar (`VoteButtonGroup` `Small`/`Bordered` `↑ score | ↓` via `UpdateCommentVoteState`, collapsed icon-only `ContentActionButton` `Small`/`Bordered` for Reply on the left, and collapsed icon-only Share right-aligned at the end of the row). Deleted-post comments request `includeDeletedPosts: true`, fall back to permalink subreddit parsing, and prefetch missing subreddit icons via `GetSubredditListByIds`.
 - The body, media and action row start where the title does, past the community icon. The views row keeps Reddit's own left edge.
 - The gap between the reply line and the body is larger than the gap between the title and the reply line.
@@ -71,7 +71,7 @@ The profile Posts tab has Reddit's **Feed Options** pill and sheet. The other pr
 | Native components reused | Reddit's Feed options bottom sheet, its menus, submenus, check marks, icons and back arrow; Reddit's post card pieces for detailed comments. |
 | Navigation & state | Sheet over the tab; Back walks submenus then closes; list scroll resets only on apply. |
 | Theming & accessibility | Reddit's own tokens; pill and rows keep Reddit's labels and 48 dp targets. |
-| Settings | Extra features → More post filters and Comment filters (both start on). Extra features → Profile and Search tabs → Comment layout: Reddit (default) or Cards. |
+| Settings | Extra features → Post filters and Comment filters (both start on). Extra features → Profile and Search tabs → Comment style: Compact, like Reddit (default) or Full, with author and votes. |
 
 ## Data, protocol & privacy
 

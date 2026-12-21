@@ -30,6 +30,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **Going back moves the screen being left.** It slides away and reveals the previous one, which may shift slightly beneath it. If the leaving screen cannot be shown during the motion, do not slide the returning one over it; cut instead. A partial fade reads as a veil left over the screen. Waiting a little before the motion, with the old screen still in place, is better than the wrong motion.
 - **Never wait inside a frame for a result that is queued behind that frame.** A callback posted to the main thread cannot run while the main thread holds a frame for it, so the wait always times out when the app is busy. Deliver it on another thread, or start the timeout at the first held frame.
 - **A faster budget never shortens a safety wait.** Speeding up a transition must not cut a timeout that guards correctness (a capture, a load, a settle). Check what each wait protects before changing it.
+- **Typing never builds screens.** Prepare what a live search shows before the first letter, attach a row once, and let each letter only show or hide. Measure the first letter, not just the last.
 
 ## 4. Loading, progress and feedback
 
@@ -66,6 +67,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **Media keeps its own shape.** Grids show each picture at its own proportions, as the host's own media grid does. Never crop or stretch pictures to level columns; cap only extreme shapes and say which edge is kept. Group by the same headings as the host's other lists (for example day dividers) instead of repeating a date on every tile.
 - **Stay inside the host's comfortable capacity.** When the user can add items to a host control (tabs, chips, actions), cap them at what the control shows in its normal look. Do not lean on the host's crowded fallback (icons without labels, shrunk text). Say the limit where the choice is made, and refuse the extra item with a reason.
 - Touch targets are at least 48 dp (or the platform's equivalent). No focus rings or keyboard-only highlights appear on touch input.
+- **A borrowed page looks at home.** When a host screen is shown somewhere the host did not put it, check every flag that screen reads about its surroundings, with the flag off. A toolbar, title or inset meant for a page of its own must not appear inside a tab.
 
 ## 7. Gestures and input
 
@@ -73,6 +75,8 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - Rapid repeated taps are harmless: the action runs once, or each run is idempotent.
 - The keyboard opens and closes on purpose, never as a side effect of navigation.
 - **Keyboard and soft actions match.** Submitting from a text field works identically for both the soft action key and hardware Enter, and allows an empty query whenever the active destination supports queryless browsing.
+- **Opening closes the keyboard.** A sheet, dialog or page opened while typing closes the keyboard first, so nothing it shows is covered. Do it where these surfaces open, not in each caller.
+- **Fixed controls give way.** Siblings scroll alike: if one tab hides its controls on scroll, a tab whose controls sit outside the list must too.
 
 ## 8. Settings and control
 
@@ -84,6 +88,7 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - **Settings can be searched.** A search field on the first settings page finds any row by its name, description or choices, and by the titles of its section and page, with every word typed. Result rows work in place. Build the index from the pages themselves, never from a second hand-kept list, so a new row is searchable by construction.
 - **Names say what the user gets.** A setting's title names the outcome in plain words, and its description says when or why to use it. Leave out mechanism, numbers and jargon (page sizes, timeouts, "index") unless the user chooses them.
 - **Changes apply without restarting** where possible. If a restart is required, say so in the setting.
+- **Name the effect.** A title says what changes and each choice reads on its own ("Compact, like Reddit"), never a product or internal word alone. The current value must not repeat the title.
 
 ## 9. Lifecycle and resources
 

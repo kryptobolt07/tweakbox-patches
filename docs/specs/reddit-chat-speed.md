@@ -36,6 +36,8 @@ Selected by default when patching. Extra features › Chats › Chat speed works
 | I11 | Show or reattach a Tweakbox control during recording | Capture measured, laid-out and visible dimensions, visibility, enabled state and click readiness. Include zero-size first layouts even when no layout callback fires. Distinguish delegated controls from direct clicks. | Bounded per-role samples | Normal gestures and private data | Coalesce checks after layout | Check room, launcher, settings, search results, filters, calendar and dialogs |
 | I12 | Disable recording or omit the patch | Clear samples, unregister observers and cancel pending checks. No view scans, timers or report formatting while off. | Entire trace | App state | Immediate | Re-enable and verify a fresh report, inspect stable output |
 | I13 | Read the two chat speed switches | Distinguish opening accepted chats sooner from speeding up new chats and outgoing invites. No promise of faster delivery to other users. | — | existing switches and defaults | first paint | check Chats settings |
+| I14 | Type in the Extra features search field | Each letter only shows or hides rows made when the field was tapped, so letters appear without a pause | Results | Saved values | No frame over 100 ms while typing | Frame times, seven letters |
+| I15 | Tap a result that opens a list of choices, a dialog or a page while the keyboard is up, or scroll the results | The keyboard closes first and the whole list of choices is visible | Keyboard | Search text and results | Same tap | Device: a list of choices, a dialog, a page, a scroll |
 
 ### Collecting a dev report
 

@@ -109,8 +109,8 @@ final class ListRecord {
     boolean matches(String[] words, String sub, String kind, DateSheet.Choice date) {
         if (sub != null && !sub.equalsIgnoreCase(community) || kind != null && !kind.equals(type)
                 || !FeedCalendar.matches(date, created)) return false;
-        return words.length == 0 || SettingsCategories.matches(words, title + " " + preview + " " + author
-                + " " + community + " " + type);
+        return words.length == 0 || SettingsFinder.matches(words, SettingsFinder.normalize(title + " " + preview
+                + " " + author + " " + community + " " + type));
     }
 
     String route() {

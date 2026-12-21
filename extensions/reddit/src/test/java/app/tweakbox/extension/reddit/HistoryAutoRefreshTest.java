@@ -55,6 +55,15 @@ public class HistoryAutoRefreshTest {
     }
 
     @Test
+    public void reopeningAPostRedditAlreadyMarkedCountsAgain() {
+        // The viewer only marks posts that are not read yet; answering "not read" lets History move one to the top.
+        assertFalse(HistoryAutoRefresh.alreadyRead(true));
+        assertFalse(HistoryAutoRefresh.alreadyRead(false));
+        HistoryAutoRefresh.setEnabledForTest(Boolean.FALSE);
+        assertTrue("off leaves Reddit's own check alone", HistoryAutoRefresh.alreadyRead(true));
+    }
+
+    @Test
     public void refreshesOffscreenPreComposedTabWhenVisitOccurredAfterLoad() {
         final Object dataSource = new Object();
         final Object vm = new Object();

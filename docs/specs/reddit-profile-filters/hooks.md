@@ -49,17 +49,17 @@
 | `SavedButtonContentFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterPillFace.kt:30` | `class(Lcom/reddit/profile/savedcontent/impl/ui/composables/SavedDropdownButton;)`, `name(Content)`; returns `V` |
 | `method` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterPillFace.kt:171` | returns `V` |
 | `rowMethod` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:60` | returns `V` |
-| `posts` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:109` | `string("submitted_posts_screen_surface")` |
-| `wrap` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:139` | — |
-| `divider` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:194` | returns `V` |
-| `section` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:258` | `string("sort_bar_section_")`; returns `Ljava/lang/String;` |
-| `contextInit` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:287` | `name(<init>)`, `field(Lkotlin/jvm/functions/Function0;)`; returns `V` |
-| `FilterScrollStrip#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:316` | `name(<init>)` |
-| `comments` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:346` | `string("submitted_comments_screen_surface")` |
-| `history` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:348` | `string("history_screen_surface")` |
-| `feedMethod` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:360` | returns `V` |
-| `method` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:396` | `string("saved_screen_surface")` |
-| `pager` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:419` | returns `Ljava/lang/Object;` |
+| `posts` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:110` | `string("submitted_posts_screen_surface")` |
+| `wrap` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:140` | — |
+| `divider` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:195` | returns `V` |
+| `section` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:292` | `string("sort_bar_section_")`; returns `Ljava/lang/String;` |
+| `contextInit` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:321` | `name(<init>)`, `field(Lkotlin/jvm/functions/Function0;)`; returns `V` |
+| `FilterScrollStrip#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:350` | `name(<init>)` |
+| `comments` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:380` | `string("submitted_comments_screen_surface")` |
+| `history` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:382` | `string("history_screen_surface")` |
+| `feedMethod` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:394` | returns `V` |
+| `method` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:430` | `string("saved_screen_surface")` |
+| `pager` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterScrollStrip.kt:467` | returns `Ljava/lang/Object;` |
 | `HistoryClearFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:8` | `class(Lcom/reddit/feeds/impl/data/RedditRecentPostHistory$clear$2;)`, `name(invokeSuspend)`, `string("news_returned_post_ids_v1")`, `call(java.util.AbstractCollection.clear)`, `call(com.reddit.session.Session.isIncognito)`, `field(Lcom/reddit/session/Session;)` |
 | `HistoryReadFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:19` | `class(Lcom/reddit/feeds/impl/data/RedditRecentPostHistory$recordViews$1;)`, `name(invokeSuspend)`, `call(Lkotlin/collections/CollectionsKt;)`, `call(com.reddit.session.Session.isIncognito)`, `field(Ljava/util/LinkedHashSet;)`, `field(Lcom/reddit/session/Session;)` |
 | `RecentIdsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/Fingerprints.kt:30` | `class(Lcom/reddit/feeds/impl/data/RedditRecentPostHistory$getIds$2;)`, `name(invokeSuspend)`, `call(Lkotlin/collections/CollectionsKt;)`, `field(Ljava/util/LinkedHashSet;)` |
@@ -99,7 +99,7 @@
 | `sortProviderMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/HistoryScreen.kt:142` | `field(Lcom/reddit/listing/common/ListingType;:HISTORY)` |
 | `factoryMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/HistoryScreen.kt:176` | `call(<init>)` |
 | `componentClass` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/HistoryScreen.kt:194` | `name(<init>)` |
-| `classDef` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/HistoryScreen.kt:417` | `name(<init>)` |
+| `classDef` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/HistoryScreen.kt:440` | `name(<init>)` |
 | `HeaderStateToStringFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:23` | `name(toString)`, `string("SubredditHeaderState(displayName=")`, `string(", showJoinButton=")`; returns `Ljava/lang/String;` |
 | `JoinButtonStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:31` | `class(Lcom/reddit/subscriptions/state/SubscriptionViewModel$viewState$1$1$1;)`, `name(invokeSuspend)`, `call(kotlin.jvm.internal.Intrinsics.areEqual)`, `field(Lcom/reddit/subscriptions/JoinButtonState;:GONE)` |
 | `constructor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/JoinButtons.kt:66` | `name(<init>)` |
@@ -123,11 +123,15 @@
 | `pagerMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/OwnProfileTabs.kt:314` | `call(<init>)`, `call(com.reddit.ui.compose.pager.a.a)` |
 | `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/OwnProfileTabs.kt:393` | `class(Lcom/reddit/profile/viewmodel/ProfileDetailsViewModel$subscribeGenerateLoadedState$profilePagerFlow$1;)`, `name(invokeSuspend)`, `call(Lcom/reddit/profile/viewmodel/ProfileDetailsViewModel;)`; returns `Ljava/lang/Object;` |
 | `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/OwnProfileTabs.kt:448` | `class(Lcom/reddit/profile/viewmodel/ProfileDetailsViewModel$generateProfilePagerUiModel$1;)`; returns `Lcom/reddit/screen/BaseScreen;` |
-| `PostDetailArgsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:27` | `name(toString)`, `string("PostDetailScreenArguments(analyticsScreenData=")`, `string(", linkKindWithId=")`, `string(", promoted=")` |
-| `PostDetailVisibilityFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:32` | `class(Lcom/reddit/postdetail/refactor/events/handlers/PostDetailScreenVisibilityChangedEventHandler;)`, `name(handleEvent)`, `call(java.util.concurrent.atomic.AtomicBoolean.compareAndSet)`, `field(Ljava/util/concurrent/atomic/AtomicBoolean;)` |
-| `FbpOnCreateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:48` | `class(Lcom/reddit/fullbleedplayer/common/FbpActivity;)`, `name(onCreate)`, `string("fbp_background_playback_owner_id")` |
-| `FbpImagePromotedFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:59` | `class(Lcom/reddit/fullbleedplayer/common/FbpActivityImageParams;)`; returns `Z` |
-| `FbpVideoPromotedFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:65` | `class(Lcom/reddit/fullbleedplayer/common/FbpActivityVideoParams;)`, `name(toString)`, `string(", promoted=")` |
+| `PostDetailArgsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:35` | `name(toString)`, `string("PostDetailScreenArguments(analyticsScreenData=")`, `string(", linkKindWithId=")`, `string(", promoted=")` |
+| `PostDetailVisibilityFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:40` | `class(Lcom/reddit/postdetail/refactor/events/handlers/PostDetailScreenVisibilityChangedEventHandler;)`, `name(handleEvent)`, `call(java.util.concurrent.atomic.AtomicBoolean.compareAndSet)`, `field(Ljava/util/concurrent/atomic/AtomicBoolean;)` |
+| `MarkLinkAsReadFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:56` | `class(Lcom/reddit/link/impl/data/repository/RedditLinkRepository$markLinkAsRead$2;)`, `name(invokeSuspend)` |
+| `PostVisits#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:61` | `class(Lcom/reddit/fullbleedplayer/data/events/OnScrollPositionChangedHandler$$lambda;)`, `name(invokeSuspend)`, `call(com.reddit.domain.model.Link.isRead)` |
+| `PostPagerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:70` | `class(Lcom/reddit/frontpage/presentation/listing/linkpager/refactor/PostDetailPagerViewModel$handleEvent$1;)`, `name(invokeSuspend)` |
+| `FbpOnCreateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:75` | `class(Lcom/reddit/fullbleedplayer/common/FbpActivity;)`, `name(onCreate)`, `string("fbp_background_playback_owner_id")` |
+| `FbpImagePromotedFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:86` | `class(Lcom/reddit/fullbleedplayer/common/FbpActivityImageParams;)`; returns `Z` |
+| `FbpVideoPromotedFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:92` | `class(Lcom/reddit/fullbleedplayer/common/FbpActivityVideoParams;)`, `name(toString)`, `string(", promoted=")` |
+| `PostVisits#inline2` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:112` | returns `Ljava/lang/Object;` |
 | `CommunityRouteFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ProfileCommunityRoute.kt:13` | returns `V` |
 | `ProfileDetailsScreenInitFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ProfileSearchTab.kt:31` | `class(Lcom/reddit/profile/ui/screens/detail/ProfileDetailsScreen;)`, `name(<init>)`; returns `V` |
 | `OnProfileSearchClickFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ProfileSearchTab.kt:38` | `class(Lcom/reddit/profile/model/detailspage/handler/OnSearchClickEventHandler$handleEvent$2$1;)`, `name(invokeSuspend)`, `field(this$0)`, `field($model)`, `field(Ljava/lang/String;)` |
@@ -176,8 +180,8 @@
 | `HistoryClearFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PersonalListsPatch.kt:27` | `SignedOutEntry.historyCleared(Ljava/lang/Object;)V` |
 | `HistoryReadFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PersonalListsPatch.kt:36` | `SignedOutEntry.historyRead(Ljava/lang/Object;Ljava/util/Collection;)V` |
 | `RecentIdsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PersonalListsPatch.kt:53` | `SignedOutEntry.readRecent(Ljava/lang/Object;)V` |
-| `PostDetailVisibilityFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:145` | `SignedOutEntry.postVisited(Ljava/lang/Object;)V` |
-| `FbpOnCreateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:200` | `SignedOutEntry.mediaPostVisited(Ljava/lang/Object;)V` |
+| `PostDetailVisibilityFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:225` | `SignedOutEntry.postVisited(Ljava/lang/Object;)V` |
+| `FbpOnCreateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/PostVisits.kt:280` | `SignedOutEntry.mediaPostVisited(Ljava/lang/Object;)V` |
 | `OnProfileSearchClickFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ProfileSearchTab.kt:149` | `ProfileSearchTab.onProfileSearchClick(Ljava/lang/Object;Ljava/lang/String;)V` |
 | `DropdownSheetFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/SearchDropdownPicker.kt:113` | `SearchDropdowns.bind(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V` |
 <!-- code-ref:end -->

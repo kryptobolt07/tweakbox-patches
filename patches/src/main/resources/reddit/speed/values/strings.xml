@@ -1,7 +1,7 @@
 <resources>
     <string name="tweakbox_reddit_settings_speed_section">Chat speed</string>
-    <string name="tweakbox_reddit_settings_speed_join">Open new chats faster</string>
-    <string name="tweakbox_reddit_settings_speed_join_summary">Messages appear sooner after you accept a request or join a group</string>
+    <string name="tweakbox_reddit_settings_speed_join">Show messages sooner after joining</string>
+    <string name="tweakbox_reddit_settings_speed_join_summary">When you accept a chat request or join a group</string>
     <string name="tweakbox_reddit_settings_speed_create">Start chats faster</string>
     <string name="tweakbox_reddit_settings_speed_create_summary">Less waiting after you start a chat or invite someone</string>
     <string name="tweakbox_reddit_settings_speed_page">Load more chats at once</string>

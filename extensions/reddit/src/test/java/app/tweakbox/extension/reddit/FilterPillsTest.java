@@ -102,7 +102,7 @@ public class FilterPillsTest {
     }
 
     @Test public void theStripShowsOnTheWayUpAndHidesOnTheWayDown() {
-        FilterPills.Direction direction = new FilterPills.Direction();
+        FilterPills.Direction direction = new FilterPills.Direction(false);
         assertFalse(direction.at(0, 0));
         assertFalse(direction.at(3, 40));
         assertTrue(direction.at(3, 10));
@@ -110,6 +110,17 @@ public class FilterPillsTest {
         assertTrue("an earlier row wins over a larger offset", direction.at(2, 500));
         assertFalse("back at the top, row 0 is already visible", direction.at(0, 0));
         assertFalse(direction.at(2, 501));
+    }
+
+    @Test public void savedsStripAlsoStaysAtTheTop() {
+        FilterPills.Direction direction = new FilterPills.Direction(true);
+        assertTrue("before the list exists", direction.shown);
+        assertTrue(direction.at(0, 0));
+        assertFalse("scrolling down makes room", direction.at(0, 1));
+        assertFalse(direction.at(4, 0));
+        assertTrue(direction.at(3, 90));
+        assertFalse(direction.at(4, 0));
+        assertTrue("back at the top", direction.at(0, 0));
     }
 
     @Test public void theSortButtonNamesTheSortAndItsRange() {

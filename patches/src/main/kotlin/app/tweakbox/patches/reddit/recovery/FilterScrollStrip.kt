@@ -21,8 +21,8 @@ import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.TypeReference
 
-/** Lets our buttons use the scrolling row of the Feed Options bar, and gives that bar History's strip on a profile. */
-internal fun installScrollRow(composer: String) {
+/** Lets our buttons use the scrolling row of the Feed Options bar, and gives that bar History's strip on a profile. Returns Reddit's surface. */
+internal fun installScrollRow(composer: String): MethodReference {
     val bar = FlairFilterBarFingerprint.match().method
     val insns = bar.instructions.toList()
     fun call(index: Int) = (insns[index] as? ReferenceInstruction)?.reference as? MethodReference
@@ -102,10 +102,11 @@ internal fun installScrollRow(composer: String) {
         0,
         "invoke-static/range {p4 .. p6}, $PILLS->feedBar(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
     )
+    return (surface[paint] as ReferenceInstruction).reference as MethodReference
 }
 
 /** Draws the sort header over Comments, History and the pinned lists on scroll up, the way Posts shows its bar. */
-internal fun installStrip(composer: String, modifier: String, modifierCompanion: FieldReference) {
+internal fun installStrip(composer: String, modifier: String, modifierCompanion: FieldReference, surface: MethodReference) {
     val posts = Fingerprint(strings = listOf("submitted_posts_screen_surface")).match().method.instructions.toList()
     fun MethodReference.params() = parameterTypes.map(CharSequence::toString)
     fun call(insns: List<Instruction>, index: Int) = (insns[index] as? ReferenceInstruction)?.reference as? MethodReference
@@ -254,6 +255,39 @@ internal fun installStrip(composer: String, modifier: String, modifierCompanion:
         """
     }
 
+    // Surface(modifier, shape, elevation, colour, border, content, composer, changed, default), its middle ones default.
+    check(surface.params().let { p -> p.size == 9 && p[0] == modifier && p[2] == "F" && p[3] == "J" && p[6] == composer }) {
+        "Reddit's surface changed shape"
+    }
+    replaceSignedOutBridge(PILLS, "panel", locals = 10) {
+        """
+            check-cast p0, $composer
+            check-cast p2, ${lambda.parameterTypes[1]}
+            const v0, 0x7462706e
+            invoke-static {v0, p2, p0}, $lambda
+            move-result-object v6
+            check-cast v6, Lkotlin/jvm/functions/Function2;
+            sget-object v0, $modifierCompanion
+            check-cast v0, $modifier
+            const/high16 v1, 0x3f800000
+            invoke-static {v0, v1}, $width
+            move-result-object v0
+            invoke-static {v0, p1}, $PILLS->minBarHeight(Ljava/lang/Object;F)Ljava/lang/Object;
+            move-result-object v0
+            check-cast v0, $modifier
+            invoke-static {}, $PILLS->pageColour()J
+            move-result-wide v3
+            const/4 v1, 0x0
+            const/4 v2, 0x0
+            const/4 v5, 0x0
+            move-object v7, p0
+            const/high16 v8, 0x30000
+            const/16 v9, 0x16
+            invoke-static/range {v0 .. v9}, $surface
+            return-void
+        """
+    }
+
     // The header section draws itself with the feed's context.
     val section = Fingerprint(strings = listOf("sort_bar_section_"), returnType = "Ljava/lang/String;", parameters = emptyList()).match()
     val draw = section.classDef.methods.single { it.returnType == "V" && it.parameterTypes.size == 3 && it.parameterTypes[1].toString() == composer }
@@ -397,7 +431,21 @@ internal fun installStrip(composer: String, modifier: String, modifierCompanion:
             strings = listOf("saved_screen_surface"),
             filters = listOf(fieldAccess(type = screen, opcode = Opcode.IGET_OBJECT)),
         ).match().method
-        afterFeed(method, listOf(hook to context))
+        val index = afterFeed(method, listOf("savedList" to listType, hook to context))
+        // The feed's first parameter is the room above its rows. Saved leaves it out, so its default bit goes too.
+        val first = (method.getInstruction(index) as RegisterRangeInstruction).startRegister
+        val mask = first + composerIdx - 2
+        check(feedParams[0] == "F" && first <= 255 && mask <= 255) { "Saved feed changed shape" }
+        method.addInstructions(
+            index,
+            """
+                const v$first, 0xffffffbf
+                and-int v$mask, v$mask, v$first
+                invoke-static {}, $PILLS->savedTop()F
+                move-result v$first
+            """.trimIndent(),
+        )
+        offsetRefresh(method, index + 4, "savedRefreshOffset")
     }
 
     // Comments leaves 4dp above its rows, which would put our buttons lower than on every other tab.
@@ -413,7 +461,7 @@ internal fun installStrip(composer: String, modifier: String, modifierCompanion:
         """.trimIndent(),
     )
 
-    // Saved keeps its buttons in place, so their line goes over the top of the page below them.
+    // Saved's strip goes over each of its pages, right after Reddit draws the page.
     val lambdas = SavedBarFingerprint.match().method.instructions.filter { it.opcode == Opcode.NEW_INSTANCE }
         .map { ((it as ReferenceInstruction).reference as TypeReference).type }.toSet()
     val pager = Fingerprint(
@@ -431,6 +479,8 @@ internal fun installStrip(composer: String, modifier: String, modifierCompanion:
     val hostComposer = (pages[host] as RegisterRangeInstruction).startRegister + call(pages, host)!!.params().indexOf(composer)
     pager.addInstructions(
         host + 1,
-        "invoke-static/range {v$hostComposer .. v$hostComposer}, $PILLS->savedLine(Ljava/lang/Object;)V",
+        "invoke-static/range {v$hostComposer .. v$hostComposer}, $PILLS->savedStrip(Ljava/lang/Object;)V",
     )
+    val tabReg = (pages[tab] as OneRegisterInstruction).registerA
+    pager.addInstructions(tab + 1, "invoke-static/range {v$tabReg .. v$tabReg}, $PILLS->savedTab(Ljava/lang/Object;)V")
 }

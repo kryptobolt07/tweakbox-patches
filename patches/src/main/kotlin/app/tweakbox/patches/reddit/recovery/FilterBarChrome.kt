@@ -240,29 +240,17 @@ private fun patchSortBar(bodyColor: PaletteColorCall) {
     )
 }
 
+/** Our strip replaces Saved's bar, so the bar gives up its room. */
 private fun patchSavedBar(bodyColor: PaletteColorCall) {
     val method = SavedBarFingerprint.match().method
-    val insns = method.instructions.toList()
-    val sites = findBarChromeSites(insns, "saved_content_view_switch", bodyColor.method)
-    val heightScratch = deadLowReg(insns, sites.heightModIdx + 2, setOf(sites.heightReg, sites.modInReg, sites.modOutReg))
-
-    // 1. Use heightIn(min = 52dp) instead of fixed height around Saved's 8dp vertical padding so pills never clip.
+    val sites = findBarChromeSites(method.instructions.toList(), "saved_content_view_switch", bodyColor.method)
     method.addInstructions(
         sites.heightModIdx,
         """
-            invoke-static {}, $PILLS->enabled()Z
-            move-result v$heightScratch
-            if-eqz v$heightScratch, :tweakbox_keep_saved_height
-            const/high16 v${sites.heightReg}, 0x42500000
-            invoke-static {v${sites.modInReg}, v${sites.heightReg}}, $PILLS->minBarHeight(Ljava/lang/Object;F)Ljava/lang/Object;
-            move-result-object v${sites.modOutReg}
-            check-cast v${sites.modOutReg}, ${sites.modifierType}
-            goto :tweakbox_after_saved_height
+            invoke-static/range {v${sites.heightReg} .. v${sites.heightReg}}, $PILLS->savedBarHeight(F)F
+            move-result v${sites.heightReg}
         """.trimIndent(),
-        ExternalLabel("tweakbox_keep_saved_height", insns[sites.heightModIdx]),
-        ExternalLabel("tweakbox_after_saved_height", insns[sites.heightModIdx + 2]),
     )
-    paintBody(method, sites, bodyColor, "invoke-static {}, $PILLS->enabled()Z")
 }
 
 /** Puts Reddit's page background behind a bar of ours in place of the grey one. */

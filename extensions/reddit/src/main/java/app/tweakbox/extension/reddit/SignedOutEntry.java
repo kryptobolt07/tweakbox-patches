@@ -96,7 +96,11 @@ public final class SignedOutEntry {
         try {
             if (params == null) return;
             Object session = FEED_SESSION.get();
-            if (session == null || incognito(session) || isSessionLoggedOut(session) || mediaVisitPromoted(params)) return;
+            if (session == null || incognito(session) || isSessionLoggedOut(session)) return;
+            if (mediaVisitPromoted(params)) {
+                PROMOTED.set(PersonalLists.normalizePostId(mediaVisitId(params)));
+                return;
+            }
             Object id = sessionId(session);
             if (id == null) return;
             HistoryAutoRefresh.recordVisit();
@@ -104,6 +108,37 @@ public final class SignedOutEntry {
             PersonalLists.visited(ArchiveStore.digest(id.toString()), mediaVisitId(params));
         } catch (RuntimeException | LinkageError failure) {
             android.util.Log.w("Tweakbox", "Local media history visit unavailable");
+        }
+    }
+
+    /** The ad opened last, which stays out of our copy of History. */
+    private static final AtomicReference<String> PROMOTED = new AtomicReference<>();
+
+    /** Reddit's post pager settled on a post. */
+    public static void postOpening(Object link) {
+        try {
+            if (link != null && linkPromoted(link)) PROMOTED.set(PersonalLists.normalizePostId(openedLinkId(link)));
+        } catch (RuntimeException | LinkageError failure) {
+            android.util.Log.w("Tweakbox", "Local history visit unavailable");
+        }
+    }
+
+    /**
+     * Reddit is adding a post to its own History. Every post page and the full-screen viewer end here, so this also
+     * covers the pages our other hooks do not know. Null when Reddit's call resumes.
+     */
+    public static void markedRead(String rawId) {
+        try {
+            String post = PersonalLists.normalizePostId(rawId);
+            Object session = FEED_SESSION.get();
+            if (post == null || session == null || incognito(session) || isSessionLoggedOut(session)) return;
+            Object id = sessionId(session);
+            if (id == null) return;
+            HistoryAutoRefresh.recordVisit();
+            if (post.equals(PROMOTED.get()) || !PersonalListOptions.indexed(PersonalLists.HISTORY)) return;
+            PersonalLists.visited(ArchiveStore.digest(id.toString()), post);
+        } catch (RuntimeException | LinkageError failure) {
+            android.util.Log.w("Tweakbox", "Local history visit unavailable");
         }
     }
 
@@ -242,6 +277,8 @@ public final class SignedOutEntry {
     static String linkId(Object link) { throw new IllegalStateException(); }
     private static String postVisitId(Object args) { throw new IllegalStateException(); }
     private static boolean postVisitBlocked(Object args) { throw new IllegalStateException(); }
+    private static boolean linkPromoted(Object link) { throw new IllegalStateException(); }
+    private static String openedLinkId(Object link) { throw new IllegalStateException(); }
     private static String mediaVisitId(Object params) { throw new IllegalStateException(); }
     private static boolean mediaVisitPromoted(Object params) { throw new IllegalStateException(); }
 }

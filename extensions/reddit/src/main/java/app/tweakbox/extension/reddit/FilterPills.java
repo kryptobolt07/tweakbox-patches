@@ -625,13 +625,17 @@ public final class FilterPills {
         compose(composer, strip);
     }
 
-    /** Pure state of one strip: shown by scrolling up, as on Posts, and hidden by scrolling down or at the top. */
+    /** Pure state of one strip: shown by scrolling up, as on Posts, and hidden by scrolling down. */
     static final class Direction {
+        /** Whether it stays at the top of the list: only where the list has no row of buttons of its own. */
+        private final boolean top;
         private int index, offset;
         boolean shown;
 
+        Direction(boolean top) { shown = this.top = top; }
+
         boolean at(int nextIndex, int nextOffset) {
-            if (nextIndex == 0 && nextOffset == 0) shown = false;
+            if (nextIndex == 0 && nextOffset == 0) shown = top;
             else if (nextIndex < index || nextIndex == index && nextOffset < offset) shown = true;
             else if (nextIndex > index || nextOffset > offset) shown = false;
             index = nextIndex;
@@ -642,29 +646,18 @@ public final class FilterPills {
 
     private static final class Strip implements Function2<Object, Object, Object> {
         private final WeakReference<Object> list;
-        private final Direction direction = new Direction();
+        private final Direction direction = new Direction(false);
         private final Object content;
         Object feed;
 
         Strip(Object list) {
             this.list = new WeakReference<>(list);
-            Class<?> type = slotType();
-            content = java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-                    (proxy, method, args) -> {
-                        switch (method.getName()) {
-                            case "equals": return proxy == args[0];
-                            case "hashCode": return System.identityHashCode(proxy);
-                            case "toString": return "TweakboxStrip";
-                            default:
-                        }
-                        // Reddit's animated slot passes its scope, the composer and flags.
-                        Object section = HEADERS.get(feedKey(feed));
-                        if (section != null && enabled()) {
-                            drawHeader(section, feed, args[1]);
-                            line(args[1], barHeight());
-                        }
-                        return RedditCompose.unit();
-                    });
+            content = slot(composer -> {
+                Object section = HEADERS.get(feedKey(feed));
+                if (section == null || !enabled()) return;
+                drawHeader(section, feed, composer);
+                line(composer, barHeight());
+            });
         }
 
         @Override public Object invoke(Object composer, Object flags) {
@@ -674,6 +667,22 @@ public final class FilterPills {
             slide(composer, shown, SLIDE, content);
             return RedditCompose.unit();
         }
+    }
+
+    /** Content for Reddit's animated slot, which passes its scope, the composer and flags. */
+    private static Object slot(java.util.function.Consumer<Object> draw) {
+        Class<?> type = slotType();
+        return java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "equals": return proxy == args[0];
+                        case "hashCode": return System.identityHashCode(proxy);
+                        case "toString": return "TweakboxStrip";
+                        default:
+                    }
+                    draw.accept(args[1]);
+                    return RedditCompose.unit();
+                });
     }
 
     /** Slides in from, and out to, one full height above. */
@@ -746,26 +755,100 @@ public final class FilterPills {
         }
     }
 
-    /** Reddit's Saved Posts ▾ / Comments ▾ button is composing. Draws our buttons instead; true when drawn. */
+    // ---- Saved: Reddit's bar stands above the page, so ours replaces it with a strip over the list ----
+
+    /** Whether Saved shows our buttons. Its bar, its list and the strip must all agree. */
+    private static boolean savedOurs() {
+        return enabled() && PersonalLists.owner() != null && savedModel.get() != null && FeedCalendar.available();
+    }
+
+    /** The height of Reddit's bar above Saved: none when our strip takes its place. */
+    public static float savedBarHeight(float reddit) { return savedOurs() ? 0 : reddit; }
+
+    /** The room Saved's list leaves for our strip above its first row. */
+    public static float savedTop() { return savedOurs() ? barHeight() : 0; }
+
+    /** Pull-to-refresh indicator top offset on Saved. */
+    public static Object savedRefreshOffset() { return refreshOffset(savedOurs()); }
+
+    /** Reddit's Saved Posts ▾ / Comments ▾ button is composing. True when our strip draws the buttons instead. */
     public static boolean savedButton(Object button, Object composer) {
+        if (!(button instanceof Enum) || !savedOurs()) return false;
+        ActivityFilters.tabState(key(PersonalLists.owner(), PersonalLists.SAVED)).savedComments = isComments(button);
+        return true;
+    }
+
+    private static boolean isComments(Object tab) {
+        return tab instanceof Enum && "COMMENTS".equals(((Enum<?>) tab).name());
+    }
+
+    private static final SavedStrip[] SAVED_STRIPS = new SavedStrip[2];
+    private static Object savedTab, savedList;
+
+    /** The page of Saved drawn next. Composition runs on one thread. */
+    public static void savedTab(Object tab) { savedTab = tab; }
+
+    /** The list of the Saved page whose feed is reported next. */
+    public static void savedList(Object list) { savedList = list; }
+
+    /** Reddit just drew a page of Saved. Draws our buttons over it, there at the top and on scroll up. */
+    public static void savedStrip(Object composer) {
+        Object tab = savedTab;
+        savedTab = null;
+        if (tab != null && savedOurs()) compose(composer, savedStrip(isComments(tab)));
+    }
+
+    private static SavedStrip savedStrip(boolean comments) {
+        int page = comments ? 1 : 0;
+        SavedStrip strip = SAVED_STRIPS[page];
+        return strip != null ? strip : (SAVED_STRIPS[page] = new SavedStrip(comments));
+    }
+
+    private static final class SavedStrip implements Function2<Object, Object, Object> {
+        /** Holds a weak reference to the page's list, which Reddit may only make after the strip is first drawn. */
+        private final Object cell = createMutableState(new WeakReference<>(null));
+        private WeakReference<Object> list = new WeakReference<>(null);
+        private final Object content;
+        private Direction direction = new Direction(true);
+
+        SavedStrip(boolean comments) {
+            content = slot(composer -> {
+                panel(composer, barHeight(), (inner, flags) -> {
+                    savedRow(comments, inner);
+                    return RedditCompose.unit();
+                });
+                line(composer, barHeight());
+            });
+        }
+
+        void follow(Object rows) {
+            if (rows == null || list.get() == rows) return;
+            list = new WeakReference<>(rows);
+            direction = new Direction(true);
+            onMain(() -> writeMutableState(cell, list));
+        }
+
+        @Override public Object invoke(Object composer, Object flags) {
+            Object rows = ((WeakReference<?>) readMutableState(cell)).get();
+            slide(composer, rows == null || direction.at(firstRow(rows), firstRowOffset(rows)), SLIDE, content);
+            return RedditCompose.unit();
+        }
+    }
+
+    private static void savedRow(boolean comments, Object composer) {
         try {
             String owner = PersonalLists.owner();
             Object model = savedModel.get();
-            if (!(button instanceof Enum) || owner == null || !enabled() || !FeedCalendar.available()
-                    || model == null) return false;
+            if (owner == null || model == null) return;
+            follow();
             String key = key(owner, PersonalLists.SAVED);
             ActivityFilters.State state = ActivityFilters.tabState(key);
-            boolean shown = "COMMENTS".equals(((Enum<?>) button).name());
-            state.savedComments = shown;
             ActivityFilters.TabSheet sheet = new ActivityFilters.TabSheet(key,
                     new ActivityFilters.Offer(true, false, false, true, true).buttons(ActivityFilters.Main.SAVED),
-                    () -> onMain(() -> savedPage(model, shown, state.savedComments)));
-            follow();
-            scrollRow(composer, new Row(fit(pills(sheet, state, key, tapped -> answer(tapped, sheet)), 0), 0));
-            return true;
+                    () -> onMain(() -> savedPage(model, comments, state.savedComments)));
+            scrollRow(composer, new Row(fit(pills(sheet, state, key, tapped -> answer(tapped, sheet)), 0), 8));
         } catch (RuntimeException | LinkageError failed) {
             android.util.Log.w("TweakboxRecover", "Saved filter buttons unavailable", failed);
-            return false;
         }
     }
 
@@ -782,6 +865,8 @@ public final class FilterPills {
 
     /** A Saved page is composing. One that Reddit kept from before a filter changed loads again. */
     private static void savedFeed(int page, Object feed) {
+        savedStrip(page == 1).follow(savedList);
+        savedList = null;
         Object known = SAVED_FEEDS[page];
         SAVED_FEEDS[page] = feed;
         if (!SAVED_STALE[page]) return;
@@ -802,11 +887,6 @@ public final class FilterPills {
         SAVED_STALE[comments ? 0 : 1] = true;
         Object feed = SAVED_FEEDS[comments ? 1 : 0];
         if (feed != null) refreshLater(feed);
-    }
-
-    /** Saved's page was just drawn under its buttons, which stay in place while it scrolls. */
-    public static void savedLine(Object composer) {
-        if (enabled()) line(composer, 0);
     }
 
     static boolean filters(String owner, String list) {
@@ -884,6 +964,10 @@ public final class FilterPills {
     private static Object newDp(float value) { throw new IllegalStateException(); }
     /** Reddit's own list divider across the screen, {@code top} dp down from where it is drawn. */
     private static void line(Object composer, float top) { throw new IllegalStateException(); }
+    /** A full-width surface in the page's colour, at least {@code height} dp high. */
+    private static void panel(Object composer, float height, Function2<Object, Object, Object> content) {
+        throw new IllegalStateException();
+    }
     /** Takes the events a feed's rows send. */
     private static Object feedSink(Object feed) { throw new IllegalStateException(); }
     /** Gives Saved's view model its posts or comments page. */
