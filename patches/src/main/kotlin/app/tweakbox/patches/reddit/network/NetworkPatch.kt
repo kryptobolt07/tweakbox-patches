@@ -11,6 +11,11 @@ private const val ENTRY = "Lapp/tweakbox/extension/reddit/SignedOutEntry;"
 private const val SESSION_EXT = "Lapp/tweakbox/extension/reddit/SignedOutSession;"
 internal const val NETWORK = "Lapp/tweakbox/extension/reddit/TweakboxNetwork;"
 
+internal val redditSessionPatch = bytecodePatch {
+    extendWith("extensions/reddit.mpe")
+    execute { installSession() }
+}
+
 /**
  * Puts Tweakbox's interceptors on every OkHttpClient Reddit builds (Apollo GraphQL and Retrofit REST), after Reddit's
  * auth interceptors and right before its Cronet transport. Each feature patch switches its own interceptor on.
@@ -20,8 +25,9 @@ internal val redditNetworkPatch = bytecodePatch(
 ) {
     extendWith("extensions/reddit.mpe")
 
+    dependsOn(redditSessionPatch)
     execute {
-        installSessionAndCachePolicy()
+        installCachePolicy()
         val mainCronetType = CronetProviderInterceptorFingerprint.match().classDef.type
         val matrixCronetType = (
             (OkHttpClientFinalizeFingerprint.match().instructionMatches[1].instruction as ReferenceInstruction)
@@ -82,7 +88,7 @@ internal fun enableInterceptor(flag: String) {
 }
 
 
-private fun installSessionAndCachePolicy() {
+private fun installSession() {
     // Track Session.isLoggedOut() from the first authenticated request.
     OAuthHeaderHelperFingerprint.match().method.addInstruction(
         0,
@@ -121,6 +127,9 @@ private fun installSessionAndCachePolicy() {
         """
     }
 
+}
+
+private fun installCachePolicy() {
     // Route only the operations that name the post on screen. The interceptor replaces a withheld
     //    reply. Once a post is shown signed out, its calls also get NetworkOnly + doNotStore=true, so
     //    the signed-in normalized cache is neither read nor overwritten. Never rewrite CacheOnly probes

@@ -15,6 +15,7 @@ import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.Field
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.RegisterRangeInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
@@ -321,6 +322,7 @@ private fun wireHistoryScreenChrome() {
     }
     check(toolbarCallIndex > 0) { "Missing HistoryFeedScreen toolbar call" }
 
+    wirePinnedTitle((insns[toolbarCallIndex] as ReferenceInstruction).reference as MethodReference)
     val flagFieldType = ((toolbarCallIndex - 1) downTo 0).first { idx ->
         insns[idx].opcode == Opcode.INVOKE_VIRTUAL &&
             ((insns[idx] as ReferenceInstruction).reference as MethodReference).let { ref ->
@@ -389,11 +391,8 @@ private fun wireHistoryScreenChrome() {
     method.addInstructions(
         toolbarFlagIndex + 2,
         """
-            if-nez v$toolbarFlagReg, :tweakbox_keep_toolbar_flag
-            invoke-static {v$toolbarScreenReg}, $OWN_LISTS->isTab($PAGER_OBJECT)Z
+            invoke-static {v$toolbarScreenReg, v$toolbarFlagReg}, $OWN_LISTS->skipToolbar(${PAGER_OBJECT}Z)Z
             move-result v$toolbarFlagReg
-            :tweakbox_keep_toolbar_flag
-            nop
         """.trimIndent(),
     )
 
@@ -443,4 +442,74 @@ private fun findBundleFieldInHierarchy(startType: String): Field {
         current = classDef.superclass
     }
     error("Bundle field not found in hierarchy of $startType")
+}
+
+/** Keep the native Back slot. Only fixed lists replace the title and omit Clear history. */
+private fun wirePinnedTitle(call: MethodReference) {
+    val toolbar = Fingerprint(
+        definingClass = HISTORY_SCREEN,
+        parameters = call.parameterTypes.map { it.toString() },
+        returnType = "V",
+    ).match().method
+    val instructions = toolbar.implementation!!.instructions
+    val index = instructions.indices.single { i ->
+        instructions[i].opcode == Opcode.INVOKE_STATIC_RANGE &&
+            ((instructions[i] as ReferenceInstruction).reference as MethodReference).let { ref ->
+                ref.parameterTypes.size >= 15 &&
+                    ref.parameterTypes.slice(1..6).all { it.toString() == "Lkotlin/jvm/functions/Function2;" }
+            }
+    }
+    val start = (instructions[index] as RegisterRangeInstruction).startRegister
+    // The trailing actions slot is live, so use the empty slot before it as scratch.
+    val scratch = start + 4
+    check(scratch + 1 < 16 && instructions.take(index).last {
+        it is OneRegisterInstruction && it.registerA == scratch
+    }.opcode == Opcode.CONST_4)
+    toolbar.addInstructions(
+        index,
+        """
+            invoke-static/range {p0 .. p0}, $OWN_LISTS->pinnedTitle($PAGER_OBJECT)Lkotlin/jvm/functions/Function2;
+            move-result-object v$scratch
+            if-eqz v$scratch, :keep_history
+            move-object v${start + 3}, v$scratch
+            const/4 v${start + 5}, 0x0
+            const/4 v$scratch, 0x0
+            :keep_history
+            nop
+        """.trimIndent(),
+    )
+    val title = Fingerprint(filters = listOf(string("history_feed_title"))).match()
+    val text = title.method.implementation!!.instructions.drop(title.instructionMatches.first().index)
+        .first { it.opcode == Opcode.INVOKE_STATIC_RANGE }
+        .let { (it as ReferenceInstruction).reference as MethodReference }
+    check(text.parameterTypes.size == 21 && text.parameterTypes.first().toString() == "Ljava/lang/String;")
+    val composer = text.parameterTypes[17]
+    replaceSignedOutBridge(OWN_LISTS, "drawTitle", locals = 25) {
+        """
+            move-object/from16 v0, p0
+            const/4 v1, 0
+            const-wide/16 v2, 0
+            const-wide/16 v4, 0
+            const/4 v6, 0
+            const/4 v7, 0
+            const/4 v8, 0
+            const-wide/16 v9, 0
+            const/4 v11, 0
+            const/4 v12, 0
+            const-wide/16 v13, 0
+            const/4 v15, 0
+            const/16 v16, 0
+            const/16 v17, 0
+            const/16 v18, 0
+            const/16 v19, 0
+            const/16 v20, 0
+            move-object/from16 v21, p1
+            check-cast v21, $composer
+            const/16 v22, 0
+            const/16 v23, 0
+            const v24, 0x3fffe
+            invoke-static/range {v0 .. v24}, $text
+            return-void
+        """
+    }
 }

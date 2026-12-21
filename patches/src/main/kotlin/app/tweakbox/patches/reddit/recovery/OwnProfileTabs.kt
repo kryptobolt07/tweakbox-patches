@@ -88,7 +88,6 @@ internal fun installOwnProfileTabs() {
     wirePagerKeyAndBeyondBounds(tabs)
     wireProfilePagerFlow(tabs)
     wirePagerScreenFactory(tabs)
-    wireHistoryPinnedScreen()
     installAboutTab()
 }
 

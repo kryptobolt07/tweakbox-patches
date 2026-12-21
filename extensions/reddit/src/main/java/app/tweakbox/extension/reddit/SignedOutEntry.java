@@ -35,6 +35,11 @@ public final class SignedOutEntry {
 
     private static String username(Object session) { return null; }
 
+    static String currentUsername() {
+        final Object session = FEED_SESSION.get();
+        return session == null || incognito(session) || isSessionLoggedOut(session) ? null : username(session);
+    }
+
     static boolean isOwnUsername(String name) {
         if (name == null || name.isEmpty()) return false;
         Object session = FEED_SESSION.get();
@@ -44,7 +49,7 @@ public final class SignedOutEntry {
 
     static boolean ownsProfile(String name, String owner) {
         Object session = FEED_SESSION.get();
-        return owner != null && session != null && !incognito(session) && !isSessionLoggedOut(session)
+        return name != null && owner != null && session != null && !incognito(session) && !isSessionLoggedOut(session)
                 && name.equalsIgnoreCase(username(session)) && owner.equals(PersonalLists.owner())
                 && owner.equals(ArchiveStore.digest(String.valueOf(sessionId(session))));
     }
