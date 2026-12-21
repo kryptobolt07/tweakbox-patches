@@ -91,8 +91,8 @@ internal fun installPill() {
         """
     }
     installPillFace(pill, modifier)
-    installScrollRow(composer)
-    installStrip(composer, modifier, modifierCompanion)
+    val surface = installScrollRow(composer)
+    installStrip(composer, modifier, modifierCompanion, surface)
 
     replaceSignedOutBridge(PILLS, "anySortButton", locals = 1) {
         """
