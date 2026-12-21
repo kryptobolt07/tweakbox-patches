@@ -16,6 +16,9 @@ import kotlin.jvm.functions.Function2;
 final class SettingsToggle {
     private static final Map<View, Runnable> BINDERS = new WeakHashMap<>();
 
+    /** What each switch shows, so a refresh redraws only the rows whose setting changed. Main thread only. */
+    private static final Map<View, Boolean> SHOWN = new WeakHashMap<>();
+
     private SettingsToggle() {}
 
     /**
@@ -32,7 +35,10 @@ final class SettingsToggle {
             RedditCompose.renderAndroidView(factory, ignored -> RedditCompose.unit(), composer);
             return RedditCompose.unit();
         };
-        final Runnable rebind = () -> bind(view, title, read, write, read.test(view.getContext()));
+        final Runnable rebind = () -> {
+            boolean value = read.test(view.getContext());
+            if (value != Boolean.TRUE.equals(SHOWN.get(view))) bind(view, title, read, write, value);
+        };
         synchronized (BINDERS) {
             BINDERS.put(view, rebind);
         }
@@ -78,6 +84,7 @@ final class SettingsToggle {
 
     private static void bind(View view, Function2<Object, Integer, Object> title, Predicate<Context> read,
                              BiConsumer<Context, Boolean> write, boolean checked) {
+        SHOWN.put(view, checked);
         Function1<Boolean, Object> change = value -> {
             if (view.isAttachedToWindow() && value != read.test(view.getContext())) {
                 if (Diagnostics.RECORDING) Diagnostics.event("settings toggle action received");

@@ -1,12 +1,10 @@
 package app.tweakbox.extension.reddit;
 
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * The feature areas listed on the first "Extra features" page. An area appears only when its patch is installed,
@@ -24,9 +22,9 @@ final class SettingsCategories {
 
     /** The switches on the recovery page, in page order. */
     private static final String[][] RECOVERY_TOGGLES = {
-            {"recover_profiles", ExtraFeatures.RECOVER_PROFILES},
             {"feed_filters", ExtraFeatures.FEED_FILTERS},
             {"comment_filters", ExtraFeatures.COMMENT_FILTERS},
+            {"recover_profiles", ExtraFeatures.RECOVER_PROFILES},
             {"recover_threads", ExtraFeatures.RECOVER_THREADS},
             {"archive", ExtraFeatures.ARCHIVE},
             {"discover_replies", ExtraFeatures.DISCOVER},
@@ -39,100 +37,22 @@ final class SettingsCategories {
         LinearLayout results = new LinearLayout(page.activity);
         results.setOrientation(LinearLayout.VERTICAL);
         results.setVisibility(View.GONE);
-        Index index = new Index();
-        list.addView(SettingsSearch.bar(page.activity, query -> search(page, areas, results, index, query)),
-                SettingsSearch.params(page.activity));
+        SettingsFinder finder = new SettingsFinder(page, areas, results, sources(page));
+        list.addView(SettingsSearch.bar(page.activity, finder::prepare, finder::type), SettingsSearch.params(page.activity));
         list.addView(areas, new LinearLayout.LayoutParams(-1, -2));
         list.addView(results, new LinearLayout.LayoutParams(-1, -2));
         fillAreas(page, areas);
     }
 
-    /** One row as search shows it: where it lives, the words it matches and the live row itself. */
-    private static final class Entry {
-        final String place, words;
-        final View view;
-        final ViewGroup.LayoutParams params;
-
-        Entry(String place, String words, View view) {
-            this.place = place;
-            this.words = words;
-            this.view = view;
-            this.params = view.getLayoutParams();
+    /** The pages search looks through. */
+    private static List<SettingsFinder.Source> sources(SettingsPage page) {
+        List<SettingsFinder.Source> sources = new ArrayList<>();
+        for (Area area : areas()) {
+            if (!areaInstalled(page, area)) continue;
+            sources.add(new SettingsFinder.Source(
+                    page.activity.getString(SettingsPage.string(page.activity, area.name)), area.content));
         }
-    }
-
-    /**
-     * Every row of every installed page, built by the pages themselves so nothing has to be listed twice. A row
-     * matches by its own words, its section's title and its page's title. Read once, and again after a page closed.
-     */
-    private static final class Index {
-        final List<Entry> entries = new ArrayList<>();
-        int version = -1;
-
-        void build(SettingsPage page) {
-            entries.clear();
-            version = SettingsPage.changes();
-            android.content.Context context = page.activity;
-            for (Area area : areas()) {
-                if (!areaInstalled(page, area)) continue;
-                read(page, context.getString(SettingsPage.string(context, area.name)), area.content, 0);
-            }
-        }
-
-        private void read(SettingsPage page, String place, SettingsPage.Content content, int depth) {
-            LinearLayout scratch = new LinearLayout(page.activity);
-            scratch.setOrientation(LinearLayout.VERTICAL);
-            try {
-                content.fill(page, scratch);
-            } catch (RuntimeException failure) {
-                android.util.Log.w("Tweakbox", "Could not read a settings page for search", failure);
-                return;
-            }
-            String section = "";
-            List<View> rows = new ArrayList<>();
-            for (int i = 0; i < scratch.getChildCount(); i++) rows.add(scratch.getChildAt(i));
-            for (View row : rows) {
-                if (SettingsPage.isSection(row)) {
-                    section = SettingsPage.title(row);
-                    continue;
-                }
-                String where = section.isEmpty() ? place : place + " › " + section;
-                entries.add(new Entry(where, where + " " + SettingsPage.searchText(row), row));
-                SettingsPage.Content inner = SettingsPage.opens(row);
-                if (inner != null && depth < 2) read(page, place + " › " + SettingsPage.title(row), inner, depth + 1);
-            }
-        }
-    }
-
-    /** Shows the rows whose page, section, title or description contain every word typed, or the areas again. */
-    private static void search(SettingsPage page, LinearLayout areas, LinearLayout results, Index index, String query) {
-        String[] words = query.trim().toLowerCase(Locale.getDefault()).split("\\s+");
-        boolean searching = !query.trim().isEmpty();
-        areas.setVisibility(searching ? View.GONE : View.VISIBLE);
-        results.setVisibility(searching ? View.VISIBLE : View.GONE);
-        results.removeAllViews();
-        if (!searching) return;
-        if (index.version != SettingsPage.changes()) index.build(page);
-        String place = null;
-        for (Entry entry : index.entries) {
-            // Rows a page hides until another switch is on stay hidden in search too.
-            if (entry.view.getVisibility() == View.GONE || !matches(words, entry.words)) continue;
-            if (!entry.place.equals(place)) {
-                place = entry.place;
-                page.section(results, place);
-            }
-            ViewGroup parent = (ViewGroup) entry.view.getParent();
-            if (parent != null) parent.removeView(entry.view);
-            results.addView(entry.view, entry.params != null ? entry.params : new LinearLayout.LayoutParams(-1, -2));
-            SettingsToggle.refresh(entry.view);
-        }
-        if (results.getChildCount() == 0) results.addView(SettingsSearch.empty(page.activity), new LinearLayout.LayoutParams(-1, -2));
-    }
-
-    static boolean matches(String[] words, String text) {
-        String haystack = text.toLowerCase(Locale.getDefault());
-        for (String word : words) if (!haystack.contains(word)) return false;
-        return true;
+        return sources;
     }
 
     /** A feature area: the patch that adds it, its title, icon and page. */
@@ -254,10 +174,13 @@ final class SettingsCategories {
         java.util.function.Consumer<Boolean> follow = on -> style.setVisibility(
                 ExtraFeatures.enabled(page.activity, ExtraFeatures.FEED_FILTERS)
                         || ExtraFeatures.enabled(page.activity, ExtraFeatures.COMMENT_FILTERS) ? View.VISIBLE : View.GONE);
+        String section = null;
         for (String[] toggle : RECOVERY_TOGGLES) {
             boolean comments = ExtraFeatures.COMMENT_FILTERS.equals(toggle[1]);
             boolean isFilter = comments || ExtraFeatures.FEED_FILTERS.equals(toggle[1]);
             if (isFilter ? !InstalledPatches.profileFilters() : !InstalledPatches.recovery()) continue;
+            String name = isFilter ? "section_filters" : "section_recovery";
+            if (!name.equals(section)) page.section(list, SettingsPage.string(page.activity, section = name));
             list.addView(isFilter ? page.toggle(toggle[0], toggle[1], follow) : page.toggle(toggle[0], toggle[1]));
             if (!comments) continue;
             follow.accept(true);

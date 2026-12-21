@@ -206,11 +206,12 @@ final class PersonalListSettings {
     }
 
     private String modeLabel(String key, PersonalListOptions.Mode mode) {
-        if (mode == null) return text("list_mode_off");
+        final String off = PersonalLists.isFeedList(key) ? "list_mode_hidden" : "list_mode_reddit";
+        if (mode == null) return text(off);
         switch (mode) {
             case LIVE: return text(HISTORY.equals(key) ? "list_mode_recent" : "list_mode_live");
             case INDEX: return text("list_mode_index");
-            default: return text("list_mode_off");
+            default: return text(off);
         }
     }
 
@@ -392,6 +393,7 @@ final class PersonalListSettings {
 
     private void confirmRequire(String title, String message, Runnable onAccept) {
         dismissDialog();
+        SoftKeyboard.hide(activity);
         dialog = new AlertDialog.Builder(activity)
                 .setTitle(title)
                 .setMessage(message)
@@ -538,6 +540,7 @@ final class PersonalListSettings {
         dismissDialog();
         final String name = listTitle(key);
         final String formattedCount = NumberFormat.getIntegerInstance().format(count);
+        SoftKeyboard.hide(activity);
         dialog = new AlertDialog.Builder(activity)
                 .setTitle(activity.getString(SettingsPage.string(activity, "list_data_clear_one_title"), name))
                 .setMessage(activity.getString(
@@ -555,6 +558,7 @@ final class PersonalListSettings {
     private void confirmClearAll() {
         if (!isCurrent()) return;
         dismissDialog();
+        SoftKeyboard.hide(activity);
         dialog = new AlertDialog.Builder(activity)
                 .setTitle(SettingsPage.string(activity, "list_data_clear_all_title"))
                 .setMessage(SettingsPage.string(activity, "list_data_clear_all_message"))

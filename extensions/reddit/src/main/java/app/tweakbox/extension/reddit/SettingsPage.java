@@ -46,8 +46,6 @@ final class SettingsPage {
     private static final java.util.Map<View, Content> PAGES = new java.util.WeakHashMap<>();
     private static final java.util.Set<View> SECTIONS =
             java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
-    /** Counts pages closed above the first, after which search reads the settings again. */
-    private static int changes;
 
     final Activity activity;
     private final FrameLayout root;
@@ -56,6 +54,8 @@ final class SettingsPage {
     private final List<Runnable> onFinish = new ArrayList<>();
     /** Redraw rows after a switch they may need changed. */
     private final List<Runnable> rows = new ArrayList<>();
+    /** Runs when a page above this one closed. */
+    private Runnable onReturn;
     private ChoiceSheet picker;
     private AlertDialog dialog;
     private boolean closing;
@@ -78,6 +78,10 @@ final class SettingsPage {
         ScrollView scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
+        scroll.setOnTouchListener((view, event) -> {
+            if (event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) SoftKeyboard.hide(activity);
+            return false;
+        });
         LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(0, 0, 0, dp(activity, 32));
@@ -101,6 +105,7 @@ final class SettingsPage {
     private static void open(Activity activity, String pageTitle, Content content) {
         ViewGroup parent = activity.findViewById(android.R.id.content);
         if (parent == null) return;
+        SoftKeyboard.hide(activity);
         SettingsPage page = new SettingsPage(activity, pageTitle, content);
         OPEN.add(new WeakReference<>(page));
         parent.addView(page.root, new FrameLayout.LayoutParams(-1, -1));
@@ -130,6 +135,32 @@ final class SettingsPage {
         onFinish.add(action);
     }
 
+    void onReturn(Runnable action) {
+        onReturn = action;
+    }
+
+    /** How much the page holds at a moment, so rows made after it can be let go together. */
+    static final class Mark {
+        private int rows, finish;
+    }
+
+    Mark mark() {
+        Mark mark = new Mark();
+        mark.rows = rows.size();
+        mark.finish = onFinish.size();
+        return mark;
+    }
+
+    /** Lets go of everything added between two marks; the later mark then starts where the first did. */
+    void release(Mark from, Mark to) {
+        List<Runnable> ended = onFinish.subList(from.finish, to.finish);
+        for (Runnable action : new ArrayList<>(ended)) action.run();
+        ended.clear();
+        rows.subList(from.rows, to.rows).clear();
+        to.rows = from.rows;
+        to.finish = from.finish;
+    }
+
     private void enter() {
         if (!ValueAnimator.areAnimatorsEnabled()) return;
         root.setTranslationX(dp(activity, 48) * (rtl() ? -1 : 1));
@@ -151,7 +182,6 @@ final class SettingsPage {
     }
 
     private void finish() {
-        if (OPEN.isEmpty() || OPEN.get(0).get() != this) changes++;
         if (picker != null) picker.dismiss();
         dismissDialog();
         rows.clear();
@@ -166,6 +196,8 @@ final class SettingsPage {
         }
         ViewGroup parent = (ViewGroup) root.getParent();
         if (parent != null) parent.removeView(root);
+        SettingsPage below = top();
+        if (below != null && below.onReturn != null) below.onReturn.run();
     }
 
     private boolean rtl() { return root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL; }
@@ -240,6 +272,7 @@ final class SettingsPage {
 
     void confirm(String heading, String message, Runnable accept) {
         dismissDialog();
+        SoftKeyboard.hide(activity);
         dialog = new AlertDialog.Builder(activity).setTitle(heading).setMessage(message)
                 .setNegativeButton(ChatSearchUi.string(activity, "cancel"), null)
                 .setPositiveButton(string(activity, "tabs_enable_confirm"), (d, which) -> {
@@ -349,8 +382,6 @@ final class SettingsPage {
         String words = WORDS.get(view);
         return words == null ? "" : words;
     }
-
-    static int changes() { return changes; }
 
     /** Everything a row says: recorded words and plain text, its children's included. */
     static String searchText(View view) {
