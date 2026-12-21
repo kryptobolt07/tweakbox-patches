@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.7.0** (`main`) · **14 patches** across **2 apps** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.8.0** (`main`) · **15 patches** across **2 apps** · back to [README](README.md)
 
 ---
 
@@ -10,6 +10,7 @@
 
 | Patch | Details |
 |---|---|
+| **Copy post text** | Adds a menu option that copies the text of a post. Reddit's own option copies only the title of most posts. |
 | **Customize navigation bar** | Lets you reorder, hide and add tabs in the bottom navigation bar, including Chat. |
 | **Customize profile and Search tabs** | Lets you reorder or hide profile and Search tabs, stay on your active tab when searching a profile, and allow empty searches. |
 | **Faster chats** | Speeds up joining, creating and inviting in chats, loads pinned chats sooner and lets you tune chat sync. |
