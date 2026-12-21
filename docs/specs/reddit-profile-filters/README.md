@@ -59,7 +59,7 @@ The profile Posts tab has Reddit's **Feed Options** pill and sheet. The other pr
 - A tap anywhere on the card that is not a button, link or community name opens the comment.
 - Reddit's share sheet shows its own Save or Unsave for the comment, as it does for posts.
 - Own comments keep Reddit's native view count and **"See More Insights"** row (`CommentStatsSection`) seamlessly below the action bar above Reddit's feed divider; other profiles have no insights row.
-- Saved Comments stays untouched; switching back to **Reddit** restores Reddit's compact comment row on next bind.
+- Saved → Comments shows the same cards, with **Unsave** in `⋮`. Reddit has no lookup for the parent of someone else's saved comment, so the reply line there is `author · time` unless the parent is already known. Switching back to **Reddit** restores Reddit's compact comment row on next bind.
 
 ## Native integration
 
