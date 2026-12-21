@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-20T13:52:08",
-  "description": "## [1.4.0](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.3.0...v1.4.0) (2026-12-20)\n\n### ✨ New Features\n\n* customize profile tabs and improve Reddit search, chat and navigation ([4cf718f](https://github.com/kryptobolt07/tweakbox-patches/commit/4cf718fb92429515f8b4475479fba61c490bc398))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.4.0/patches-1.4.0.mpp",
+  "created_at": "2026-12-21T12:46:46",
+  "description": "## [1.5.0-dev.4](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.3...v1.5.0-dev.4) (2026-12-21)\n\n### ✨ New Features\n\n* add profile and list filters, comment cards and individual controls for Reddit patches ([3bf3618](https://github.com/kryptobolt07/tweakbox-patches/commit/3bf36187aa131140f8b9021ac9883bf65b854910))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.5.0-dev.4/patches-1.5.0-dev.4.mpp",
   "signature_download_url": "",
-  "version": "1.4.0",
+  "version": "1.5.0-dev.4",
   "public_key": "uZEm76I7mJHtksHN0rv1zkhfSVTMjEp89fuMCi/mOAI="
 }

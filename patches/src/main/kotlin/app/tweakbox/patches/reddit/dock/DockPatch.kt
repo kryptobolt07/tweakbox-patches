@@ -32,8 +32,8 @@ private object DockResources
 @Suppress("unused")
 val dockPatch = patch(
     name = "Customize navigation bar",
-    description = "Adds options to reorder, hide and add tabs in the bottom navigation bar, including Chat.",
-    default = false,
+    description = "Lets you reorder, hide and add tabs in the bottom navigation bar, including Chat.",
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
     extendWith("extensions/reddit.mpe")

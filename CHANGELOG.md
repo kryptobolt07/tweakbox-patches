@@ -1,3 +1,27 @@
+## [1.5.0-dev.4](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.3...v1.5.0-dev.4) (2026-12-21)
+
+### ✨ New Features
+
+* add profile and list filters, comment cards and individual controls for Reddit patches ([3bf3618](https://github.com/kryptobolt07/tweakbox-patches/commit/3bf36187aa131140f8b9021ac9883bf65b854910))
+
+## [1.5.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.2...v1.5.0-dev.3) (2026-12-20)
+
+### ✨ New Features
+
+* customize chat media previews, match Reddit avatars and filter personal search lists ([bae9860](https://github.com/kryptobolt07/tweakbox-patches/commit/bae9860f60b1f32d88d4b621c3dfa39acbaf8203))
+
+## [1.5.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.1...v1.5.0-dev.2) (2026-12-20)
+
+### 🐛 Bug Fixes
+
+* remove impossible chat read receipts, fix invite sync wakes and polish media grid ([be8de59](https://github.com/kryptobolt07/tweakbox-patches/commit/be8de591b58ef929f4389113dd9e5b2f2f1f4b15))
+
+## [1.5.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.4.0...v1.5.0-dev.1) (2026-12-20)
+
+### ✨ New Features
+
+* rework chat read receipts, add chat privacy and polish settings ([89c2734](https://github.com/kryptobolt07/tweakbox-patches/commit/89c2734b7690379e44ce915d90ee14c10783b6c4))
+
 ## [1.4.0](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.3.0...v1.4.0) (2026-12-20)
 
 ### ✨ New Features

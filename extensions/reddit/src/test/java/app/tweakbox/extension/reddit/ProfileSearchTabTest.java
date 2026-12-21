@@ -78,4 +78,12 @@ public class ProfileSearchTabTest {
         ProfileSearchTab.enteredFromProfile("u_alice", "profile_about");
         assertNull(ProfileSearchTab.resolve("u_alice", false, null, null));
     }
+
+    @Test
+    public void keepSearchTabAndEmptySearchStartOff() {
+        assertFalse(ExtraFeatures.startsOn(ExtraFeatures.KEEP_SEARCH_TAB));
+        assertFalse(ExtraFeatures.startsOn(ExtraFeatures.EMPTY_SEARCH));
+        assertFalse(ProfileSearchTab.allowEmptySearch());
+        assertNull(ProfileSearchTab.resolveForProfile(new Object()));
+    }
 }

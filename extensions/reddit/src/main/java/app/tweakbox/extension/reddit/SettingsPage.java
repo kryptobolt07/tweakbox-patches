@@ -40,12 +40,20 @@ final class SettingsPage {
     private static final String PREFIX = "tweakbox_reddit_settings_";
     /** Open pages, bottom first. */
     private static final List<WeakReference<SettingsPage>> OPEN = new ArrayList<>();
+    /** The words search matches for each row, section title and the page a row opens. Main thread only. */
+    private static final java.util.Map<View, String> WORDS = new java.util.WeakHashMap<>();
+    private static final java.util.Map<View, Content> PAGES = new java.util.WeakHashMap<>();
+    private static final java.util.Set<View> SECTIONS =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
+    /** Counts pages closed above the first, after which search reads the settings again. */
+    private static int changes;
 
     final Activity activity;
     private final FrameLayout root;
     private final ChatBackGuard back;
     private final String title;
     private final List<Runnable> onFinish = new ArrayList<>();
+    private ChoiceSheet picker;
     private boolean closing;
 
     private SettingsPage(Activity activity, String title, Content content) {
@@ -139,6 +147,8 @@ final class SettingsPage {
     }
 
     private void finish() {
+        if (OPEN.isEmpty() || OPEN.get(0).get() != this) changes++;
+        if (picker != null) picker.dismiss();
         closing = true;
         back.unregister();
         root.animate().cancel();
@@ -179,17 +189,31 @@ final class SettingsPage {
     }
 
     View toggle(String name, String key) {
+        return toggle(name, key, null);
+    }
+
+    /** @param changed runs after the stored value changes, for rows that depend on this switch */
+    View toggle(String name, String key, java.util.function.Consumer<Boolean> changed) {
         Context context = activity;
         String title = context.getString(string(context, name));
         String summary = context.getString(string(context, name + "_summary"));
         return SettingsToggle.create(context, c -> SettingsToggle.label(c, title, summary),
-                c -> ExtraFeatures.enabled(c, key), (c, value) -> ExtraFeatures.set(c, key, value));
+                c -> ExtraFeatures.enabled(c, key), (c, value) -> {
+                    ExtraFeatures.set(c, key, value);
+                    if (changed != null) changed.accept(ExtraFeatures.enabled(c, key));
+                });
     }
 
     /** Upper-case section titles, as in Reddit's settings. */
     void section(LinearLayout list, int name) {
+        section(list, activity.getString(name));
+    }
+
+    void section(LinearLayout list, CharSequence name) {
         TextView label = text(activity, "Body.Small");
         label.setText(name);
+        SECTIONS.add(label);
+        words(label, name.toString());
         label.setAllCaps(true);
         label.setTextColor(color(activity, "rdt_ds_color_tone2"));
         label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
@@ -200,11 +224,38 @@ final class SettingsPage {
 
     /** Reddit's settings row: an icon, one line and a chevron, opening a page of its own. */
     View navigation(String rowTitle, String icon, Content content) {
-        return action(rowTitle, icon, () -> push(rowTitle, content));
+        View view = action(rowTitle, icon, () -> push(rowTitle, content));
+        PAGES.put(view, content);
+        return view;
     }
 
     View action(String rowTitle, String icon, Runnable action) {
         View view = RedditCompose.create(activity);
+        bindAction(view, rowTitle, null, icon, action);
+        words(view, rowTitle);
+        return view;
+    }
+
+    View choice(String title, String icon, String[] labels, java.util.function.IntSupplier read,
+                java.util.function.IntConsumer write) {
+        View view = RedditCompose.create(activity);
+        class Choice implements Runnable {
+            void bind() { bindAction(view, title, labels[read.getAsInt()], icon, this); }
+
+            @Override public void run() {
+                if (picker != null && picker.isOpen()) return;
+                picker = ChoiceSheet.show(activity, title, labels, read.getAsInt(), which -> {
+                    write.accept(which);
+                    bind();
+                });
+            }
+        }
+        new Choice().bind();
+        words(view, title + " " + String.join(" ", labels));
+        return view;
+    }
+
+    private void bindAction(View view, String rowTitle, String subtitle, String icon, Runnable action) {
         if (Diagnostics.RECORDING) Diagnostics.delegated(view, "settings.action");
         kotlin.jvm.functions.Function2<Object, Integer, Object> leading = SettingsIcon.of(icon);
         kotlin.jvm.functions.Function0<Object> click = () -> {
@@ -213,10 +264,45 @@ final class SettingsPage {
             return RedditCompose.unit();
         };
         RedditCompose.content(view, (composer, flags) -> {
-            RedditCompose.renderEntry(rowTitle, null, leading, click, composer);
+            RedditCompose.renderEntry(rowTitle, subtitle, leading, click, composer);
             return RedditCompose.unit();
         });
-        return view;
+    }
+
+    /** Records what search matches for a row whose text Reddit's components draw. */
+    static void words(View view, String text) {
+        if (view != null && text != null) WORDS.put(view, text);
+    }
+
+    static boolean isSection(View view) { return SECTIONS.contains(view); }
+
+    /** The page a row opens, so search can look inside it. */
+    static Content opens(View view) { return PAGES.get(view); }
+
+    static String title(View view) {
+        String words = WORDS.get(view);
+        return words == null ? "" : words;
+    }
+
+    static int changes() { return changes; }
+
+    /** Everything a row says: recorded words and plain text, its children's included. */
+    static String searchText(View view) {
+        StringBuilder out = new StringBuilder();
+        collect(view, out);
+        return out.toString();
+    }
+
+    private static void collect(View view, StringBuilder out) {
+        String words = WORDS.get(view);
+        if (words != null) out.append(words).append(' ');
+        if (view instanceof TextView) out.append(((TextView) view).getText()).append(' ');
+        CharSequence description = view.getContentDescription();
+        if (description != null) out.append(description).append(' ');
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), out);
+        }
     }
 
     static boolean installed(Context context, String name) {

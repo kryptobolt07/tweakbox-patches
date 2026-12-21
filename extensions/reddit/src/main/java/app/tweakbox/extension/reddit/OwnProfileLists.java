@@ -8,7 +8,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Function;
 
 /**
  * Adds native own-profile tabs for Hidden, Upvoted, and Downvoted, each backed by Reddit's
@@ -52,7 +54,11 @@ public final class OwnProfileLists {
                     addIfEnabled(list, KEY_DOWNVOTED, "search_downvoted", "Downvoted", PANE_DOWNVOTED);
                 }
             }
-            if (custom) ProfileTabOrder.arrange(list, order, tab -> ProfileTabOrder.profileKey(paneName(tab)));
+            if (custom) {
+                final Set<String> hidden = PersonalListOptions.hiddenTabs(owner, own);
+                filterHidden(list, hidden, tab -> ProfileTabOrder.profileKey(paneName(tab)));
+                ProfileTabOrder.arrange(list, order, tab -> ProfileTabOrder.profileKey(paneName(tab)));
+            }
         } catch (RuntimeException | LinkageError failure) {
             Log.w(TAG, "Failed to arrange profile tabs", failure);
         }
@@ -70,6 +76,19 @@ public final class OwnProfileLists {
         return result;
     }
 
+    static <T> boolean filterHidden(List<T> list, Set<String> hidden, Function<T, String> key) {
+        if (list == null || hidden == null || hidden.isEmpty()) return false;
+        final List<T> kept = new ArrayList<>(list.size());
+        for (T item : list) {
+            final String k = key.apply(item);
+            if (k == null || !hidden.contains(k)) kept.add(item);
+        }
+        if (kept.isEmpty() || kept.size() == list.size()) return false;
+        list.clear();
+        list.addAll(kept);
+        return true;
+    }
+
     private static void addIfEnabled(
             List<Object> list,
             String optionKey,
@@ -77,7 +96,7 @@ public final class OwnProfileLists {
             String fallbackLabel,
             String paneName
     ) {
-        if (!PersonalListOptions.enabled(optionKey)) return;
+        if (!PersonalListOptions.active(optionKey)) return;
         final Object tab = newTab(label(labelSuffix, fallbackLabel), paneName);
         if (tab != null) list.add(Math.max(0, list.size() - 1), tab);
     }
@@ -148,6 +167,28 @@ public final class OwnProfileLists {
         return dataSource != null && DATA_SOURCES.containsKey(dataSource);
     }
 
+    static String pinnedSortOfDataSource(Object dataSource) {
+        return dataSource == null ? null : DATA_SOURCES.get(dataSource);
+    }
+
+    /** Pinned tabs keep Reddit's sort header when Extra post filters is on: its tap opens the filter sheet. */
+    public static boolean skipsHeaders(Object dataSource) {
+        return isPinnedDataSource(dataSource) && !FilterPills.enabled();
+    }
+
+    public static boolean skipsHeadersOnScreen(Object screen) {
+        return isPinnedScreen(screen) && !FilterPills.enabled();
+    }
+
+    /**
+     * Number of non-post header elements a pinned screen keeps (0 when headers are hidden, 1 when the Feed Options
+     * pill header is shown without the History visibility banner), or -1 for the native History screen.
+     */
+    public static int expectedHeaderCount(Object screen) {
+        if (!isPinnedScreen(screen)) return -1;
+        return FilterPills.enabled() ? 1 : 0;
+    }
+
     static void bindSortProviderWithSort(Object sortProvider, String sortName) {
         if (sortProvider != null && sortName != null) {
             SORT_PROVIDERS.put(sortProvider, sortName);
@@ -156,6 +197,10 @@ public final class OwnProfileLists {
 
     static String sortOfProvider(Object sortProvider) {
         return sortProvider == null ? null : SORT_PROVIDERS.get(sortProvider);
+    }
+
+    static boolean isPinnedSortProvider(Object sortProvider) {
+        return sortOfProvider(sortProvider) != null;
     }
 
     static void bindDataSourceWithSort(Object dataSource, String sortName) {

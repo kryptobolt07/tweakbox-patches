@@ -48,7 +48,7 @@ public final class SignedOutEntry {
 
     public static void historyRead(Object session, java.util.Collection<?> ids) {
         try {
-            if (!PersonalListOptions.enabled(PersonalLists.HISTORY) || session == null
+            if (!PersonalListOptions.active(PersonalLists.HISTORY) || session == null
                     || incognito(session) || isSessionLoggedOut(session)) return;
             Object id = sessionId(session);
             String o = id == null ? null : ArchiveStore.digest(id.toString());
@@ -64,7 +64,7 @@ public final class SignedOutEntry {
                     || isSessionLoggedOut(session)) return;
             Object id = sessionId(session);
             String owner = id == null ? null : ArchiveStore.digest(id.toString());
-            if (PersonalListOptions.enabled(owner, PersonalLists.HISTORY)) PersonalLists.historyCleared(owner);
+            if (PersonalListOptions.active(owner, PersonalLists.HISTORY)) PersonalLists.historyCleared(owner);
         } catch (RuntimeException | LinkageError failure) {
             android.util.Log.w("Tweakbox", "Local history clear unavailable");
         }
@@ -72,11 +72,13 @@ public final class SignedOutEntry {
 
     public static void postVisited(Object args) {
         try {
-            if (args == null || !PersonalListOptions.enabled(PersonalLists.HISTORY)) return;
+            if (args == null) return;
             Object session = FEED_SESSION.get();
             if (session == null || incognito(session) || isSessionLoggedOut(session) || postVisitBlocked(args)) return;
             Object id = sessionId(session);
             if (id == null) return;
+            HistoryAutoRefresh.recordVisit();
+            if (!PersonalListOptions.indexed(PersonalLists.HISTORY)) return;
             PersonalLists.visited(ArchiveStore.digest(id.toString()), postVisitId(args));
         } catch (RuntimeException | LinkageError failure) {
             android.util.Log.w("Tweakbox", "Local history visit unavailable");
@@ -85,11 +87,13 @@ public final class SignedOutEntry {
 
     public static void mediaPostVisited(Object params) {
         try {
-            if (params == null || !PersonalListOptions.enabled(PersonalLists.HISTORY)) return;
+            if (params == null) return;
             Object session = FEED_SESSION.get();
             if (session == null || incognito(session) || isSessionLoggedOut(session) || mediaVisitPromoted(params)) return;
             Object id = sessionId(session);
             if (id == null) return;
+            HistoryAutoRefresh.recordVisit();
+            if (!PersonalListOptions.indexed(PersonalLists.HISTORY)) return;
             PersonalLists.visited(ArchiveStore.digest(id.toString()), mediaVisitId(params));
         } catch (RuntimeException | LinkageError failure) {
             android.util.Log.w("Tweakbox", "Local media history visit unavailable");
@@ -153,15 +157,16 @@ public final class SignedOutEntry {
         View pill = SignedOutCompose.badge(activity, "badge", true);
         pill.setTag(BADGE_TAG);
         if (Diagnostics.RECORDING) Diagnostics.watch(pill, "signedOut.badge");
-        pill.setOnClickListener(v -> v.setVisibility(View.GONE));
 
+        // Tuck the status dot into the top-end corner of the app bar so it stays out of feed/media/search content
+        // and never intercepts taps on adjacent toolbar actions.
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP | (search ? Gravity.END : Gravity.CENTER_HORIZONTAL)
+            Gravity.TOP | Gravity.END
         );
-        if (search) lp.setMarginEnd(ChatSearchUi.dp(activity, 16));
-        lp.topMargin = statusBarHeight(activity) + ChatSearchUi.dp(activity, 56);
+        lp.setMarginEnd(ChatSearchUi.dp(activity, 6));
+        lp.topMargin = statusBarHeight(activity) + ChatSearchUi.dp(activity, 6);
         try {
             content.addView(pill, lp);
         } catch (RuntimeException | LinkageError unavailable) {

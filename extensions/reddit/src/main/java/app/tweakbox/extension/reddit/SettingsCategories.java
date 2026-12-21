@@ -1,6 +1,7 @@
 package app.tweakbox.extension.reddit;
 
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
 import java.util.ArrayList;
@@ -12,8 +13,6 @@ import java.util.Locale;
  * and each opens a page with that area's switches.
  */
 final class SettingsCategories {
-    private static final String CHAT = ChatSearchUi.PREFIX + "settings_section";
-    private static final String RECOVERY = "tweakbox_reddit_recovery_settings_section";
     private static final String SIGNED_OUT = "tweakbox_reddit_signed_out_settings_section";
     private static final String BLOCKED = "tweakbox_reddit_blocked_settings_section";
     private static final String DOCK = "tweakbox_reddit_dock_settings_section";
@@ -23,34 +22,15 @@ final class SettingsCategories {
 
     private SettingsCategories() {}
 
-    /** One switch on a feature page: its string name and the stored key, shown when its patch is installed. */
-    private static final class Toggle {
-        final String marker, name, key;
-
-        Toggle(String marker, String name, String key) {
-            this.marker = marker;
-            this.name = name;
-            this.key = key;
-        }
-    }
-
-    /** Every plain switch, in page order, so search can find it from the first page. */
-    private static final Toggle[] TOGGLES = {
-            new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.JOIN, ChatSpeed.JOIN),
-            new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.CREATE, ChatSpeed.CREATE),
-            new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.PAGE, ChatSpeed.PAGE),
-            new Toggle(ChatSpeedSettings.MARKER, ChatSpeed.PINS, ChatSpeed.PINS),
-            new Toggle(CHAT, "chat_search", ExtraFeatures.SEARCH),
-            new Toggle(CHAT, "slide_chats", ExtraFeatures.SLIDE_CHATS),
-            new Toggle(RECOVERY, "recover_profiles", ExtraFeatures.RECOVER_PROFILES),
-            new Toggle(RECOVERY, "feed_filters", ExtraFeatures.FEED_FILTERS),
-            new Toggle(RECOVERY, "comment_filters", ExtraFeatures.COMMENT_FILTERS),
-            new Toggle(RECOVERY, "recover_threads", ExtraFeatures.RECOVER_THREADS),
-            new Toggle(RECOVERY, "archive", ExtraFeatures.ARCHIVE),
-            new Toggle(RECOVERY, "discover_replies", ExtraFeatures.DISCOVER),
-            new Toggle(RECOVERY, "recover_communities", ExtraFeatures.COMMUNITIES),
-            new Toggle(BLOCKED, "open_blocked", ExtraFeatures.OPEN_BLOCKED),
-            new Toggle(UPDATES, "hide_update_prompt", ExtraFeatures.HIDE_UPDATE_PROMPT),
+    /** The switches on the recovery page, in page order. */
+    private static final String[][] RECOVERY_TOGGLES = {
+            {"recover_profiles", ExtraFeatures.RECOVER_PROFILES},
+            {"feed_filters", ExtraFeatures.FEED_FILTERS},
+            {"comment_filters", ExtraFeatures.COMMENT_FILTERS},
+            {"recover_threads", ExtraFeatures.RECOVER_THREADS},
+            {"archive", ExtraFeatures.ARCHIVE},
+            {"discover_replies", ExtraFeatures.DISCOVER},
+            {"recover_communities", ExtraFeatures.COMMUNITIES},
     };
 
     static void fillMain(SettingsPage page, LinearLayout list) {
@@ -59,36 +39,94 @@ final class SettingsCategories {
         LinearLayout results = new LinearLayout(page.activity);
         results.setOrientation(LinearLayout.VERTICAL);
         results.setVisibility(View.GONE);
-        list.addView(SettingsSearch.bar(page.activity, query -> search(page, areas, results, query)),
+        Index index = new Index();
+        list.addView(SettingsSearch.bar(page.activity, query -> search(page, areas, results, index, query)),
                 SettingsSearch.params(page.activity));
         list.addView(areas, new LinearLayout.LayoutParams(-1, -2));
         list.addView(results, new LinearLayout.LayoutParams(-1, -2));
         fillAreas(page, areas);
     }
 
-    /** Shows the switches and areas whose names or descriptions contain every word typed, or the areas again. */
-    private static void search(SettingsPage page, LinearLayout areas, LinearLayout results, String query) {
+    /** One row as search shows it: where it lives, the words it matches and the live row itself. */
+    private static final class Entry {
+        final String place, words;
+        final View view;
+        final ViewGroup.LayoutParams params;
+
+        Entry(String place, String words, View view) {
+            this.place = place;
+            this.words = words;
+            this.view = view;
+            this.params = view.getLayoutParams();
+        }
+    }
+
+    /**
+     * Every row of every installed page, built by the pages themselves so nothing has to be listed twice. A row
+     * matches by its own words, its section's title and its page's title. Read once, and again after a page closed.
+     */
+    private static final class Index {
+        final List<Entry> entries = new ArrayList<>();
+        int version = -1;
+
+        void build(SettingsPage page) {
+            entries.clear();
+            version = SettingsPage.changes();
+            android.content.Context context = page.activity;
+            for (Area area : areas()) {
+                if (!areaInstalled(page, area)) continue;
+                read(page, context.getString(SettingsPage.string(context, area.name)), area.content, 0);
+            }
+        }
+
+        private void read(SettingsPage page, String place, SettingsPage.Content content, int depth) {
+            LinearLayout scratch = new LinearLayout(page.activity);
+            scratch.setOrientation(LinearLayout.VERTICAL);
+            try {
+                content.fill(page, scratch);
+            } catch (RuntimeException failure) {
+                android.util.Log.w("Tweakbox", "Could not read a settings page for search", failure);
+                return;
+            }
+            String section = "";
+            List<View> rows = new ArrayList<>();
+            for (int i = 0; i < scratch.getChildCount(); i++) rows.add(scratch.getChildAt(i));
+            for (View row : rows) {
+                if (SettingsPage.isSection(row)) {
+                    section = SettingsPage.title(row);
+                    continue;
+                }
+                String where = section.isEmpty() ? place : place + " › " + section;
+                entries.add(new Entry(where, where + " " + SettingsPage.searchText(row), row));
+                SettingsPage.Content inner = SettingsPage.opens(row);
+                if (inner != null && depth < 2) read(page, place + " › " + SettingsPage.title(row), inner, depth + 1);
+            }
+        }
+    }
+
+    /** Shows the rows whose page, section, title or description contain every word typed, or the areas again. */
+    private static void search(SettingsPage page, LinearLayout areas, LinearLayout results, Index index, String query) {
         String[] words = query.trim().toLowerCase(Locale.getDefault()).split("\\s+");
         boolean searching = !query.trim().isEmpty();
         areas.setVisibility(searching ? View.GONE : View.VISIBLE);
         results.setVisibility(searching ? View.VISIBLE : View.GONE);
         results.removeAllViews();
         if (!searching) return;
-        android.content.Context context = page.activity;
-        List<View> found = new ArrayList<>();
-        for (Area area : areas()) {
-            if (!installed(page, area.marker)) continue;
-            String title = context.getString(SettingsPage.string(context, area.name));
-            if (matches(words, title)) found.add(page.navigation(title, area.icon, area.content));
+        if (index.version != SettingsPage.changes()) index.build(page);
+        String place = null;
+        for (Entry entry : index.entries) {
+            // Rows a page hides until another switch is on stay hidden in search too.
+            if (entry.view.getVisibility() == View.GONE || !matches(words, entry.words)) continue;
+            if (!entry.place.equals(place)) {
+                place = entry.place;
+                page.section(results, place);
+            }
+            ViewGroup parent = (ViewGroup) entry.view.getParent();
+            if (parent != null) parent.removeView(entry.view);
+            results.addView(entry.view, entry.params != null ? entry.params : new LinearLayout.LayoutParams(-1, -2));
+            SettingsToggle.refresh(entry.view);
         }
-        for (Toggle toggle : TOGGLES) {
-            if (!SettingsPage.installed(context, toggle.marker)) continue;
-            String title = context.getString(SettingsPage.string(context, toggle.name));
-            String summary = context.getString(SettingsPage.string(context, toggle.name + "_summary"));
-            if (matches(words, title + " " + summary)) found.add(page.toggle(toggle.name, toggle.key));
-        }
-        for (View view : found) results.addView(view, new LinearLayout.LayoutParams(-1, -2));
-        if (found.isEmpty()) results.addView(SettingsSearch.empty(context), new LinearLayout.LayoutParams(-1, -2));
+        if (results.getChildCount() == 0) results.addView(SettingsSearch.empty(page.activity), new LinearLayout.LayoutParams(-1, -2));
     }
 
     static boolean matches(String[] words, String text) {
@@ -113,9 +151,10 @@ final class SettingsCategories {
     private static Area[] areas() {
         return new Area[]{
                 new Area(DIAGNOSTICS, "diagnostics", "icon_bug", Diagnostics::fill),
-                new Area(CHAT, "page_chats", "icon_chat", SettingsCategories::chats),
-                new Area(RECOVERY, "page_lists", "icon_save", PersonalListSettings::fill),
-                new Area(RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery),
+                new Area(null, "page_chats", "icon_chat", SettingsCategories::chats),
+                new Area(null, "page_lists", "icon_save", PersonalListSettings::fill),
+                new Area(null, "page_profile_tabs", "icon_user", ProfileTabsPage::fill),
+                new Area(null, "page_recovery", "icon_hide", SettingsCategories::recovery),
                 new Area(SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut),
                 new Area(BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked),
                 new Area(DOCK, "page_dock", "icon_menu", DockPage::fill),
@@ -123,53 +162,112 @@ final class SettingsCategories {
         };
     }
 
-    /** The chats area shows when either chat patch is installed. */
-    private static boolean installed(SettingsPage page, String marker) {
-        if (DIAGNOSTICS.equals(marker)) return Diagnostics.available();
-        return SettingsPage.installed(page.activity, marker)
-                || CHAT.equals(marker) && SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER);
+    /** Matches each feature area to the patch(es) that provide its settings. */
+    private static boolean areaInstalled(SettingsPage page, Area area) {
+        if (DIAGNOSTICS.equals(area.marker)) return Diagnostics.available();
+        if ("page_chats".equals(area.name)) {
+            return SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)
+                    || InstalledPatches.chatSearch()
+                    || InstalledPatches.chatUnread()
+                    || InstalledPatches.chatPrivacy();
+        }
+        if ("page_lists".equals(area.name)) return InstalledPatches.personalLists();
+        if ("page_profile_tabs".equals(area.name)) {
+            return InstalledPatches.profileTabs() || InstalledPatches.detailedComments();
+        }
+        if ("page_recovery".equals(area.name)) {
+            return InstalledPatches.recovery() || InstalledPatches.profileFilters();
+        }
+        return SettingsPage.installed(page.activity, area.marker);
     }
 
     private static void fillAreas(SettingsPage page, LinearLayout list) {
-        if (Diagnostics.available()) add(page, list, DIAGNOSTICS, "diagnostics", "icon_bug", Diagnostics::fill);
-        add(page, list, SettingsPage.installed(page.activity, CHAT) ? CHAT : ChatSpeedSettings.MARKER, "page_chats", "icon_chat", SettingsCategories::chats);
-        add(page, list, RECOVERY, "page_lists", "icon_save", PersonalListSettings::fill);
-        add(page, list, RECOVERY, "page_recovery", "icon_hide", SettingsCategories::recovery);
-        add(page, list, SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut);
-        add(page, list, BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked);
-        add(page, list, DOCK, "page_dock", "icon_menu", DockPage::fill);
-        add(page, list, UPDATES, "page_updates", "icon_download", SettingsCategories::updates);
-    }
-
-    private static void add(SettingsPage page, LinearLayout list, String marker, String name, String icon,
-                            SettingsPage.Content content) {
-        if (!SettingsPage.installed(page.activity, marker)) return;
-        String title = page.activity.getString(SettingsPage.string(page.activity, name));
-        list.addView(page.navigation(title, icon, content), new LinearLayout.LayoutParams(-1, -2));
+        for (Area area : areas()) {
+            if (!areaInstalled(page, area)) continue;
+            String title = page.activity.getString(SettingsPage.string(page.activity, area.name));
+            list.addView(page.navigation(title, area.icon, area.content), new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private static void chats(SettingsPage page, LinearLayout list) {
         if (SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)) ChatSpeedSettings.fill(page, list);
-        if (!SettingsPage.installed(page.activity, CHAT)) return;
-        if (SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)) page.section(list, SettingsPage.string(page.activity, "chat_search"));
-        list.addView(page.toggle("chat_search", ExtraFeatures.SEARCH));
-        list.addView(page.toggle("slide_chats", ExtraFeatures.SLIDE_CHATS));
-        page.section(list, SettingsPage.string(page.activity, "history_section"));
-        ChatSettings history = new ChatSettings(page.activity);
-        page.onFinish(history::close);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.setMarginStart(ChatSearchUi.dp(page.activity, 16));
-        params.setMarginEnd(ChatSearchUi.dp(page.activity, 16));
-        list.addView(history.view, params);
+        if (InstalledPatches.chatSearch()) {
+            page.section(list, SettingsPage.string(page.activity, "section_chat_search"));
+            list.addView(page.toggle("chat_search", ExtraFeatures.SEARCH));
+            list.addView(page.toggle("slide_chats", ExtraFeatures.SLIDE_CHATS));
+            mediaChoices(page, list);
+        }
+        if (InstalledPatches.chatUnread()) {
+            page.section(list, SettingsPage.string(page.activity, "section_chat_unread"));
+            View[] look = ChatUnreadStyle.rows(page);
+            boolean unread = ExtraFeatures.enabled(page.activity, ExtraFeatures.CHAT_UNREAD);
+            list.addView(page.toggle("chat_mark_unread", ExtraFeatures.CHAT_UNREAD, on -> {
+                for (View row : look) row.setVisibility(on ? View.VISIBLE : View.GONE);
+            }));
+            for (View row : look) {
+                row.setVisibility(unread ? View.VISIBLE : View.GONE);
+                list.addView(row);
+            }
+        }
+        if (InstalledPatches.chatPrivacy()) {
+            page.section(list, SettingsPage.string(page.activity, "section_chat_privacy"));
+            list.addView(page.toggle("chat_block_typing", ExtraFeatures.CHAT_BLOCK_TYPING));
+        }
+        if (InstalledPatches.chatSearch()) {
+            page.section(list, SettingsPage.string(page.activity, "history_section"));
+            ChatSettings history = new ChatSettings(page.activity);
+            page.onFinish(history::close);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.setMarginStart(ChatSearchUi.dp(page.activity, 16));
+            params.setMarginEnd(ChatSearchUi.dp(page.activity, 16));
+            list.addView(history.view, params);
+        }
+    }
+
+    private static void mediaChoices(SettingsPage page, LinearLayout list) {
+        mediaChoice(page, list, ChatPreferences.MEDIA_LABELS, "icon_gallery", "none", "message", "sender", "both");
+        mediaChoice(page, list, ChatPreferences.MEDIA_QUALITY, "icon_image", "standard", "saver", "high");
+    }
+
+    private static void mediaChoice(SettingsPage page, LinearLayout list, String key, String icon, String... names) {
+        String title = page.activity.getString(SettingsPage.string(page.activity, key));
+        String[] labels = new String[names.length];
+        for (int i = 0; i < names.length; i++)
+            labels[i] = page.activity.getString(SettingsPage.string(page.activity, "media_" + names[i]));
+        list.addView(page.choice(title, icon, labels, () -> ChatPreferences.media(page.activity, key),
+                which -> ChatPreferences.media(page.activity, key, which)));
     }
 
     private static void recovery(SettingsPage page, LinearLayout list) {
-        for (Toggle toggle : TOGGLES) if (RECOVERY.equals(toggle.marker)) list.addView(page.toggle(toggle.name, toggle.key));
+        View style = filterStyle(page);
+        java.util.function.Consumer<Boolean> follow = on -> style.setVisibility(
+                ExtraFeatures.enabled(page.activity, ExtraFeatures.FEED_FILTERS)
+                        || ExtraFeatures.enabled(page.activity, ExtraFeatures.COMMENT_FILTERS) ? View.VISIBLE : View.GONE);
+        for (String[] toggle : RECOVERY_TOGGLES) {
+            boolean comments = ExtraFeatures.COMMENT_FILTERS.equals(toggle[1]);
+            boolean isFilter = comments || ExtraFeatures.FEED_FILTERS.equals(toggle[1]);
+            if (isFilter ? !InstalledPatches.profileFilters() : !InstalledPatches.recovery()) continue;
+            list.addView(isFilter ? page.toggle(toggle[0], toggle[1], follow) : page.toggle(toggle[0], toggle[1]));
+            if (!comments) continue;
+            follow.accept(true);
+            list.addView(style);
+        }
+    }
+
+    /** How the profile tabs show their filters. Only there while one of the filter switches is on. */
+    private static View filterStyle(SettingsPage page) {
+        String[] labels = {page.activity.getString(SettingsPage.string(page.activity, "filter_style_buttons")),
+                page.activity.getString(SettingsPage.string(page.activity, "filter_style_menu"))};
+        return page.choice(page.activity.getString(SettingsPage.string(page.activity, "filter_style")), "icon_filter",
+                labels, () -> ExtraFeatures.enabled(page.activity, ExtraFeatures.SINGLE_FILTER_MENU) ? 1 : 0, which -> {
+                    ExtraFeatures.set(page.activity, ExtraFeatures.SINGLE_FILTER_MENU, which == 1);
+                    FilterPills.changed();
+                });
     }
 
     private static void signedOut(SettingsPage page, LinearLayout list) {
-        View row = SignedOutCompose.settingsRow(page.activity);
-        list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        list.addView(SignedOutCompose.settingsRow(page.activity), new LinearLayout.LayoutParams(-1, -2));
+        list.addView(SignedOutCompose.searchRow(page.activity), new LinearLayout.LayoutParams(-1, -2));
     }
 
     private static void blocked(SettingsPage page, LinearLayout list) {

@@ -19,13 +19,17 @@ public class RecoveryInterceptorTest {
     private final AtomicInteger requests = new AtomicInteger();
     private static final MediaType JSON = MediaType.parse("application/json");
     private static final String ORIGINAL = "{ \"data\": {} }";
+    private static final String FAILED = "{\"errors\":[{\"message\":\"x\"}],\"data\":{\"redditorInfoByName\":null}}";
+
+    private String reply = ORIGINAL;
+    private int failures;
 
     private String read(String operation, String cursor) throws IOException {
         OkHttpClient client = new OkHttpClient.Builder().addInterceptor(new RecoveryInterceptor())
                 .addInterceptor(chain -> {
-                    requests.incrementAndGet();
+                    String json = requests.incrementAndGet() <= failures ? FAILED : reply;
                     return new Response.Builder().request(chain.request()).message("OK").code(200)
-                            .protocol(Protocol.HTTP_1_1).body(ResponseBody.create(ORIGINAL, JSON)).build();
+                            .protocol(Protocol.HTTP_1_1).body(ResponseBody.create(json, JSON)).build();
                 }).build();
         String body = "{\"variables\":{\"name\":\"example\",\"after\":\"" + cursor + "\"}}";
         Request request = new Request.Builder().url("https://gql-fed.reddit.com/")
@@ -52,5 +56,22 @@ public class RecoveryInterceptorTest {
         assertTrue(read("SubmittedPostsFeedSdui", "tbx-archive:unknown").contains("hasNextPage"));
         assertTrue(reply.contains("\"hasNextPage\":false"));
         assertEquals(0, requests.get());
+    }
+
+    @Test public void aCommentsPageThatFailedOnRedditsSideIsAskedForAgain() throws Exception {
+        failures = 1;
+        assertEquals(ORIGINAL, read("SubmittedComments", ""));
+        assertEquals(2, requests.get());
+
+        // Reddit keeps the last word when it goes on failing.
+        requests.set(0);
+        failures = 99;
+        assertEquals(FAILED, read("SubmittedComments", ""));
+        assertEquals(1 + RecoveryInterceptor.COMMENT_RETRIES, requests.get());
+
+        // Other reads are not repeated.
+        requests.set(0);
+        assertEquals(FAILED, read("SubmittedPostsFeedSdui", ""));
+        assertEquals(1, requests.get());
     }
 }

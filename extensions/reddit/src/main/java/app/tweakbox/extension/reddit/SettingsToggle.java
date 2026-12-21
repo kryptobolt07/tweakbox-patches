@@ -3,6 +3,8 @@ package app.tweakbox.extension.reddit;
 import android.content.Context;
 import android.view.View;
 
+import java.util.Map;
+import java.util.WeakHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -12,6 +14,8 @@ import kotlin.jvm.functions.Function2;
 
 /** One of Reddit's own list rows with a switch, bound to a stored setting. */
 final class SettingsToggle {
+    private static final Map<View, Runnable> BINDERS = new WeakHashMap<>();
+
     private SettingsToggle() {}
 
     /**
@@ -28,8 +32,28 @@ final class SettingsToggle {
             RedditCompose.renderAndroidView(factory, ignored -> RedditCompose.unit(), composer);
             return RedditCompose.unit();
         };
+        final Runnable rebind = () -> bind(view, title, read, write, read.test(view.getContext()));
+        synchronized (BINDERS) {
+            BINDERS.put(view, rebind);
+        }
         bind(view, title, read, write, read.test(context));
+        try {
+            // Reddit draws the label later; read its words now so settings search can find the row.
+            SettingsPage.words(view, SettingsPage.searchText(label.apply(context)));
+        } catch (RuntimeException ignored) {
+            // A label that needs its row to be on screen is found by its page and section instead.
+        }
         return view;
+    }
+
+    /** Re-reads the bound setting and updates the switch to match. */
+    static void refresh(View view) {
+        if (view == null) return;
+        final Runnable rebind;
+        synchronized (BINDERS) {
+            rebind = BINDERS.get(view);
+        }
+        if (rebind != null) rebind.run();
     }
 
     /** A title over a description, in the text styles of Reddit's settings rows. */

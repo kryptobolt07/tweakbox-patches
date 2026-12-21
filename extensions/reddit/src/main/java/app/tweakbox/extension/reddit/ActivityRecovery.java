@@ -212,6 +212,8 @@ final class ActivityRecovery {
 
     static boolean enabled(String op) {
         if (SUB.equals(op) || FEED.equals(op)) return ExtraFeatures.archive() && ExtraFeatures.read(ExtraFeatures.COMMUNITIES);
+        if (POSTS.equals(op) && ExtraFeatures.read(ExtraFeatures.FEED_FILTERS)) return true;
+        if (COMMENTS.equals(op) && ExtraFeatures.read(ExtraFeatures.COMMENT_FILTERS)) return true;
         return handles(op) && ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES);
     }
 
@@ -237,19 +239,23 @@ final class ActivityRecovery {
         if (name == null || data == null || !data.has(feed(op) ? parent(op)
                 : USER.equals(op) ? "redditorInfoByName" : "subredditInfoByName")) return false;
         final boolean community = SUB.equals(op) || FEED.equals(op);
+        final boolean recover = community
+                ? ExtraFeatures.archive() && ExtraFeatures.read(ExtraFeatures.COMMUNITIES)
+                : ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES);
         String key = key(name, community);
         ActivityFilters.recordScope(name, community);
-        if (!feed(op)) return header(archive, data, name, key, community);
+        if (!feed(op)) return recover && header(archive, data, name, key, community);
         Scope scope = scopes.get(key);
         ActivityFilters.State filter = ActivityFilters.forFeed(name, community, COMMENTS.equals(op));
         if (ExtraFeatures.read(ExtraFeatures.FEED_FILTERS) && vars.isNull("after") && !COMMENTS.equals(op) && (!community || scope != null)) {
             filter = ActivityFilters.getOrCreate(key);
-            filter.allTime = "ALL".equalsIgnoreCase(vars.optString("time"));
+            if (!filter.resent) filter.allTime = "ALL".equalsIgnoreCase(vars.optString("time"));
         }
         boolean filterActive = filter != null && !filter.isDefault();
         if (community && scope == null && !filterActive) return false;
         JSONObject parent = data.optJSONObject(parent(op));
         JSONObject connection = ActivityRows.connection(op, data);
+        if (!recover) return filterNative(parent, name, op, community, connection, filter);
         boolean archived = scope != null && scope.archived;
         boolean oldestFirst = filter != null && filter.oldestFirst && archive.active();
         boolean archiveOnly = filter != null && filter.activity == ActivityFilters.ActivityMode.ARCHIVE && archive.active();
@@ -326,6 +332,7 @@ final class ActivityRecovery {
         JSONObject info = connection.optJSONObject("pageInfo");
         boolean nativeMore = info != null && info.optBoolean("hasNextPage") && !info.isNull("endCursor");
         long floor = nativeMore && !empty && !stream.order.ranked() ? oldestNative : 0;
+        stream.rankAfter(edges, nativeMore && !empty);
         boolean changed = profile(archive, op, name, scope, stream, connection, filter, floor, nativeMore, false);
         if (nativeMore) streams.put(streamKey + info.optString("endCursor"), stream);
         if (hasBanner && !firstPage && previous != null) {
@@ -337,6 +344,36 @@ final class ActivityRecovery {
             return true;
         }
         return changed;
+    }
+
+    private boolean filterNative(JSONObject parent, String name, String op, boolean community,
+                                 JSONObject connection, ActivityFilters.State filter) throws JSONException {
+        final boolean isComments = COMMENTS.equals(op);
+        if (parent == null || connection == null
+                || (POSTS.equals(op) && !"SDProfileFeed".equals(parent.optString("__typename")))
+                || (isComments && !"Redditor".equals(parent.optString("__typename")))) {
+            return false;
+        }
+        JSONArray edges = connection.optJSONArray("edges");
+        if (edges == null) return false;
+        JSONArray kept = new JSONArray();
+        boolean changed = false;
+        for (int i = 0; i < edges.length(); i++) {
+            JSONObject edge = edges.getJSONObject(i);
+            JSONObject node = edge.optJSONObject("node");
+            if (node != null && !ActivityRows.banner(node) && !ActivityRows.isSortEdge(node)) {
+                if (!community) index(name).nativeRow(node, isComments);
+                if (filter != null && !ActivityMatching.matchesNode(filter, node, isComments, true, null)) {
+                    changed = true;
+                    continue;
+                }
+            }
+            kept.put(edge);
+        }
+        if (!changed) return false;
+        connection.put("edges", kept);
+        if (!isComments) connection.put("dist", kept.length());
+        return true;
     }
 
     private boolean profile(Archive archive, String op, String name, Scope scope, ProfilePages stream,
@@ -359,7 +396,7 @@ final class ActivityRecovery {
         int count = 0;
         for (JSONObject row : rows) {
             boolean removed = !row.isNull("removed_by_category") || row.optBoolean("is_removed");
-            if (ActivityFilters.matchesRecord(filter, row, comments, removed ? ActivityBadges.Kind.REMOVED : badge)) {
+            if (ActivityMatching.matchesRecord(filter, row, comments, removed ? ActivityBadges.Kind.REMOVED : badge)) {
                 count++;
             }
         }
