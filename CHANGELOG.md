@@ -1,3 +1,9 @@
+## [1.5.0-dev.4](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.3...v1.5.0-dev.4) (2026-12-21)
+
+### ✨ New Features
+
+* add profile and list filters, comment cards and individual controls for Reddit patches ([3bf3618](https://github.com/kryptobolt07/tweakbox-patches/commit/3bf36187aa131140f8b9021ac9883bf65b854910))
+
 ## [1.5.0-dev.3](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.5.0-dev.2...v1.5.0-dev.3) (2026-12-20)
 
 ### ✨ New Features
