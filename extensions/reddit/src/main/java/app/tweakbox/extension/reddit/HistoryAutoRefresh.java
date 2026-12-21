@@ -34,6 +34,11 @@ public final class HistoryAutoRefresh {
         VISIT_SEQ.incrementAndGet();
     }
 
+    /** Reddit's full-screen viewer skips posts it already marked, so reopening one would leave it at its old place. */
+    public static boolean alreadyRead(boolean reddit) {
+        return reddit && !enabled();
+    }
+
     /**
      * Records a page-1 load of the native History feed so an offscreen pre-composed History tab
      * knows which visit sequence was already loaded before it first becomes visible.

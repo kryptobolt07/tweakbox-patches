@@ -30,6 +30,8 @@ public final class OwnProfileLists {
     private static final String PANE_HISTORY = "profile_history";
 
     public static final String ARG_SORT = "tweakbox_history_sort";
+    /** Marks the History page as opened by the profile's own tab, whatever Reddit's server flag says. */
+    static final String ARG_TAB = "tweakbox_history_tab";
 
     private static final String TAG = "Tweakbox";
     private static final String LABEL_PREFIX = "tweakbox_reddit_settings_";
@@ -38,6 +40,10 @@ public final class OwnProfileLists {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, String> DATA_SOURCES =
             Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** Data sources of History pages opened by the profile's own tab. */
+    private static final Set<Object> TAB_SOURCES =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private OwnProfileLists() {}
 
@@ -125,13 +131,17 @@ public final class OwnProfileLists {
         return null;
     }
 
-    /** Creates a pinned HistoryFeedScreen for a custom own-profile pane, or returns null for native tabs. */
+    /**
+     * Creates the History page of an own-profile tab: pinned for a list of ours, or marked as a tab for History itself.
+     * Reddit's page asks its server flag instead, and with that off draws the toolbar it has when opened on its own.
+     */
     public static Object createPinnedScreen(String paneName) {
         try {
             final String sortName = sortForPane(paneName);
-            if (sortName == null) return null;
+            if (sortName == null && !PANE_HISTORY.equals(paneName)) return null;
             final Bundle args = new Bundle();
-            args.putString(ARG_SORT, sortName);
+            if (sortName != null) args.putString(ARG_SORT, sortName);
+            else args.putBoolean(ARG_TAB, true);
             return newHistoryScreen(args);
         } catch (RuntimeException | LinkageError failure) {
             Log.w(TAG, "Failed to create pinned profile tab screen", failure);
@@ -151,6 +161,25 @@ public final class OwnProfileLists {
 
     public static boolean isPinnedScreen(Object screen) {
         return pinnedSortOfScreen(screen) != null;
+    }
+
+    private static boolean isTabScreen(Object screen) {
+        try {
+            final Bundle args = screen == null ? null : screenArgs(screen);
+            return args != null && args.getBoolean(ARG_TAB);
+        } catch (RuntimeException | LinkageError failure) {
+            return false;
+        }
+    }
+
+    /** True for a History page inside a profile, which has no toolbar of its own. */
+    public static boolean isTab(Object screen) {
+        return isPinnedScreen(screen) || isTabScreen(screen);
+    }
+
+    /** Whether History's rows start as in Reddit's own tab: a menu beside the buttons, then its privacy note. */
+    public static boolean startsAsTab(Object dataSource) {
+        return TAB_SOURCES.contains(dataSource) || tabFlag(dataSource);
     }
 
     public static void bindSortProvider(Object screen, Object sortProvider) {
@@ -175,6 +204,7 @@ public final class OwnProfileLists {
     public static void bindDataSource(Object screen, Object dataSource) {
         try {
             bindDataSourceWithSort(dataSource, pinnedSortOfScreen(screen));
+            if (dataSource != null && isTabScreen(screen)) TAB_SOURCES.add(dataSource);
         } catch (RuntimeException | LinkageError failure) {
             Log.w(TAG, "Failed to bind pinned data source", failure);
         }
@@ -199,9 +229,10 @@ public final class OwnProfileLists {
 
     /**
      * Number of non-post header elements a pinned screen keeps (0 when headers are hidden, 1 when the Feed Options
-     * pill header is shown without the History visibility banner), or -1 for the native History screen.
+     * pill header is shown without the History visibility banner), 2 for our History tab, or -1 for Reddit's own page.
      */
     public static int expectedHeaderCount(Object screen) {
+        if (isTabScreen(screen)) return 2;
         if (!isPinnedScreen(screen)) return -1;
         return FilterPills.enabled() ? 1 : 0;
     }
@@ -246,6 +277,11 @@ public final class OwnProfileLists {
     /** Reddit's own History tab. Its pager opens the History screen for it whether or not the server offers it. */
     private static Object historyTab() {
         return null;
+    }
+
+    /** Reddit's server flag for the History tab. */
+    private static boolean tabFlag(Object dataSource) {
+        return false;
     }
 
     private static Object newHistoryScreen(Bundle args) {
