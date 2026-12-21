@@ -152,7 +152,9 @@ public final class FilterPills {
     /** One header button: the tap Reddit's pill calls, plus the icon and text its pill draws. */
     static final class Pill implements Function0<Object> {
         final Button button;
-        final String icon, text, description;
+        final String icon, description;
+        /** Shortened, if at all, before the button is drawn. */
+        String text;
         private final Object source;
         final Runnable tap;
         /** Space on each side of the icon and label, in dp. Set once, before the button is drawn. */
@@ -290,6 +292,42 @@ public final class FilterPills {
         return Math.max(MIN_PADDING, Math.min(MAX_PADDING, (width - used) / (2 * labels.length)));
     }
 
+    /** Pure: the room label {@code index} may use so that every button fits {@code width} at its narrowest. */
+    static float labelRoom(float width, int index, float... labels) {
+        float room = width - 2 * EDGE - (labels.length - 1) * GAP - labels.length * (ICON + GAP + BORDER + 2 * MIN_PADDING);
+        for (int i = 0; i < labels.length; i++) if (i != index) room -= labels[i];
+        return room;
+    }
+
+    /** Pure: a chosen name one letter shorter, or null when it is as short as it stays readable. */
+    static String shorter(String name) {
+        int letters = name.endsWith("\u2026") ? name.length() - 1 : name.length();
+        return letters <= SHORTEST_NAME ? null : name.substring(0, letters - 1) + "\u2026";
+    }
+
+    /** Letters of a shortened name, with its r/. */
+    private static final int SHORTEST_NAME = 6;
+
+    /** The width of one of Reddit's icon buttons at the end of a sort bar, in dp. */
+    private static final float TRAILING = 40;
+    /** What Reddit draws after the buttons of each sort bar, in dp. */
+    private static final java.util.Map<String, Float> TAKEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A sort bar is composing; its \u22ee menu and moderator button take room our buttons must leave. */
+    public static void barButtons(Object onClick, boolean moderator, boolean menu) {
+        try {
+            String id = elementId(onClick);
+            if (id != null) TAKEN.put(id, (moderator ? TRAILING : 0) + (menu ? TRAILING : 0));
+        } catch (RuntimeException | LinkageError failed) {
+            android.util.Log.w("TweakboxRecover", "Sort bar width unavailable", failed);
+        }
+    }
+
+    private static float taken(String id) {
+        Float taken = id == null ? null : TAKEN.get(id);
+        return taken == null ? 0 : taken;
+    }
+
     /** Widens the buttons evenly so they fill their strip; {@code taken} is what else the strip holds. */
     private static List<Pill> fit(List<Pill> pills, float taken) {
         Activity activity = FeedCalendar.activity();
@@ -302,7 +340,17 @@ public final class FilterPills {
         for (int i = 0; i < labels.length; i++) {
             labels[i] = paint.measureText(pills.get(i).text) * TEXT_SCALE / screen.density;
         }
-        float padding = padding(screen.widthPixels / screen.density - taken, labels);
+        float width = screen.widthPixels / screen.density - taken;
+        for (int i = 0; i < labels.length; i++) {
+            Pill pill = pills.get(i);
+            if (pill.button != Button.COMMUNITY || !pill.text.startsWith("r/")) continue;
+            float room = labelRoom(width, i, labels);
+            for (String name; labels[i] > room && (name = shorter(pill.text)) != null; ) {
+                pill.text = name;
+                labels[i] = paint.measureText(name) * TEXT_SCALE / screen.density;
+            }
+        }
+        float padding = padding(width, labels);
         for (Pill pill : pills) pill.padding = padding;
         return pills;
     }
@@ -387,11 +435,11 @@ public final class FilterPills {
             if (sheet == null) return false;
             follow();
             // Reddit's own tap carries the feed to reload, so it runs first and we answer the event it sends.
-            // In 3-button mode the standalone view-mode toggle moves into Filters -> View, so pills get full width.
+            // In 3-button mode the standalone view-mode toggle moves into Filters -> View; only the menu takes room.
             scrollRow(composer, new Row(fit(pills(sheet, ActivityFilters.tabState(sheet.key), onClick, tapped -> {
                 pending = tapped;
                 ((Function0<Object>) onClick).invoke();
-            }), 0), 8));
+            }), taken(id)), 8));
             return true;
         } catch (RuntimeException | LinkageError failed) {
             android.util.Log.w("TweakboxRecover", "Filter buttons unavailable", failed);
@@ -475,7 +523,7 @@ public final class FilterPills {
     // ---- Posts: Reddit's own pill as Sort, then Subreddit and Filters -----------------------------
 
     static boolean postsOn() {
-        return enabled() && ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES) && FeedCalendar.available();
+        return enabled() && FeedCalendar.available();
     }
 
     private static volatile Button postsTap;

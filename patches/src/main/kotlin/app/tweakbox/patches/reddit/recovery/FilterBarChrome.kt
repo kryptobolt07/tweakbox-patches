@@ -222,6 +222,22 @@ private fun patchSortBar(bodyColor: PaletteColorCall) {
         ExternalLabel("tweakbox_after_sort_height", insns[sites.heightModIdx + 2]),
     )
     paintBody(method, sites, bodyColor, "invoke-static/range {p0 .. p1}, $PILLS->usesSortPill(Ljava/lang/Object;Ljava/lang/Object;)Z")
+
+    // 4. Tell our buttons what stands after them: parameters 5 and 8 show the moderator button and the overflow menu.
+    check(
+        method.parameterTypes.size == 13 &&
+            listOf(4, 5, 7, 8).all { method.parameterTypes[it].toString() == "Z" } &&
+            method.implementation!!.registerCount - 13 >= 3,
+    ) { "Sort bar parameters changed" }
+    method.addInstructions(
+        0,
+        """
+            move-object/from16 v0, p1
+            move/from16 v1, p4
+            move/from16 v2, p7
+            invoke-static {v0, v1, v2}, $PILLS->barButtons(Ljava/lang/Object;ZZ)V
+        """.trimIndent(),
+    )
 }
 
 private fun patchSavedBar(bodyColor: PaletteColorCall) {

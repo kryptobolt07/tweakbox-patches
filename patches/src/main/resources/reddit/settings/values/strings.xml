@@ -121,8 +121,9 @@
     <string name="tweakbox_reddit_settings_tabs_keep_one">Keep at least one tab visible</string>
     <string name="tweakbox_reddit_settings_tabs_reset">Reset tabs</string>
     <string name="tweakbox_reddit_settings_tabs_enable_title">Turn on %s?</string>
-    <string name="tweakbox_reddit_settings_tabs_enable_message">%s is turned off right now. Turn it on to show it on your profile and in Search?</string>
+    <string name="tweakbox_reddit_settings_tabs_enable_message">%s is turned off right now. Turn it on to show it on your profile and in Search? Nothing is saved on this device.</string>
     <string name="tweakbox_reddit_settings_tabs_enable_confirm">Turn on</string>
+    <string name="tweakbox_reddit_settings_needs_message">%s only works with these on. Turn them on too?</string>
     <string name="tweakbox_reddit_settings_list_section_lists">Lists</string>
     <string name="tweakbox_reddit_settings_list_mode_off">Off</string>
     <string name="tweakbox_reddit_settings_list_mode_off_summary">Use Reddit’s default. Saved data stays until cleared.</string>
@@ -137,9 +138,6 @@
     <string name="tweakbox_reddit_settings_list_require_index_title">Save %s on this device?</string>
     <string name="tweakbox_reddit_settings_list_require_limit_message">Item limits only apply when %1$s is saved on this device. Switch %2$s to Saved on this device?</string>
     <string name="tweakbox_reddit_settings_list_require_adult_message">NSFW history only applies when History is saved on this device. Switch History to Saved on this device too?</string>
-    <string name="tweakbox_reddit_settings_list_require_archived_message">Opened archived posts are stored in your local History. Switch History to Saved on this device too?</string>
-    <string name="tweakbox_reddit_settings_list_require_auto_save_title">Turn on Saved on this device?</string>
-    <string name="tweakbox_reddit_settings_list_require_auto_save_message">This adds opened archived posts to your local Saved copy. Also turn on Saved on this device and Save archived posts to History?</string>
     <string name="tweakbox_reddit_settings_list_enable_action">Turn on</string>
     <string name="tweakbox_reddit_settings_list_data_section">Saved data</string>
     <string name="tweakbox_reddit_settings_list_data_size">Space used</string>

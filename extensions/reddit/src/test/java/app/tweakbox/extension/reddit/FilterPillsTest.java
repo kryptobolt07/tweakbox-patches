@@ -83,6 +83,24 @@ public class FilterPillsTest {
         assertEquals(56f, FilterPills.barHeightForScale(1.15f), 0);
     }
 
+    /** Reddit's menu on History takes 40 dp of the row; the last button used to slide under it. */
+    @Test public void buttonsLeaveRoomForTheMenuBesideThem() {
+        float[] labels = {73, 64, 42};
+        float width = 411 - 40, padding = FilterPills.padding(width, labels);
+        assertTrue(padding > FilterPills.MIN_PADDING && padding < FilterPills.padding(411, labels));
+        assertEquals("they end exactly at the menu", width, 2 * 16 + 2 * 8 + 3 * (26 + 2 * padding) + 73 + 64 + 42, .01f);
+        // A chosen name gets what the other labels leave over.
+        float room = FilterPills.labelRoom(width, 1, 73, 120, 58);
+        assertEquals(FilterPills.MIN_PADDING, FilterPills.padding(width, 73, room, 58), .01f);
+    }
+
+    @Test public void aLongNameShortensButStaysReadable() {
+        assertEquals("r/LaptopDeals\u2026", FilterPills.shorter("r/LaptopDealsI\u2026"));
+        assertEquals("r/Laptop\u2026", FilterPills.shorter("r/Laptops"));
+        assertNull(FilterPills.shorter("r/Lapt\u2026"));
+        assertNull(FilterPills.shorter("r/Cats"));
+    }
+
     @Test public void theStripShowsOnTheWayUpAndHidesOnTheWayDown() {
         FilterPills.Direction direction = new FilterPills.Direction();
         assertFalse(direction.at(0, 0));

@@ -1,7 +1,6 @@
 package app.tweakbox.extension.reddit;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.view.Gravity;
@@ -31,13 +30,14 @@ final class ProfileOrderEditor {
     private static final int INSET_DP = 16;
     private static final int MIN_ROW_DP = 48;
 
+    private final SettingsPage page;
     private final Activity activity;
     private final String owner;
     private final boolean own;
     private final LinearLayout rows;
-    private AlertDialog dialog;
 
     ProfileOrderEditor(SettingsPage page, LinearLayout column, Activity activity, String owner, boolean own) {
+        this.page = page;
         this.activity = activity;
         this.owner = owner;
         this.own = own;
@@ -56,7 +56,6 @@ final class ProfileOrderEditor {
         editor.addView(rows);
         editor.addView(resetTabs());
         column.addView(editor);
-        page.onFinish(this::dismissDialog);
         show(editor);
     }
 
@@ -64,13 +63,6 @@ final class ProfileOrderEditor {
         final boolean enabled = PersonalListOptions.custom(owner, own);
         if (enabled) rebuildRows();
         editor.setVisibility(enabled ? View.VISIBLE : View.GONE);
-    }
-
-    private void dismissDialog() {
-        if (dialog != null) {
-            dialog.dismiss();
-            dialog = null;
-        }
     }
 
     private String text(String name) {
@@ -102,15 +94,10 @@ final class ProfileOrderEditor {
         }
     }
 
-    private boolean isExtraFeedList(String key) {
-        return own && PersonalLists.isFeedList(key);
-    }
-
     private boolean isTabChecked(String key) {
         if (!owner.equals(PersonalLists.owner())) return false;
-        if (isExtraFeedList(key)) {
-            return PersonalListOptions.active(owner, key) && !PersonalListOptions.isTabHidden(owner, own, key);
-        }
+        // Shown only when its list is on, so the switch never claims a tab that is not there.
+        if (own && PersonalListOptions.tabNeedsList(owner, key)) return false;
         return !PersonalListOptions.isTabHidden(owner, own, key);
     }
 
@@ -150,7 +137,7 @@ final class ProfileOrderEditor {
     private void onToggle(View toggle, String key, boolean value) {
         if (!owner.equals(PersonalLists.owner())) return;
         if (value) {
-            if (isExtraFeedList(key) && !PersonalListOptions.active(owner, key)) {
+            if (own && PersonalListOptions.tabNeedsList(owner, key)) {
                 confirmEnableFeedList(toggle, key);
                 return;
             }
@@ -161,20 +148,14 @@ final class ProfileOrderEditor {
     }
 
     private void confirmEnableFeedList(View toggle, String key) {
-        dismissDialog();
         final String name = shortLabel(key);
-        dialog = new AlertDialog.Builder(activity)
-                .setTitle(activity.getString(SettingsPage.string(activity, "tabs_enable_title"), name))
-                .setMessage(activity.getString(SettingsPage.string(activity, "tabs_enable_message"), name))
-                .setNegativeButton(ChatSearchUi.string(activity, "cancel"), null)
-                .setPositiveButton(SettingsPage.string(activity, "tabs_enable_confirm"), (d, which) -> {
+        page.confirm(activity.getString(SettingsPage.string(activity, "tabs_enable_title"), name),
+                activity.getString(SettingsPage.string(activity, "tabs_enable_message"), name), () -> {
                     if (!owner.equals(PersonalLists.owner())) return;
                     PersonalListOptions.setMode(owner, key, PersonalListOptions.Mode.LIVE);
                     PersonalListOptions.setTabHidden(owner, own, key, false);
                     SettingsToggle.refresh(toggle);
-                })
-                .show();
-        if (Diagnostics.RECORDING) Diagnostics.dialog(dialog);
+                });
     }
 
     private LinearLayout rowLabel(Context context, String key) {

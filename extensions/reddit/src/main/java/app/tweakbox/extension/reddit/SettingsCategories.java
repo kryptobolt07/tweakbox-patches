@@ -241,7 +241,9 @@ final class SettingsCategories {
         String[] labels = new String[names.length];
         for (int i = 0; i < names.length; i++)
             labels[i] = page.activity.getString(SettingsPage.string(page.activity, "media_" + names[i]));
-        return page.choice(title, icon, labels, () -> ChatPreferences.media(page.activity, key), which -> {
+        return page.choice(title, icon, labels,
+                java.util.Collections.singletonList(SettingsNeed.feature(page.activity, ExtraFeatures.SEARCH)),
+                () -> ChatPreferences.media(page.activity, key), which -> {
             ChatPreferences.media(page.activity, key, which);
             if (onPick != null) onPick.accept(which);
         });
