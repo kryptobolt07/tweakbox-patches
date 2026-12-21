@@ -12,6 +12,7 @@ import java.util.List;
  */
 final class SettingsCategories {
     private static final String SIGNED_OUT = "tweakbox_reddit_signed_out_settings_section";
+    private static final String POSTS = "tweakbox_reddit_posts_settings_section";
     private static final String BLOCKED = "tweakbox_reddit_blocked_settings_section";
     private static final String DOCK = "tweakbox_reddit_dock_settings_section";
     private static final String UPDATES = "tweakbox_reddit_updates_settings_section";
@@ -24,6 +25,7 @@ final class SettingsCategories {
     private static final String[][] RECOVERY_TOGGLES = {
             {"feed_filters", ExtraFeatures.FEED_FILTERS},
             {"comment_filters", ExtraFeatures.COMMENT_FILTERS},
+            {"search_filters", ExtraFeatures.SEARCH_FILTERS},
             {"recover_profiles", ExtraFeatures.RECOVER_PROFILES},
             {"recover_threads", ExtraFeatures.RECOVER_THREADS},
             {"archive", ExtraFeatures.ARCHIVE},
@@ -75,6 +77,7 @@ final class SettingsCategories {
                 new Area(null, "page_lists", "icon_save", PersonalListSettings::fill),
                 new Area(null, "page_profile_tabs", "icon_user", ProfileTabsPage::fill),
                 new Area(null, "page_recovery", "icon_hide", SettingsCategories::recovery),
+                new Area(POSTS, "page_posts", "icon_text_post", SettingsCategories::posts),
                 new Area(SIGNED_OUT, "page_signed_out", "icon_incognito", SettingsCategories::signedOut),
                 new Area(BLOCKED, "page_blocked", "icon_block", SettingsCategories::blocked),
                 new Area(DOCK, "page_dock", "icon_menu", DockPage::fill),
@@ -148,9 +151,14 @@ final class SettingsCategories {
         View identity = mediaChoice(page, ChatPreferences.MEDIA_IDENTITY, "icon_user", null, "chat", "identity_sender");
         identity.setVisibility(ChatMediaRows.sender(ChatPreferences.media(page.activity, ChatPreferences.MEDIA_LABELS))
                 ? View.VISIBLE : View.GONE);
-        list.addView(mediaChoice(page, ChatPreferences.MEDIA_LABELS, "icon_gallery",
-                which -> identity.setVisibility(ChatMediaRows.sender(which) ? View.VISIBLE : View.GONE),
-                "none", "message", "sender", "both"));
+        View place = mediaChoice(page, ChatPreferences.MEDIA_PLACE, "icon_text_post", null, "below", "split", "above");
+        place.setVisibility(ChatPreferences.media(page.activity, ChatPreferences.MEDIA_LABELS) != ChatMediaRows.LABEL_NONE
+                ? View.VISIBLE : View.GONE);
+        list.addView(mediaChoice(page, ChatPreferences.MEDIA_LABELS, "icon_gallery", which -> {
+            identity.setVisibility(ChatMediaRows.sender(which) ? View.VISIBLE : View.GONE);
+            place.setVisibility(which != ChatMediaRows.LABEL_NONE ? View.VISIBLE : View.GONE);
+        }, "none", "message", "sender", "both"));
+        list.addView(place);
         list.addView(identity);
         list.addView(mediaChoice(page, ChatPreferences.MEDIA_QUALITY, "icon_image", null, "standard", "saver", "high"));
     }
@@ -177,7 +185,8 @@ final class SettingsCategories {
         String section = null;
         for (String[] toggle : RECOVERY_TOGGLES) {
             boolean comments = ExtraFeatures.COMMENT_FILTERS.equals(toggle[1]);
-            boolean isFilter = comments || ExtraFeatures.FEED_FILTERS.equals(toggle[1]);
+            boolean isFilter = comments || ExtraFeatures.FEED_FILTERS.equals(toggle[1])
+                    || ExtraFeatures.SEARCH_FILTERS.equals(toggle[1]);
             if (isFilter ? !InstalledPatches.profileFilters() : !InstalledPatches.recovery()) continue;
             String name = isFilter ? "section_filters" : "section_recovery";
             if (!name.equals(section)) page.section(list, SettingsPage.string(page.activity, section = name));
@@ -202,6 +211,10 @@ final class SettingsCategories {
     private static void signedOut(SettingsPage page, LinearLayout list) {
         list.addView(SignedOutCompose.settingsRow(page.activity), new LinearLayout.LayoutParams(-1, -2));
         list.addView(SignedOutCompose.searchRow(page.activity), new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private static void posts(SettingsPage page, LinearLayout list) {
+        list.addView(page.toggle("copy_post_text", ExtraFeatures.COPY_POST_TEXT));
     }
 
     private static void blocked(SettingsPage page, LinearLayout list) {

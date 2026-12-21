@@ -43,7 +43,7 @@ final class ProfileTabMenus {
                     style, sort ? firstGroupItems(menus.remove(0)) : choiceRows(sheet, state, offer)));
         }
         groups.add(newGroup(groups.isEmpty() ? GROUP_FILTERS : GROUP_SINGLE, str("filter_group_title", "Filter"), style,
-                ProfileFilterRows.filterRows(state, offer, 0)));
+                ProfileFilterRows.filterRows(state, offer, 0, sheet.viewMode)));
         menus.add(0, newMenu(rootId, titleRes, null, groups));
         menus.addAll(ProfileFilterRows.filterMenus(rootId, style, state, offer, 0));
         return menus;

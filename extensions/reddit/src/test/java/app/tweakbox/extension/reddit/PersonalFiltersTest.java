@@ -17,6 +17,10 @@ public class PersonalFiltersTest {
         return new ListRecord(id, "t3_x", "Travel", author, sub, kind, "test", seconds, adult);
     }
 
+    private static PersonalFilters.Bar shown(JSONArray bar) throws Exception {
+        return PersonalFilters.barOf(bar.getJSONObject(2).getJSONArray("behaviors").getJSONObject(0).getString("id"));
+    }
+
     @Test public void dropdownActionsRoundTripAndDoNotSendListMembersAsOptions() throws Exception {
         PersonalFilters filters = new PersonalFilters();
         PersonalFilters.Choices choices = new PersonalFilters.Choices();
@@ -44,7 +48,7 @@ public class PersonalFiltersTest {
 
     @Test public void severalNamesApplyThroughTheFirstChoiceAndKeepTheOtherFilters() throws Exception {
         PersonalFilters filters = new PersonalFilters();
-        assertFalse(filters.prepare(PersonalFilters.COMMUNITY_AXIS, Arrays.asList("Trips")));
+        assertNull(PersonalFilters.barOf(PersonalFilters.OPTION + "2_none_0"));
         PersonalFilters.Choices choices = new PersonalFilters.Choices();
         choices.add("Trips", "Sam");
         choices.add("Cats", "Ana");
@@ -52,8 +56,10 @@ public class PersonalFiltersTest {
         JSONObject nav = new JSONObject().put("behaviors", new JSONArray().put(new JSONObject()
                 .put("pane", PANE).put("telemetry", new JSONObject())));
         JSONArray bar = filters.bar(nav, filters.read(PANE, null).change(1, "week"), choices);
-        assertTrue(filters.chosen(PersonalFilters.COMMUNITY_AXIS).isEmpty());
-        assertTrue(filters.prepare(PersonalFilters.COMMUNITY_AXIS, Arrays.asList("cats", "Trips")));
+        PersonalFilters.Bar shown = shown(bar);
+        assertFalse(shown.open);
+        assertTrue(shown.chosen(PersonalFilters.COMMUNITY_AXIS).isEmpty());
+        assertTrue(shown.prepare(PersonalFilters.COMMUNITY_AXIS, Arrays.asList("cats", "Trips")));
         PersonalFilters.Selection two = filters.read(PANE, bar.getJSONObject(2).getJSONArray("behaviors")
                 .getJSONObject(0).getJSONArray("filters"));
         assertEquals("week", two.range);
@@ -63,13 +69,16 @@ public class PersonalFiltersTest {
 
         bar = filters.bar(nav, two, choices);
         assertEquals("2 subreddits", bar.getJSONObject(2).getJSONObject("presentation").getString("buttonText"));
-        assertTrue(filters.prepare(PersonalFilters.AUTHOR_AXIS, Arrays.asList("Ana")));
+        // A row of dropdowns drawn earlier still stands for its own search.
+        assertTrue(shown.chosen(PersonalFilters.COMMUNITY_AXIS).isEmpty());
+        assertEquals(2, shown(bar).chosen(PersonalFilters.COMMUNITY_AXIS).size());
+        assertTrue(shown(bar).prepare(PersonalFilters.AUTHOR_AXIS, Arrays.asList("Ana")));
         PersonalFilters.Selection both = filters.read(PANE, bar.getJSONObject(3).getJSONArray("behaviors")
                 .getJSONObject(0).getJSONArray("filters"));
         assertFalse(both.matches(row("t3_c", "IMAGE", "Trips", "Sam", NOW, false)));
         assertEquals("u/Ana", filters.bar(nav, both, choices).getJSONObject(3).getJSONObject("presentation")
                 .getString("buttonText"));
-        assertTrue(filters.prepare(PersonalFilters.COMMUNITY_AXIS, Collections.emptySet()));
+        assertTrue(shown(bar).prepare(PersonalFilters.COMMUNITY_AXIS, Collections.emptySet()));
     }
 
     @Test public void archiveIsLocalAndPublicRequestsDropOnlyThePrivateFilter() throws Exception {

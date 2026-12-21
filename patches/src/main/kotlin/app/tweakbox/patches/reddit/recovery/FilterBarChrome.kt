@@ -213,7 +213,7 @@ private fun patchSortBar(bodyColor: PaletteColorCall) {
             move-result v$heightScratch
             if-eqz v$heightScratch, :tweakbox_keep_sort_height
             const/high16 v${sites.heightReg}, 0x42500000
-            invoke-static {v${sites.modInReg}, v${sites.heightReg}}, $PILLS->minBarHeight(Ljava/lang/Object;F)Ljava/lang/Object;
+            invoke-static {v${sites.modInReg}, v${sites.heightReg}}, $PILLS->barHeightIn(Ljava/lang/Object;F)Ljava/lang/Object;
             move-result-object v${sites.modOutReg}
             check-cast v${sites.modOutReg}, ${sites.modifierType}
             goto :tweakbox_after_sort_height

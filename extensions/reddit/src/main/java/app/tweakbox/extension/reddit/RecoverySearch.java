@@ -140,7 +140,7 @@ final class RecoverySearch {
     }
 
     /** The {@code after} option of a DynamicSearch payload, or null. */
-    private static String searchCursor(JSONObject payload) {
+    static String searchCursor(JSONObject payload) {
         JSONObject vars = payload == null ? null : payload.optJSONObject("variables");
         JSONArray options = vars == null ? null : vars.optJSONArray("options");
         for (int i = 0; options != null && i < options.length(); i++) {
@@ -153,7 +153,7 @@ final class RecoverySearch {
     }
 
     /** A copy of the payload asking Reddit for the page after {@code after}. */
-    private static JSONObject withCursor(JSONObject payload, String after) throws org.json.JSONException {
+    static JSONObject withCursor(JSONObject payload, String after) throws org.json.JSONException {
         JSONObject copy = new JSONObject(payload.toString());
         JSONObject vars = copy.getJSONObject("variables");
         JSONArray options = vars.optJSONArray("options");

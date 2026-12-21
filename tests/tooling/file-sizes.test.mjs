@@ -14,8 +14,15 @@ test('growth prompts cover staged, unstaged and new work without failing strict 
     'stable.py': '#\n'.repeat(501),
     'smaller.sh': '#\n'.repeat(520),
   });
-  const git = (...args) => execFileSync('git', args, { cwd: root });
+  // A linked worktree's pre-push hook exports absolute repository paths. Isolate
+  // the fixture and its nested audit commands before even running git init.
+  const inherited = Object.entries(process.env).filter(([key]) => key.startsWith('GIT_'));
+  t.after(() => Object.assign(process.env, Object.fromEntries(inherited)));
+  for (const [key] of inherited) delete process.env[key];
+  const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=' + path.join(root, '.git', 'no-hooks'),
+    ...args], { cwd: root, encoding: 'utf8' });
   git('init', '-q');
+  assert.equal(fs.realpathSync(git('rev-parse', '--absolute-git-dir').trim()), fs.realpathSync(path.join(root, '.git')));
   git('add', '.');
   git('-c', 'user.name=Test', '-c', 'user.email=test@example.org', '-c', 'commit.gpgSign=false', 'commit', '-qm', 'initial');
   assert.deepEqual(growthReviews(root), []);

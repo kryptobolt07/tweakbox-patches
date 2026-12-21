@@ -207,5 +207,31 @@ public class ChatMediaRowsTest {
         assertEquals("alex", inDmChat.name);
         assertEquals("https://img/alex.png", inDmChat.avatar);
         assertFalse(inDmChat.group);
+
+        // Only what the name leaves open gets a second line.
+        assertTrue(outDmChat.sent);
+        assertEquals("", outDmChat.sender);
+        assertFalse(inDmChat.sent);
+        assertEquals("", inDmChat.sender);
+        assertTrue(outGrpChat.sent);
+        assertEquals("", outGrpChat.sender);
+        assertFalse(inGrpChat.sent);
+        assertEquals("sam", inGrpChat.sender);
+        assertFalse(outDmSender.sent);
+        assertEquals("", inGrpSender.sender);
+        // A chat missing from the list still names the sender when the chat's name is not theirs.
+        assertEquals("sam", ChatMediaRows.resolveIdentity(
+                peerGroup, null, "@me:r", ChatMediaRows.IDENTITY_CHAT, "sam", "").sender);
+        assertEquals("", ChatMediaRows.resolveIdentity(
+                peerDm, null, "@me:r", ChatMediaRows.IDENTITY_CHAT, "alex", "").sender);
+    }
+
+    @Test public void labelsGoWhereChosen() {
+        assertFalse(ChatMediaRows.nameAbove(ChatMediaRows.PLACE_BELOW));
+        assertFalse(ChatMediaRows.messageAbove(ChatMediaRows.PLACE_BELOW));
+        assertTrue(ChatMediaRows.nameAbove(ChatMediaRows.PLACE_SPLIT));
+        assertFalse(ChatMediaRows.messageAbove(ChatMediaRows.PLACE_SPLIT));
+        assertTrue(ChatMediaRows.nameAbove(ChatMediaRows.PLACE_ABOVE));
+        assertTrue(ChatMediaRows.messageAbove(ChatMediaRows.PLACE_ABOVE));
     }
 }

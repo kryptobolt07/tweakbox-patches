@@ -1,9 +1,9 @@
 # Reddit
 
 - **App:** `com.reddit.frontpage`
-- **Updated:** `2026-12-20`
+- **Updated:** `2026-12-21`
 - **Verified:** `2026.50.0`
-- **Summary:** Reddit Android 2026.50.0 and 2026.49.0 APKMs, 13 default-on patches and shared Matrix research.
+- **Summary:** Reddit Android 2026.50.0 and 2026.49.0 APKMs, 14 default-on patches and shared Matrix research.
 - **Compatibility:** `COMPATIBILITY_REDDIT` in `patches/src/main/kotlin/app/tweakbox/patches/shared/Constants.kt`
 - **Reference:** Reddit Tweaks browser extension (`../redditchat`), behaviour reference only ([ADR 0003](../../decisions/0003-reddit-tweaks-is-a-behaviour-reference.md))
 
@@ -36,12 +36,15 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 11 | B1 | Open blocked profiles directly | 2 / S | in-progress | [reddit-blocked-profiles](../../specs/reddit-blocked-profiles.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/blocked/*.kt`, `patches/src/main/resources/reddit/blocked/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/BlockedProfiles.java` |
 | 12 | N1 | Customize navigation bar | 3 / M | in-progress | [reddit-navigation-bar](../../specs/reddit-navigation-bar.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/*.kt`, `patches/src/main/resources/reddit/dock/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/Dock*.java` |
 | 13 | C4 | Faster chats | 3 / M | in-progress | [reddit-chat-speed](../../specs/reddit-chat-speed.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/*.kt`, `patches/src/main/resources/reddit/speed/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/ChatSpeed*.java`, `ChatWake.java`, `ChatPins.java` |
+| 14 | P2 | Copy post text | 2 / S | in-progress | [reddit-copy-post-text](../../specs/reddit-copy-post-text.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/posts/CopyPostTextPatch.kt`, `patches/src/main/resources/reddit/posts/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/PostText.java` |
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 
 Chat search uses `ChatSearchBatch` for worker queries, `ChatEventParser` for Matrix events, `ChatResultSet` for snapshots and grouped rows, `ChatMessageRow` for binding, and `ChatSearchHeader` and `ChatSearchGeometry` for layout. `ChatSearchSelection` governs tab choices and `ChatSearchCoverage` manages backfill demand. The overlay uses `ChatSearchPanel`, `ChatSearchStatus`, `ChatMatchBar`, `ChatSearchKeyboard` and `ChatSearchDestination`.
 
 Profile filters use `ActivityMatching`, `ProfileFilterRows`, `ProfileTabMenus`, `ProfileFilterSelection` and `ProfileSort`. `CommentEnrichment` gathers context and `CommentCardModel` carries the rendered values. `CommentProjection` merges comment sources, `CommentMutations` sends votes and saves, and `CommentOverflow` owns the menu. `RecoverySearch` handles search replay and `ArchiveGallery` resolves gallery and inline media.
+
+The filter extension uses `SearchFilters.java` for native Search and `NamePart.java` for partial-name matching.
 
 The recovery hooks separate `FilterPillFace.kt`, `FilterScrollStrip.kt`, `FilterBarChrome.kt`, `HistoryScreen.kt`, `CommentActionBar.kt` and `CommentShareSheet.kt` from their installation entry points.
 

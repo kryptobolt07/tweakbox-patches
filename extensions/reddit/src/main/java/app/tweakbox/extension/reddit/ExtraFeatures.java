@@ -11,6 +11,8 @@ final class ExtraFeatures {
     private static final String FILE = "tweakbox_features";
     static final String FEED_FILTERS = "feed_filters";
     static final String COMMENT_FILTERS = "comment_filters";
+    /** Post type, Subreddit, Author and more beside Reddit's Sort and Time on every search. */
+    static final String SEARCH_FILTERS = "search_filters";
     /** One Feed options button per profile tab instead of separate Sort, Subreddit and Filters. Starts off. */
     static final String SINGLE_FILTER_MENU = "single_filter_menu";
     static final String SEARCH = "chat_search";
@@ -19,7 +21,7 @@ final class ExtraFeatures {
     /** Suppresses outgoing Matrix typing indicators. Starts off. */
     static final String CHAT_BLOCK_TYPING = "chat_block_typing";
     static final String SLIDE_CHATS = "slide_chats";
-    /** Keep the active supported tab when launching or editing profile Search. Starts off. */
+    /** Keep the active tab when launching profile Search or changing the words of any search. Starts off. */
     static final String KEEP_SEARCH_TAB = "keep_search_tab";
     /** Allow submitting blank queries on non-AI Reddit Search surfaces. Starts off. */
     static final String EMPTY_SEARCH = "empty_search";
@@ -37,6 +39,9 @@ final class ExtraFeatures {
     /** Keeps Google Play's update page closed. */
     static final String HIDE_UPDATE_PROMPT = "hide_update_prompt";
 
+    /** Adds "Copy post text" to a post's menu. */
+    static final String COPY_POST_TEXT = "copy_post_text";
+
     /** Opens profiles the viewer blocked without Reddit's "You have blocked" screen. Starts off. */
     static final String OPEN_BLOCKED = "open_blocked_profiles";
 
@@ -48,8 +53,8 @@ final class ExtraFeatures {
      * data elsewhere or changes how Reddit lays out or orders things. A value the user saved always wins.
      */
     private static final java.util.Set<String> STARTS_ON = new java.util.HashSet<>(java.util.Arrays.asList(
-            SEARCH, FEED_FILTERS, COMMENT_FILTERS, AUTO_REFRESH_HISTORY, ChatSpeed.JOIN, ChatSpeed.CREATE,
-            RECOVER_PROFILES, RECOVER_THREADS, HIDE_UPDATE_PROMPT));
+            SEARCH, FEED_FILTERS, COMMENT_FILTERS, SEARCH_FILTERS, AUTO_REFRESH_HISTORY, ChatSpeed.JOIN, ChatSpeed.CREATE,
+            RECOVER_PROFILES, RECOVER_THREADS, HIDE_UPDATE_PROMPT, COPY_POST_TEXT));
 
     private static volatile Context app;
     private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
@@ -101,6 +106,7 @@ final class ExtraFeatures {
                 return InstalledPatches.recovery();
             case FEED_FILTERS:
             case COMMENT_FILTERS:
+            case SEARCH_FILTERS:
             case SINGLE_FILTER_MENU:
                 return InstalledPatches.profileFilters();
             case AUTO_REFRESH_HISTORY:

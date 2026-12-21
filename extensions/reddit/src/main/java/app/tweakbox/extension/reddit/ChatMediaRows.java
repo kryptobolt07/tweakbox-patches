@@ -30,6 +30,12 @@ final class ChatMediaRows {
     /** Which identity sits above each media preview when shown. Stored. Append only. */
     static final int IDENTITY_CHAT = 0, IDENTITY_SENDER = 1;
 
+    /** Where the name and message go. Stored. Append only. */
+    static final int PLACE_BELOW = 0, PLACE_SPLIT = 1, PLACE_ABOVE = 2;
+
+    static boolean nameAbove(int place) { return place != PLACE_BELOW; }
+    static boolean messageAbove(int place) { return place == PLACE_ABOVE; }
+
     static boolean sender(int labels) { return labels == LABEL_SENDER || labels == LABEL_BOTH; }
     static boolean message(int labels) { return labels == LABEL_MESSAGE || labels == LABEL_BOTH; }
     static boolean chatIdentity(int identity) { return identity != IDENTITY_SENDER; }
@@ -40,6 +46,11 @@ final class ChatMediaRows {
         final String avatar;
         final boolean group;
         final boolean gone;
+        /** Who sent it, when the name is the chat's and does not say so. Empty when it does. */
+        String sender = "";
+        boolean senderGone;
+        /** Sent by the signed-in account, where the name is the chat's. */
+        boolean sent;
 
         Identity(String name, String avatar, boolean group, boolean gone) {
             this.name = name == null ? "" : name;
@@ -54,7 +65,18 @@ final class ChatMediaRows {
         if (!chatIdentity(identityMode)) {
             return new Identity(senderName, senderAvatarUrl, false, message.gone);
         }
-        boolean isSelf = message.isSelf(currentUserId);
+        Identity chat = chatIdentity(message, room, message.isSelf(currentUserId), senderName, senderAvatarUrl);
+        chat.sent = message.isSelf(currentUserId);
+        // The name of a 1:1 chat is already the other person's.
+        if (!chat.sent && (chat.group || room == null && !chat.name.equals(senderName)) && senderName != null) {
+            chat.sender = senderName;
+            chat.senderGone = message.gone;
+        }
+        return chat;
+    }
+
+    private static Identity chatIdentity(ChatSearchIndex.Message message, ChatPeople.Member room, boolean isSelf,
+                                         String senderName, String senderAvatarUrl) {
         if (room != null) {
             if (room.group) {
                 String name = !room.name.isEmpty() ? room.name

@@ -272,7 +272,7 @@ internal fun installStrip(composer: String, modifier: String, modifierCompanion:
             const/high16 v1, 0x3f800000
             invoke-static {v0, v1}, $width
             move-result-object v0
-            invoke-static {v0, p1}, $PILLS->minBarHeight(Ljava/lang/Object;F)Ljava/lang/Object;
+            invoke-static {v0, p1}, $PILLS->barHeightIn(Ljava/lang/Object;F)Ljava/lang/Object;
             move-result-object v0
             check-cast v0, $modifier
             invoke-static {}, $PILLS->pageColour()J

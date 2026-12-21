@@ -23,6 +23,8 @@ final class ChatPreferences {
     static final String MEDIA_LABELS = "media_labels";
     /** {@link ChatMediaRows#IDENTITY_CHAT} (default) or {@link ChatMediaRows#IDENTITY_SENDER}. */
     static final String MEDIA_IDENTITY = "media_identity";
+    /** {@link ChatMediaRows#PLACE_BELOW} (default) to {@link ChatMediaRows#PLACE_ABOVE}. */
+    static final String MEDIA_PLACE = "media_place";
     /** Earlier choice: 0 date only, 1 sender and message above, 2 below. Read once to carry the choice over. */
     private static final String MEDIA_DETAILS = "media_details";
 

@@ -26,7 +26,8 @@ public class InstalledPatchesTest {
                 ExtraFeatures.DISCOVER,
                 ExtraFeatures.COMMUNITIES
         ));
-        FLAG_KEYS.put("profileFilters", Arrays.asList(ExtraFeatures.FEED_FILTERS, ExtraFeatures.COMMENT_FILTERS));
+        FLAG_KEYS.put("profileFilters", Arrays.asList(ExtraFeatures.FEED_FILTERS, ExtraFeatures.COMMENT_FILTERS,
+                ExtraFeatures.SEARCH_FILTERS));
         FLAG_KEYS.put("personalLists", Arrays.asList(ExtraFeatures.AUTO_REFRESH_HISTORY));
         FLAG_KEYS.put("profileTabs", Arrays.asList(ExtraFeatures.KEEP_SEARCH_TAB, ExtraFeatures.EMPTY_SEARCH));
         FLAG_KEYS.put("detailedComments", Arrays.asList(ExtraFeatures.DETAILED_COMMENTS));

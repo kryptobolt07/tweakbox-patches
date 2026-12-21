@@ -142,7 +142,7 @@ final class ChatSearchRows extends BaseAdapter {
         static List<Item> media(List<ChatSearchIndex.Match> matches, int labels) {
             List<Item> out = new ArrayList<>();
             java.util.function.ToIntFunction<ChatSearchIndex.Match> labelDp = match ->
-                    (ChatMediaRows.sender(labels) ? 28 : 0)
+                    (ChatMediaRows.sender(labels) ? 32 : 0)
                     + (ChatMediaRows.message(labels) && !ChatMediaRows.message(match.message.body).isEmpty() ? 46 : 0);
             Calendar calendar = Calendar.getInstance();
             int start = 0;
