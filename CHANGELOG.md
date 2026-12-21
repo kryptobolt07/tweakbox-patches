@@ -1,3 +1,9 @@
+## [1.7.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.6.1...v1.7.0-dev.1) (2026-12-21)
+
+### ✨ New Features
+
+* open Saved and pinned personal feeds from the Reddit dock with native navigation ([455c97f](https://github.com/kryptobolt07/tweakbox-patches/commit/455c97ffec1dcb210c02451e11d82f49e9c9f242))
+
 ## [1.6.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.6.0...v1.6.1) (2026-12-21)
 
 ### 🐛 Bug Fixes
