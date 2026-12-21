@@ -60,6 +60,15 @@ private object AboutTabClinitFingerprint : Fingerprint(
     ),
 )
 
+private object HistoryTabClinitFingerprint : Fingerprint(
+    name = "<clinit>",
+    returnType = "V",
+    filters = listOf(
+        fieldAccess(opcode = Opcode.SGET_OBJECT, definingClass = PANE_NAME, name = "PROFILE_HISTORY_TAB"),
+        fieldAccess(opcode = Opcode.SPUT_OBJECT, definingClass = "this"),
+    ),
+)
+
 private object PagerUiModelToStringFingerprint : Fingerprint(
     name = "toString",
     returnType = HISTORY_STRING,
@@ -80,6 +89,7 @@ internal fun installOwnProfileTabs() {
     wireProfilePagerFlow(tabs)
     wirePagerScreenFactory(tabs)
     wireHistoryPinnedScreen()
+    installAboutTab()
 }
 
 private fun wireTabConstructorAndEquality(): ProfileTabClasses {
@@ -245,6 +255,16 @@ private fun wireTabConstructorAndEquality(): ProfileTabClasses {
         """
     }
 
+    // Reddit's pager opens the History screen for this tab. Only the server flag keeps it out of the tab list.
+    val historyTab = HistoryTabClinitFingerprint.match()
+        .instructionMatches[1].getInstruction<ReferenceInstruction>().reference as FieldReference
+    replaceSignedOutBridge(OWN_LISTS, "historyTab", locals = 1) {
+        """
+            sget-object v0, $historyTab
+            return-object v0
+        """
+    }
+
     val aboutTabType = AboutTabClinitFingerprint.match().classDef.type
     return ProfileTabClasses(tabBaseType, paneNameField, aboutTabType)
 }
@@ -289,7 +309,8 @@ private fun wirePagerKeyAndBeyondBounds(tabs: ProfileTabClasses) {
         """.trimIndent(),
     )
 
-    // Cap HorizontalPager beyondBoundsPageCount = min(size - 1, 1) to avoid eager fetching.
+    // Reddit keeps every tab alive (beyondBoundsPageCount = size - 1), and its pages rely on that. Keep it so up to
+    // the five tabs Reddit makes itself. With our extra tabs keep one neighbour, or every list would load at once.
     val pagerMatch = Fingerprint(
         filters = listOf(
             methodCall(definingClass = keyMatch.classDef.type, name = "<init>"),
@@ -310,11 +331,12 @@ private fun wirePagerKeyAndBeyondBounds(tabs: ProfileTabClasses) {
 
     // Find a low register overwritten before being read right after addIndex (e.g. v2 before move-result).
     val scratchReg = findDeadLowRegister(pagerInsns, addIndex + 1, limit = 8)
-    pagerMethod.replaceInstruction(addIndex, "const/4 v$scratchReg, 0x2")
+    pagerMethod.replaceInstruction(addIndex, "const/4 v$scratchReg, 0x5")
     pagerMethod.addInstructions(
         addIndex + 1,
         """
             if-le v$srcReg, v$scratchReg, :tweakbox_keep_beyond
+            const/4 v$scratchReg, 0x2
             move v$srcReg, v$scratchReg
             :tweakbox_keep_beyond
             add-int/lit8 v$destReg, v$srcReg, -0x1

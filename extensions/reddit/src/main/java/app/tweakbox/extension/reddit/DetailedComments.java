@@ -13,21 +13,16 @@ import kotlin.jvm.functions.Function1;
 import kotlin.jvm.functions.Function2;
 import okhttp3.Interceptor;
 import okhttp3.Request;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Optional detailed card layout for profile Comments (I12–I14).
@@ -37,7 +32,7 @@ import java.util.concurrent.TimeUnit;
 public final class DetailedComments {
     static final long ENRICH_TIMEOUT_MS = 2600L;
 
-    private static final String LOG_TAG = "TweakboxDetailed";
+    static final String LOG_TAG = "TweakboxDetailed";
     private static final int MAX_CACHE = 300;
 
     private static final Object CACHE_LOCK = new Object();
@@ -83,7 +78,6 @@ public final class DetailedComments {
     private static volatile Request voteTemplate;
     private static volatile Object voteSession;
 
-    private static final ExecutorService ENRICH_POOL = daemonPool("tweakbox-comment-enrich", 3);
     private static final ExecutorService VOTE_POOL = daemonPool("tweakbox-comment-vote", 2);
     private static final class MainThread {
         static final Handler HANDLER = new Handler(Looper.getMainLooper());
@@ -187,64 +181,6 @@ public final class DetailedComments {
         }
     }
 
-    static final class CardModel {
-        final String postId;
-        final String commentId;
-        final String postTitle;
-        final String subreddit;
-        final String subredditIcon;
-        final String author;
-        final boolean isOP;
-        final String parentAuthor;
-        final boolean topLevel;
-        final String timePosted;
-        final String bodyMarkdown;
-        final String mediaUrl;
-        final MediaKind mediaKind;
-        final int mediaWidth;
-        final int mediaHeight;
-        final int mediaCount;
-        final String permalink;
-        final int score;
-        final boolean hasScore;
-        final String scoreText;
-        final String voteState;
-        final boolean archived;
-        final boolean canVote;
-        final boolean saved;
-
-        CardModel(String postId, String commentId, String postTitle, String subreddit, String subredditIcon,
-                  String author, boolean isOP, String parentAuthor, boolean topLevel, String timePosted, String bodyMarkdown,
-                  String mediaUrl, MediaKind mediaKind, int mediaWidth, int mediaHeight, int mediaCount,
-                  String permalink, int score, boolean hasScore, String scoreText, String voteState,
-                  boolean archived, boolean canVote, boolean saved) {
-            this.postId = postId;
-            this.commentId = commentId;
-            this.postTitle = postTitle;
-            this.subreddit = subreddit;
-            this.subredditIcon = subredditIcon;
-            this.author = author;
-            this.isOP = isOP;
-            this.parentAuthor = parentAuthor;
-            this.topLevel = topLevel;
-            this.timePosted = timePosted;
-            this.bodyMarkdown = bodyMarkdown;
-            this.mediaUrl = mediaUrl;
-            this.mediaKind = mediaKind == null ? MediaKind.NONE : mediaKind;
-            this.mediaWidth = Math.max(0, mediaWidth);
-            this.mediaHeight = Math.max(0, mediaHeight);
-            this.mediaCount = Math.max(0, mediaCount);
-            this.permalink = permalink;
-            this.score = score;
-            this.hasScore = hasScore;
-            this.scoreText = scoreText;
-            this.voteState = CommentMarkdown.normalizeVoteState(voteState);
-            this.archived = archived;
-            this.canVote = canVote;
-            this.saved = saved;
-        }
-    }
-
     interface VoteCallback {
         void onResult(boolean ok);
     }
@@ -319,7 +255,7 @@ public final class DetailedComments {
     }
 
     /**
-     * Called by RecoveryInterceptor on SubmittedComments responses when Detailed layout is enabled.
+     * Called by RecoveryInterceptor on a profile's Comments and on Saved comments when Detailed layout is enabled.
      * Runs bounded parallel enrichment before returning the response so cards bind with zero layout jump.
      */
     static void enrich(Interceptor.Chain chain, Request request, JSONObject vars, JSONObject data) {
@@ -327,64 +263,7 @@ public final class DetailedComments {
         Archive session = Archive.session();
         syncSession(session);
         captureTemplate(request);
-
-        try {
-            String authorHint = ProfileRecovery.username(vars);
-            List<String> commentIds = new ArrayList<>();
-            Set<String> postIds = new LinkedHashSet<>();
-            CommentProjection.collectIds(data, commentIds, postIds);
-            if (commentIds.isEmpty()) return;
-
-            Map<String, String> knownParents = new HashMap<>();
-            Map<String, JSONObject> cachedArchive = session.knownComments(commentIds);
-            if (cachedArchive != null) {
-                for (Map.Entry<String, JSONObject> item : cachedArchive.entrySet()) {
-                    JSONObject row = item.getValue();
-                    String parent = row == null ? "" : row.optString("parent_id", "");
-                    if (!parent.isEmpty()) knownParents.put(item.getKey(), parent);
-                }
-            }
-
-            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(ENRICH_TIMEOUT_MS);
-            Future<JSONObject> liveFuture = submit(ENRICH_POOL, () -> fetchLiveComments(chain, request, commentIds));
-            Future<JSONObject> postsFuture = postIds.isEmpty() ? null
-                    : submit(ENRICH_POOL, () -> fetchPosts(chain, request, postIds));
-            boolean needsParentLookup = authorHint != null && knownParents.size() < commentIds.size();
-            Future<JSONObject> searchFuture = !needsParentLookup ? null
-                    : submit(ENRICH_POOL, () -> fetchSearchComments(chain, request, authorHint));
-
-            JSONObject liveComments = await(liveFuture, deadline);
-            JSONObject postsData = await(postsFuture, deadline);
-            JSONObject searchData = await(searchFuture, deadline);
-
-            Set<String> parentCommentIds = CommentProjection.collectParentCommentIds(commentIds, searchData, knownParents);
-            JSONObject parentComments = null;
-            if (!parentCommentIds.isEmpty() && System.nanoTime() < deadline) {
-                Future<JSONObject> parentFuture = submit(ENRICH_POOL,
-                        () -> fetchLiveComments(chain, request, new ArrayList<>(parentCommentIds)));
-                parentComments = await(parentFuture, deadline);
-            }
-
-            if (!enabled() || Archive.session() != session) return;
-            Map<String, Entry> merged = CommentProjection.merge(data, authorHint, liveComments, postsData,
-                    searchData, parentComments, knownParents);
-            if (!merged.isEmpty()) {
-                Map<String, String> missingSubIds = collectMissingSubredditIds(postsData, searchData, merged);
-                if (!missingSubIds.isEmpty() && System.nanoTime() < deadline) {
-                    AuthorIcons.forRequest(chain, request).prefetchCommunityIds(missingSubIds);
-                }
-                for (Entry entry : merged.values()) {
-                    if (entry.subreddit != null && !entry.subreddit.isEmpty()
-                            && entry.subredditIcon != null && !entry.subredditIcon.isEmpty()) {
-                        AuthorIcons.rememberIcon(entry.subreddit, entry.subredditIcon);
-                    }
-                }
-                putEntries(merged);
-            }
-        } catch (Exception failure) {
-            if (failure instanceof InterruptedException) Thread.currentThread().interrupt();
-            Log.w(LOG_TAG, "Comment enrichment skipped (" + failure.getClass().getSimpleName() + ")");
-        }
+        CommentEnrichment.load(chain, request, vars, data, session);
     }
 
     static void castVote(String commentId, String voteState, boolean archived, VoteCallback callback) {
@@ -460,7 +339,7 @@ public final class DetailedComments {
         }
     }
 
-    private static void handleNativeVote(CardModel model, String tappedDirection) {
+    private static void handleNativeVote(CommentCardModel model, String tappedDirection) {
         if (model == null || !model.canVote) return;
         final String commentId = model.commentId;
         final String prevState;
@@ -501,9 +380,9 @@ public final class DetailedComments {
     }
 
     /** The comment whose share sheet is open. Its Save button acts on this card only. */
-    private static volatile CardModel shared;
+    private static volatile CommentCardModel shared;
 
-    static void shareComment(CardModel model) {
+    static void shareComment(CommentCardModel model) {
         if (model == null) return;
         Activity activity = currentActivity();
         if (activity == null) return;
@@ -532,7 +411,7 @@ public final class DetailedComments {
      */
     public static int shareSaveButton(Object data) {
         try {
-            CardModel model = sharedCard(data);
+            CommentCardModel model = sharedCard(data);
             if (model == null || !canSave(model)) return SHARE_NO_SAVE;
             observeVoteTick();
             return isSaved(model) ? SHARE_UNSAVE : SHARE_SAVE;
@@ -545,7 +424,7 @@ public final class DetailedComments {
     /** Reddit's Save or Unsave button in the share sheet. False leaves the tap to Reddit. */
     public static boolean shareSaveTapped(Object data, boolean save) {
         try {
-            CardModel model = sharedCard(data);
+            CommentCardModel model = sharedCard(data);
             if (model == null) return false;
             toggleSaveComment(model, save);
             return true;
@@ -555,17 +434,17 @@ public final class DetailedComments {
         }
     }
 
-    private static CardModel sharedCard(Object data) {
-        CardModel model = shared;
+    private static CommentCardModel sharedCard(Object data) {
+        CommentCardModel model = shared;
         return model != null && enabled() && model.commentId.equals(sharedCommentId(data)) ? model : null;
     }
 
-    static boolean canSave(CardModel model) {
+    static boolean canSave(CommentCardModel model) {
         return PersonalLists.owner() != null && !ActivityBadges.readOnlyVote(model.commentId);
     }
 
     /** The saved state on screen: a tap still on its way, then the latest reply, then the card's own. */
-    static boolean isSaved(CardModel model) {
+    static boolean isSaved(CommentCardModel model) {
         synchronized (CACHE_LOCK) {
             Boolean pending = SAVE_PENDING.get(model.commentId);
             if (pending != null) return pending;
@@ -574,10 +453,11 @@ public final class DetailedComments {
         return latest != null ? latest.saved : model.saved;
     }
 
-    static void toggleSaveComment(CardModel model, boolean save) {
+    static void toggleSaveComment(CommentCardModel model, boolean save) {
         boolean signedIn = PersonalLists.owner() != null;
         Request template = voteTemplate;
         Object currentSession = Archive.session();
+        String owner = PersonalLists.owner();
         String queryHash = updateCommentSaveQuery();
         if (!signedIn || model == null || model.commentId == null || !model.commentId.startsWith("t1_")
                 || template == null || voteSession != currentSession
@@ -602,6 +482,8 @@ public final class DetailedComments {
                     if (existing != null) {
                         putEntries(Collections.singletonMap(model.commentId, existing.withSaved(save)));
                     }
+                    // This request does not pass the capture that keeps the local Saved list current.
+                    if (!save) PersonalLists.unsaved(owner, model.commentId);
                 }
             } catch (Exception failure) {
                 Log.w(LOG_TAG, "Save mutation failed (" + failure.getClass().getSimpleName() + ")");
@@ -630,8 +512,8 @@ public final class DetailedComments {
         try {
             Object[] fields = extractCard(sectionHolder);
             if (fields == null || fields.length < 10) return false;
-            // Saved Comments (shouldShowOverflowMenu == true) stays untouched.
-            if (Boolean.TRUE.equals(fields[8])) return false;
+            // Reddit gives only the rows in Saved a menu of their own; the card brings its own for every row.
+            boolean savedRow = Boolean.TRUE.equals(fields[8]);
 
             observeVoteTick();
             ensureActionIcons(currentActivity());
@@ -676,9 +558,9 @@ public final class DetailedComments {
                     : (enriched != null ? enriched.voteState : (hasUpvoted ? "UP" : "NONE"));
             boolean archived = (enriched != null && enriched.archived) || ActivityBadges.readOnlyVote(commentId);
             boolean canVote = !archived && PersonalLists.owner() != null;
-            boolean saved = enriched != null && enriched.saved;
+            boolean saved = enriched != null ? enriched.saved : savedRow;
 
-            final CardModel model = new CardModel(
+            final CommentCardModel model = new CommentCardModel(
                     postId, commentId, postTitle, subreddit, subIcon, author, isOP, parentAuthor, topLevel,
                     timePosted, body, media, mediaKind, mediaWidth, mediaHeight, mediaCount,
                     permalink, score, hasScore, scoreText, voteState, archived, canVote, saved);
@@ -775,62 +657,12 @@ public final class DetailedComments {
         }
     }
 
-    // ---- Enrichment network helpers ------------------------------------------------------------
-
-    private static JSONObject fetchLiveComments(Interceptor.Chain chain, Request request, List<String> ids)
-            throws Exception {
-        JSONObject vars = new JSONObject()
-                .put("ids", new JSONArray(ids))
-                .put("includePremiumAvatarTreatment", false)
-                .put("commentAnnotationTypes", new JSONArray());
-        return SavedPages.query(chain, request, "LiveCommentsByIds", ProfileSearch.personalCommentsQuery(), vars);
-    }
-
-    private static JSONObject fetchPosts(Interceptor.Chain chain, Request request, Set<String> ids)
-            throws Exception {
-        JSONObject vars = new JSONObject()
-                .put("ids", new JSONArray(ids))
-                .put("includeSubredditInPosts", true)
-                .put("includeDeletedPosts", true);
-        return SavedPages.query(chain, request, "PostsByIds", ProfileSearch.personalPostsQuery(), vars);
-    }
-
-    private static JSONObject fetchSearchComments(Interceptor.Chain chain, Request request, String author)
-            throws Exception {
-        String hash = searchCommentsQuery();
-        if (hash == null || hash.isEmpty()) return null;
-        JSONObject vars = new JSONObject()
-                .put("query", "author:\"" + author + "\"")
-                .put("productSurface", "android")
-                .put("pageSize", 50)
-                .put("sort", "NEW")
-                .put("afterCursor", JSONObject.NULL);
-        return SavedPages.query(chain, request, "SearchComments", hash, vars);
-    }
-
-    private static ExecutorService daemonPool(String name, int size) {
+    static ExecutorService daemonPool(String name, int size) {
         return Executors.newFixedThreadPool(size, runnable -> {
             Thread t = new Thread(runnable, name);
             t.setDaemon(true);
             return t;
         });
-    }
-
-    private static <T> Future<T> submit(ExecutorService pool, java.util.concurrent.Callable<T> work) {
-        try {
-            return pool.submit(work);
-        } catch (java.util.concurrent.RejectedExecutionException busy) {
-            return null;
-        }
-    }
-
-    private static <T> T await(Future<T> future, long deadline) throws InterruptedException {
-        if (future == null) return null;
-        try {
-            return future.get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-        } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException ignored) {
-            return null;
-        }
     }
 
     // ---- Patch-replaced bridges (DetailedComments.kt) ------------------------------------------
@@ -877,31 +709,6 @@ public final class DetailedComments {
     }
 
     static String searchCommentsQuery() { return null; }
-
-    private static Map<String, String> collectMissingSubredditIds(JSONObject postsData, JSONObject searchData,
-                                                                Map<String, Entry> merged) {
-        Map<String, String> missing = new LinkedHashMap<>();
-        Map<String, JSONObject> postsById = CommentProjection.indexById(postsData, "postsInfoByIds");
-        Map<String, JSONObject> searchById = CommentProjection.indexSearchComments(searchData);
-        for (Entry entry : merged.values()) {
-            if (entry.subredditIcon != null && !entry.subredditIcon.isEmpty()) continue;
-            if (entry.subreddit != null && !SubredditPicker.iconUrl(entry.subreddit).isEmpty()) continue;
-            JSONObject post = postsById.get(entry.postId);
-            JSONObject sub = post == null ? null : post.optJSONObject("subreddit");
-            if (sub == null) {
-                JSONObject search = searchById.get(entry.commentId);
-                JSONObject sPost = search == null ? null : search.optJSONObject("postInfo");
-                sub = sPost == null ? null : sPost.optJSONObject("subreddit");
-            }
-            if (sub == null) continue;
-            String subId = sub.optString("id", "");
-            if (subId.startsWith("t5_")) {
-                String name = CommentProjection.firstNonEmpty(entry.subreddit, CommentProjection.nullableString(sub, "name"));
-                if (name != null && !name.isEmpty()) missing.put(subId, name);
-            }
-        }
-        return missing;
-    }
 
     static String updateCommentVoteQuery() { return null; }
 

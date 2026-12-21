@@ -371,6 +371,33 @@ public final class DetailedCommentsTest {
     }
 
     @Test
+    public void savedCommentsGetCardsWithTheirOwnAuthors() throws Exception {
+        JSONObject saved = new JSONObject().put("identity", new JSONObject().put("savedComments", new JSONObject()
+                .put("edges", new JSONArray()
+                        .put(submittedEdge("t1_one", "t3_a", "AskReddit", 10, "NONE", "short1"))
+                        .put(submittedEdge("t1_two", "t3_b", "news", 5, "UP", "short2")))));
+        List<String> comments = new java.util.ArrayList<>();
+        java.util.Set<String> posts = new java.util.LinkedHashSet<>();
+        CommentProjection.collectIds(saved, comments, posts);
+        assertEquals(java.util.Arrays.asList("t1_one", "t1_two"), comments);
+        assertEquals(2, posts.size());
+
+        JSONObject live = new JSONObject().put("commentsByIds", new JSONArray()
+                .put(new JSONObject().put("id", "t1_one").put("isSaved", true).put("score", 12)
+                        .put("authorInfo", new JSONObject().put("__typename", "Redditor").put("name", "bob"))
+                        .put("content", new JSONObject().put("markdown", "the whole text"))));
+        Map<String, DetailedComments.Entry> merged = CommentProjection.merge(saved, null, live, null, null, null,
+                Collections.emptyMap());
+        assertEquals("bob", merged.get("t1_one").author);
+        assertEquals("the whole text", merged.get("t1_one").bodyMarkdown);
+        assertNull(merged.get("t1_one").parentId);
+        // Not read live: the row still says it is saved, and names nobody it does not know.
+        assertTrue(merged.get("t1_two").saved);
+        assertNull(merged.get("t1_two").author);
+        assertEquals("short2", merged.get("t1_two").bodyMarkdown);
+    }
+
+    @Test
     public void offByDefaultSkipsEnrichment() {
         assertFalse(ExtraFeatures.startsOn(ExtraFeatures.DETAILED_COMMENTS));
         assertFalse(DetailedComments.enabled());

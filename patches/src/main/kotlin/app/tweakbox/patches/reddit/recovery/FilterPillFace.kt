@@ -70,27 +70,27 @@ internal fun installPill() {
                 it.parameterTypes.map(CharSequence::toString) == listOf(modifier, "F", "F", "F", "F", "I")
         }
     }
-    // Our buttons keep the 8dp end margin of Reddit's own pill on Posts, so a row of them has even gaps.
+    // Our buttons take explicit start, top, end and bottom padding so every tab has symmetric edges.
     replaceSignedOutBridge(PILLS, "drawPill", locals = 6) {
         """
             sget-object v0, $modifierCompanion
             check-cast v0, $modifier
             move v1, p1
             move v2, p2
-            const/high16 v3, 0x41000000
-            const/4 v4, 0x0
-            const/16 v5, 0x8
+            move v3, p3
+            move v4, p4
+            const/4 v5, 0x0
             invoke-static/range {v0 .. v5}, $padding
             move-result-object v2
             const/4 v0, 0x0
             const/4 v1, 0x1
             check-cast p0, $composer
-            check-cast p3, $FILTER_FUNCTION0
-            invoke-static {v0, p0, v2, p3, v1}, $pill
+            check-cast p5, $FILTER_FUNCTION0
+            invoke-static {v0, p0, v2, p5, v1}, $pill
             return-void
         """
     }
-    installPillFace(pill)
+    installPillFace(pill, modifier)
     installScrollRow(composer)
     installStrip(composer, modifier, modifierCompanion)
 
@@ -166,13 +166,31 @@ internal fun installPill() {
     }
 }
 
-/** Lets a button of ours put its own icon, description and label on Reddit's pill. */
-private fun installPillFace(pill: MethodReference) {
+/** Lets a button of ours put its own icon, description and label on Reddit's pill, and wires minBarHeight. */
+private fun installPillFace(pill: MethodReference, modifier: String) {
     val method = Fingerprint(
         definingClass = pill.definingClass, name = pill.name,
         parameters = pill.parameterTypes.map(CharSequence::toString), returnType = "V",
     ).match().method
     val insns = method.instructions.toList()
+    val heightIn = insns.firstNotNullOf { insn ->
+        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+        ref?.takeIf {
+            insn.opcode == Opcode.INVOKE_STATIC &&
+                it.returnType == modifier &&
+                it.parameterTypes.map(CharSequence::toString) == listOf(modifier, "F", "F", "I")
+        }
+    }
+    replaceSignedOutBridge(PILLS, "minBarHeight", locals = 3) {
+        """
+            check-cast p0, $modifier
+            const/4 v0, 0x0
+            const/4 v1, 0x2
+            invoke-static {p0, p1, v0, v1}, $heightIn
+            move-result-object v0
+            return-object v0
+        """
+    }
     val texts = insns.indices.filter { i ->
         val ref = (insns[i] as? ReferenceInstruction)?.reference as? MethodReference
         insns[i].opcode == Opcode.INVOKE_STATIC && ref?.returnType == "Ljava/lang/String;" &&

@@ -64,6 +64,10 @@ private data class BarChromeSites(
     val colorReg: Int,
     val heightResultIdx: Int,
     val heightReg: Int,
+    val heightModIdx: Int,
+    val modInReg: Int,
+    val modOutReg: Int,
+    val modifierType: String,
 )
 
 private fun findBarChromeSites(insns: List<Instruction>, anchorTag: String, bodyColor: MethodReference): BarChromeSites {
@@ -103,15 +107,33 @@ private fun findBarChromeSites(insns: List<Instruction>, anchorTag: String, body
     val heightResult = insns[heightCallIdx + 1]
     check(heightResult.opcode == Opcode.MOVE_RESULT) { "Bar height result changed shape for $anchorTag" }
     val heightReg = (heightResult as OneRegisterInstruction).registerA
-    check(paletteReg <= 15 && heightReg <= 15) { "Bar registers unsupported for $anchorTag" }
-    return BarChromeSites(paletteCallIdx, paletteReg, colorReg, heightCallIdx + 1, heightReg)
+    val heightModIdx = (heightCallIdx + 2 until tagIdx).first { i ->
+        val insn = insns[i]
+        val ref = (insn as? ReferenceInstruction)?.reference as? MethodReference
+        insn.opcode == Opcode.INVOKE_STATIC && ref != null &&
+            ref.parameterTypes.size == 2 &&
+            ref.parameterTypes[1].toString() == "F" &&
+            ref.parameterTypes[0].toString() == ref.returnType
+    }
+    val heightModMove = insns[heightModIdx + 1]
+    check(heightModMove.opcode == Opcode.MOVE_RESULT_OBJECT) { "Bar height modifier changed shape for $anchorTag" }
+    val modInReg = (insns[heightModIdx] as FiveRegisterInstruction).registerC
+    val modOutReg = (heightModMove as OneRegisterInstruction).registerA
+    val modifierType = ((insns[heightModIdx] as ReferenceInstruction).reference as MethodReference).returnType
+    check(paletteReg <= 15 && heightReg <= 15 && modInReg <= 15 && modOutReg <= 15) {
+        "Bar registers unsupported for $anchorTag"
+    }
+    return BarChromeSites(
+        paletteCallIdx, paletteReg, colorReg, heightCallIdx + 1, heightReg,
+        heightModIdx, modInReg, modOutReg, modifierType,
+    )
 }
 
 private fun patchSortBar(bodyColor: PaletteColorCall) {
     val method = SortBarFingerprint.match().method
     val insns = method.instructions.toList()
     val sites = findBarChromeSites(insns, "sort_bar", bodyColor.method)
-    val heightScratch = deadLowReg(insns, sites.heightResultIdx + 1, setOf(sites.heightReg))
+    val heightScratch = deadLowReg(insns, sites.heightModIdx + 2, setOf(sites.heightReg, sites.modInReg, sites.modOutReg))
 
     val viewModeCallIdx = insns.indexOfFirst { i ->
         val ref = (i as? ReferenceInstruction)?.reference as? MethodReference
@@ -120,8 +142,9 @@ private fun patchSortBar(bodyColor: PaletteColorCall) {
     }
     check(viewModeCallIdx >= 0) { "ListingViewModeButton.Content call not found in sort bar" }
     val viewModeCall = insns[viewModeCallIdx] as RegisterRangeInstruction
-    val composerReg = viewModeCall.startRegister + 3
-    val viewModeCallRegs = (viewModeCall.startRegister until viewModeCall.startRegister + viewModeCall.registerCount).toSet()
+    val viewModeStart = viewModeCall.startRegister
+    val composerReg = viewModeStart + 3
+    val viewModeCallRegs = (viewModeStart until viewModeStart + viewModeCall.registerCount).toSet()
     val viewModeScratch = deadLowReg(insns, viewModeCallIdx + 1, viewModeCallRegs + composerReg)
     check(composerReg <= 15) { "Sort bar composer register unsupported" }
 
@@ -138,7 +161,8 @@ private fun patchSortBar(bodyColor: PaletteColorCall) {
     }.let { (it as ReferenceInstruction).reference as MethodReference }
 
     // Apply in strictly descending instruction index order so earlier indices stay valid.
-    // 1. Wrap ListingViewModeButton.Content in a balanced replace group and skip it on the Comments tab.
+    // 1. Wrap ListingViewModeButton.Content in a balanced replace group, record its action for Filters → View,
+    //    and skip the standalone button on Comments and on 3-button profile filter bars.
     method.addInstructions(
         viewModeCallIdx + 1,
         """
@@ -152,7 +176,8 @@ private fun patchSortBar(bodyColor: PaletteColorCall) {
         """
             const v$viewModeScratch, 0x7462766d
             invoke-virtual {v$composerReg, v$viewModeScratch}, $startGroupCall
-            invoke-static/range {p1 .. p1}, $PILLS->isCommentHeaderTap(Ljava/lang/Object;)Z
+            invoke-static/range {v$viewModeStart .. v${viewModeStart + 1}}, $PILLS->setViewMode(Ljava/lang/Object;Ljava/lang/Object;)V
+            invoke-static/range {p1 .. p1}, $PILLS->hidesViewMode(Ljava/lang/Object;)Z
             move-result v$viewModeScratch
             if-nez v$viewModeScratch, :tweakbox_skip_view_mode
         """.trimIndent(),
@@ -180,36 +205,62 @@ private fun patchSortBar(bodyColor: PaletteColorCall) {
         """.trimIndent(),
     )
 
-    // 3. Raise the 48dp bar height to 52dp (8dp top + 36dp pill + 8dp bottom) when drawing the pill.
+    // 3. Use heightIn(min = 52dp) instead of fixed 48dp height so scaled fonts never clip our pills.
     method.addInstructions(
-        sites.heightResultIdx + 1,
+        sites.heightModIdx,
         """
             invoke-static/range {p0 .. p1}, $PILLS->usesSortPill(Ljava/lang/Object;Ljava/lang/Object;)Z
             move-result v$heightScratch
             if-eqz v$heightScratch, :tweakbox_keep_sort_height
             const/high16 v${sites.heightReg}, 0x42500000
+            invoke-static {v${sites.modInReg}, v${sites.heightReg}}, $PILLS->minBarHeight(Ljava/lang/Object;F)Ljava/lang/Object;
+            move-result-object v${sites.modOutReg}
+            check-cast v${sites.modOutReg}, ${sites.modifierType}
+            goto :tweakbox_after_sort_height
         """.trimIndent(),
-        ExternalLabel("tweakbox_keep_sort_height", insns[sites.heightResultIdx + 1]),
+        ExternalLabel("tweakbox_keep_sort_height", insns[sites.heightModIdx]),
+        ExternalLabel("tweakbox_after_sort_height", insns[sites.heightModIdx + 2]),
     )
     paintBody(method, sites, bodyColor, "invoke-static/range {p0 .. p1}, $PILLS->usesSortPill(Ljava/lang/Object;Ljava/lang/Object;)Z")
+
+    // 4. Tell our buttons what stands after them: parameters 5 and 8 show the moderator button and the overflow menu.
+    check(
+        method.parameterTypes.size == 13 &&
+            listOf(4, 5, 7, 8).all { method.parameterTypes[it].toString() == "Z" } &&
+            method.implementation!!.registerCount - 13 >= 3,
+    ) { "Sort bar parameters changed" }
+    method.addInstructions(
+        0,
+        """
+            move-object/from16 v0, p1
+            move/from16 v1, p4
+            move/from16 v2, p7
+            invoke-static {v0, v1, v2}, $PILLS->barButtons(Ljava/lang/Object;ZZ)V
+        """.trimIndent(),
+    )
 }
 
 private fun patchSavedBar(bodyColor: PaletteColorCall) {
     val method = SavedBarFingerprint.match().method
     val insns = method.instructions.toList()
     val sites = findBarChromeSites(insns, "saved_content_view_switch", bodyColor.method)
-    val heightScratch = deadLowReg(insns, sites.heightResultIdx + 1, setOf(sites.heightReg))
+    val heightScratch = deadLowReg(insns, sites.heightModIdx + 2, setOf(sites.heightReg, sites.modInReg, sites.modOutReg))
 
-    // 1. Raise Saved's 48dp bar (which also has 8dp vertical padding) to 52dp so the 36dp pill is not clipped.
+    // 1. Use heightIn(min = 52dp) instead of fixed height around Saved's 8dp vertical padding so pills never clip.
     method.addInstructions(
-        sites.heightResultIdx + 1,
+        sites.heightModIdx,
         """
             invoke-static {}, $PILLS->enabled()Z
             move-result v$heightScratch
             if-eqz v$heightScratch, :tweakbox_keep_saved_height
             const/high16 v${sites.heightReg}, 0x42500000
+            invoke-static {v${sites.modInReg}, v${sites.heightReg}}, $PILLS->minBarHeight(Ljava/lang/Object;F)Ljava/lang/Object;
+            move-result-object v${sites.modOutReg}
+            check-cast v${sites.modOutReg}, ${sites.modifierType}
+            goto :tweakbox_after_saved_height
         """.trimIndent(),
-        ExternalLabel("tweakbox_keep_saved_height", insns[sites.heightResultIdx + 1]),
+        ExternalLabel("tweakbox_keep_saved_height", insns[sites.heightModIdx]),
+        ExternalLabel("tweakbox_after_saved_height", insns[sites.heightModIdx + 2]),
     )
     paintBody(method, sites, bodyColor, "invoke-static {}, $PILLS->enabled()Z")
 }

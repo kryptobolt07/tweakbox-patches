@@ -27,6 +27,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.text.NumberFormat;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,7 +66,7 @@ final class PersonalListSettings {
     private final Map<String, TextView> dataCounts = new HashMap<>();
     private final Map<String, TextView> dataClears = new HashMap<>();
     private LinearLayout limitGroup;
-    private View adultToggle, archivedToggle, automaticToggle;
+    private View refreshToggle, adultToggle, archivedToggle, automaticToggle;
     private TextView spaceUsed;
     private TextView clearAll;
     private ChoiceSheet picker;
@@ -91,7 +93,12 @@ final class PersonalListSettings {
         }
 
         page.section(column, SettingsPage.string(activity, "list_options"));
-        column.addView(page.toggle("auto_refresh_history", ExtraFeatures.AUTO_REFRESH_HISTORY));
+        // It has nothing to refresh without a History tab, Reddit's own or ours.
+        refreshToggle = page.toggle("auto_refresh_history", text("auto_refresh_history"),
+                ExtraFeatures.AUTO_REFRESH_HISTORY, Collections.singletonList(new SettingsNeed(
+                        listTitle(HISTORY) + " · " + modeLabel(HISTORY, PersonalListOptions.Mode.LIVE),
+                        () -> PersonalListOptions.historyShown(owner), this::showHistory)), on -> refresh());
+        column.addView(refreshToggle);
         limitGroup = new LinearLayout(activity);
         limitGroup.setOrientation(LinearLayout.VERTICAL);
         column.addView(limitGroup);
@@ -118,40 +125,21 @@ final class PersonalListSettings {
             refresh();
         });
 
-        archivedToggle = buildOptionToggle(column, ARCHIVED, (c, value) -> {
-            if (!isCurrent()) return;
-            if (value && !PersonalListOptions.indexed(owner, HISTORY) && !PersonalListOptions.indexed(owner, SAVED)) {
-                confirmRequire(
-                        activity.getString(SettingsPage.string(activity, "list_require_index_title"), listTitle(HISTORY)),
-                        text("list_require_archived_message"),
-                        () -> {
-                            PersonalListOptions.setMode(owner, HISTORY, PersonalListOptions.Mode.INDEX);
-                            PersonalListOptions.set(owner, ARCHIVED, true);
-                            refresh();
-                        });
-                return;
-            }
-            PersonalListOptions.set(owner, ARCHIVED, value);
-            refresh();
-        });
-
-        automaticToggle = buildOptionToggle(column, AUTO_SAVE, (c, value) -> {
-            if (!isCurrent()) return;
-            if (value && (!PersonalListOptions.indexed(owner, SAVED) || !PersonalListOptions.enabled(owner, ARCHIVED))) {
-                confirmRequire(
-                        text("list_require_auto_save_title"),
-                        text("list_require_auto_save_message"),
-                        () -> {
-                            PersonalListOptions.setMode(owner, SAVED, PersonalListOptions.Mode.INDEX);
-                            PersonalListOptions.set(owner, ARCHIVED, true);
-                            PersonalListOptions.set(owner, AUTO_SAVE, true);
-                            refresh();
-                        });
-                return;
-            }
-            PersonalListOptions.set(owner, AUTO_SAVE, value);
-            refresh();
-        });
+        // Both add posts that only the archive brings back.
+        if (InstalledPatches.recovery()) {
+            final SettingsNeed archive = SettingsNeed.feature(activity, ExtraFeatures.ARCHIVE);
+            final SettingsNeed copies = new SettingsNeed(kept(HISTORY),
+                    () -> PersonalListOptions.indexed(owner, HISTORY) || PersonalListOptions.indexed(owner, SAVED),
+                    () -> PersonalListOptions.setMode(owner, HISTORY, PersonalListOptions.Mode.INDEX));
+            final SettingsNeed saved = new SettingsNeed(kept(SAVED),
+                    () -> PersonalListOptions.indexed(owner, SAVED),
+                    () -> PersonalListOptions.setMode(owner, SAVED, PersonalListOptions.Mode.INDEX));
+            final SettingsNeed archived = new SettingsNeed(text(ARCHIVED),
+                    () -> PersonalListOptions.enabled(owner, ARCHIVED),
+                    () -> PersonalListOptions.set(owner, ARCHIVED, true));
+            archivedToggle = buildDependentToggle(page, column, ARCHIVED, Arrays.asList(archive, copies));
+            automaticToggle = buildDependentToggle(page, column, AUTO_SAVE, Arrays.asList(archive, saved, archived));
+        }
 
         page.section(column, SettingsPage.string(activity, "list_data_section"));
         buildDataSection(column);
@@ -253,6 +241,33 @@ final class PersonalListSettings {
         return row;
     }
 
+    /** A list option that needs other settings: off without them, and turning it on asks for them. */
+    private View buildDependentToggle(SettingsPage page, LinearLayout parent, String key, List<SettingsNeed> needs) {
+        final View row = SettingsToggle.create(activity,
+                c -> SettingsToggle.label(c, text(key), text(key + "_summary")),
+                c -> isCurrent() && PersonalListOptions.enabled(owner, key) && SettingsNeed.met(needs),
+                (c, value) -> {
+                    if (!isCurrent()) return;
+                    final Runnable store = () -> {
+                        PersonalListOptions.set(owner, key, value);
+                        refresh();
+                    };
+                    if (value) page.ask(text(key), needs, () -> { if (isCurrent()) store.run(); });
+                    else store.run();
+                });
+        parent.addView(row);
+        return row;
+    }
+
+    private String kept(String key) {
+        return listTitle(key) + " · " + modeLabel(key, PersonalListOptions.Mode.INDEX);
+    }
+
+    /** Gives History its tab without keeping anything on the device. */
+    private void showHistory() {
+        PersonalListOptions.setMode(owner, HISTORY, PersonalListOptions.Mode.LIVE);
+    }
+
     private void buildLimitRow(String key, String limitString) {
         final LinearLayout container = new LinearLayout(activity);
         container.setOrientation(LinearLayout.VERTICAL);
@@ -292,6 +307,7 @@ final class PersonalListSettings {
             if (container != null) container.setVisibility(active ? View.VISIBLE : View.GONE);
             if (row != null && active) bindLimit(row, key, limitTitle(key));
         }
+        SettingsToggle.refresh(refreshToggle);
         SettingsToggle.refresh(adultToggle);
         SettingsToggle.refresh(archivedToggle);
         SettingsToggle.refresh(automaticToggle);

@@ -381,7 +381,7 @@ final class ChatSearchRows extends BaseAdapter {
             }
             case TYPE_MEDIA_ROW: {
                 ChatMediaGrid row = recycled == null
-                        ? new ChatMediaGrid(context, session, callback, this::formatDay, this::byline, this::senderAvatar)
+                        ? new ChatMediaGrid(context, session, callback, this::formatDay, this::mediaIdentity)
                         : (ChatMediaGrid) recycled;
                 row.bind(item.mediaRow);
                 return row;
@@ -671,6 +671,13 @@ final class ChatSearchRows extends BaseAdapter {
             desc.setVisibility(item.subtitle == null || item.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
             check.setVisibility(item.selected ? View.VISIBLE : View.GONE);
         }
+    }
+
+    ChatMediaRows.Identity mediaIdentity(ChatSearchIndex.Message message) {
+        int mode = ChatPreferences.media(context, ChatPreferences.MEDIA_IDENTITY);
+        ChatPeople.Member room = message.roomId == null ? null : roomById.get(message.roomId);
+        return ChatMediaRows.resolveIdentity(message, room, currentUserId, mode,
+                ChatPreview.author(context, message), senderAvatar(message));
     }
 
     String senderAvatar(ChatSearchIndex.Message message) {

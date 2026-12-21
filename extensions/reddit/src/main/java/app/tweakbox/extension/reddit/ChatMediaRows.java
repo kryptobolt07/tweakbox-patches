@@ -27,9 +27,50 @@ final class ChatMediaRows {
 
     /** What each picture shows besides itself. Stored. Append only. */
     static final int LABEL_NONE = 0, LABEL_MESSAGE = 1, LABEL_SENDER = 2, LABEL_BOTH = 3;
+    /** Which identity sits above each media preview when shown. Stored. Append only. */
+    static final int IDENTITY_CHAT = 0, IDENTITY_SENDER = 1;
 
     static boolean sender(int labels) { return labels == LABEL_SENDER || labels == LABEL_BOTH; }
     static boolean message(int labels) { return labels == LABEL_MESSAGE || labels == LABEL_BOTH; }
+    static boolean chatIdentity(int identity) { return identity != IDENTITY_SENDER; }
+
+    /** Pure resolution of a media card's display name, avatar URL and group-avatar flag without extra network work. */
+    static final class Identity {
+        final String name;
+        final String avatar;
+        final boolean group;
+        final boolean gone;
+
+        Identity(String name, String avatar, boolean group, boolean gone) {
+            this.name = name == null ? "" : name;
+            this.avatar = avatar == null ? "" : avatar;
+            this.group = group;
+            this.gone = gone;
+        }
+    }
+
+    static Identity resolveIdentity(ChatSearchIndex.Message message, ChatPeople.Member room, String currentUserId,
+                                    int identityMode, String senderName, String senderAvatarUrl) {
+        if (!chatIdentity(identityMode)) {
+            return new Identity(senderName, senderAvatarUrl, false, message.gone);
+        }
+        boolean isSelf = message.isSelf(currentUserId);
+        if (room != null) {
+            if (room.group) {
+                String name = !room.name.isEmpty() ? room.name
+                        : (!message.roomName.isEmpty() ? message.roomName : senderName);
+                return new Identity(name, room.avatar, true, false);
+            }
+            String name = room.placeholder && !isSelf && !ChatNames.weak(message.sender)
+                    ? message.sender : room.name;
+            String avatar = room.avatar != null && !room.avatar.isEmpty()
+                    ? room.avatar : (!isSelf ? senderAvatarUrl : "");
+            return new Identity(name, avatar, false, room.gone);
+        }
+        String fallbackName = !message.roomName.isEmpty() ? message.roomName : senderName;
+        String fallbackAvatar = !isSelf ? senderAvatarUrl : "";
+        return new Identity(fallbackName, fallbackAvatar, false, !isSelf && message.gone);
+    }
 
     static boolean isWide(int w, int h) {
         return w > 0 && h > 0 && (float) w / h >= WIDE_RATIO;

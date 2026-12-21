@@ -13,7 +13,7 @@ final class CommentProjection {
     private CommentProjection() {}
 
     /**
-     * Pure merge combining SubmittedComments, LiveCommentsByIds, PostsByIds, SearchComments parent lookup,
+     * Pure merge combining SubmittedComments or SavedComments, LiveCommentsByIds, PostsByIds, SearchComments parent lookup,
      * parent LiveCommentsByIds, and any locally known parent IDs.
      */
     static Map<String, Entry> merge(JSONObject submittedData, String authorHint, JSONObject liveCommentsData,
@@ -102,7 +102,7 @@ final class CommentProjection {
                     : node.optBoolean("isArchived", false);
             boolean locked = live != null ? live.optBoolean("isLocked", false)
                     : node.optBoolean("isLocked", false);
-            boolean saved = live != null && live.optBoolean("isSaved", false);
+            boolean saved = live != null ? live.optBoolean("isSaved", false) : submittedData.has("identity");
 
             out.put(id, new Entry(id, postId, author, parentId, parentAuthor, subreddit, subredditIcon,
                     bodyMarkdown,
@@ -183,7 +183,9 @@ final class CommentProjection {
     private static JSONArray commentEdges(JSONObject data) {
         if (data == null) return null;
         JSONObject redditor = data.optJSONObject("redditorInfoByName");
-        JSONObject comments = redditor == null ? null : redditor.optJSONObject("comments");
+        JSONObject identity = data.optJSONObject("identity");
+        JSONObject comments = redditor != null ? redditor.optJSONObject("comments")
+                : identity == null ? null : identity.optJSONObject("savedComments");
         return comments == null ? null : comments.optJSONArray("edges");
     }
 

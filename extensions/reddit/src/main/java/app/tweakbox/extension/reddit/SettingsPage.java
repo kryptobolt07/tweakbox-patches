@@ -8,6 +8,7 @@ import static app.tweakbox.extension.reddit.ChatSearchUi.text;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.util.TypedValue;
@@ -53,7 +54,10 @@ final class SettingsPage {
     private final ChatBackGuard back;
     private final String title;
     private final List<Runnable> onFinish = new ArrayList<>();
+    /** Redraw rows after a switch they may need changed. */
+    private final List<Runnable> rows = new ArrayList<>();
     private ChoiceSheet picker;
+    private AlertDialog dialog;
     private boolean closing;
 
     private SettingsPage(Activity activity, String title, Content content) {
@@ -149,6 +153,8 @@ final class SettingsPage {
     private void finish() {
         if (OPEN.isEmpty() || OPEN.get(0).get() != this) changes++;
         if (picker != null) picker.dismiss();
+        dismissDialog();
+        rows.clear();
         closing = true;
         back.unregister();
         root.animate().cancel();
@@ -196,12 +202,59 @@ final class SettingsPage {
     View toggle(String name, String key, java.util.function.Consumer<Boolean> changed) {
         Context context = activity;
         String title = context.getString(string(context, name));
-        String summary = context.getString(string(context, name + "_summary"));
-        return SettingsToggle.create(context, c -> SettingsToggle.label(c, title, summary),
-                c -> ExtraFeatures.enabled(c, key), (c, value) -> {
-                    ExtraFeatures.set(c, key, value);
-                    if (changed != null) changed.accept(ExtraFeatures.enabled(c, key));
+        return toggle(name, title, key, SettingsNeed.of(context, key), changed);
+    }
+
+    /** A switch that shows as off, and asks before it turns on, while something in {@code needs} is off. */
+    View toggle(String name, String title, String key, List<SettingsNeed> needs,
+                java.util.function.Consumer<Boolean> changed) {
+        String summary = activity.getString(string(activity, name + "_summary"));
+        java.util.function.Consumer<Boolean> store = value -> {
+            ExtraFeatures.set(activity, key, value);
+            if (changed != null) changed.accept(ExtraFeatures.enabled(activity, key));
+            redraw();
+        };
+        View view = SettingsToggle.create(activity, c -> SettingsToggle.label(c, title, summary),
+                c -> ExtraFeatures.enabled(c, key) && SettingsNeed.met(needs), (c, value) -> {
+                    if (value) ask(title, needs, () -> store.accept(true));
+                    else store.accept(false);
                 });
+        rows.add(() -> SettingsToggle.refresh(view));
+        return view;
+    }
+
+    /** Runs {@code then} at once when nothing is missing. Otherwise asks to turn on what is, and Cancel changes nothing. */
+    void ask(String title, List<SettingsNeed> needs, Runnable then) {
+        List<SettingsNeed> missing = SettingsNeed.missing(needs);
+        if (missing.isEmpty()) {
+            then.run();
+            return;
+        }
+        confirm(activity.getString(string(activity, "tabs_enable_title"), title),
+                activity.getString(string(activity, "needs_message"), title) + "\n" + SettingsNeed.lines(missing), () -> {
+                    SettingsNeed.turnOnAll(missing);
+                    then.run();
+                    redraw();
+                });
+    }
+
+    void confirm(String heading, String message, Runnable accept) {
+        dismissDialog();
+        dialog = new AlertDialog.Builder(activity).setTitle(heading).setMessage(message)
+                .setNegativeButton(ChatSearchUi.string(activity, "cancel"), null)
+                .setPositiveButton(string(activity, "tabs_enable_confirm"), (d, which) -> {
+                    if (!closing) accept.run();
+                }).show();
+        if (Diagnostics.RECORDING) Diagnostics.dialog(dialog);
+    }
+
+    private void dismissDialog() {
+        if (dialog != null) dialog.dismiss();
+        dialog = null;
+    }
+
+    private void redraw() {
+        for (Runnable row : rows) row.run();
     }
 
     /** Upper-case section titles, as in Reddit's settings. */
@@ -238,11 +291,22 @@ final class SettingsPage {
 
     View choice(String title, String icon, String[] labels, java.util.function.IntSupplier read,
                 java.util.function.IntConsumer write) {
+        return choice(title, icon, labels, java.util.Collections.emptyList(), read, write);
+    }
+
+    /** A choice that reads Off, and asks before it opens, while something in {@code needs} is off. */
+    View choice(String title, String icon, String[] labels, List<SettingsNeed> needs,
+                java.util.function.IntSupplier read, java.util.function.IntConsumer write) {
         View view = RedditCompose.create(activity);
         class Choice implements Runnable {
-            void bind() { bindAction(view, title, labels[read.getAsInt()], icon, this); }
+            void bind() {
+                bindAction(view, title, SettingsNeed.met(needs) ? labels[read.getAsInt()]
+                        : activity.getString(string(activity, "list_mode_off")), icon, this);
+            }
 
-            @Override public void run() {
+            @Override public void run() { ask(title, needs, this::open); }
+
+            private void open() {
                 if (picker != null && picker.isOpen()) return;
                 picker = ChoiceSheet.show(activity, title, labels, read.getAsInt(), which -> {
                     write.accept(which);
@@ -250,7 +314,9 @@ final class SettingsPage {
                 });
             }
         }
-        new Choice().bind();
+        Choice row = new Choice();
+        row.bind();
+        if (!needs.isEmpty()) rows.add(row::bind);
         words(view, title + " " + String.join(" ", labels));
         return view;
     }

@@ -87,6 +87,56 @@ public final class FilterPills {
         }
     }
 
+    /** Captured native Card/Compact view state and callback for a sort bar whose standalone icon moved into Filters. */
+    static final class ViewMode {
+        final boolean card;
+        final Object onClick;
+
+        ViewMode(boolean card, Object onClick) {
+            this.card = card;
+            this.onClick = onClick;
+        }
+    }
+
+    private static final java.util.Map<String, ViewMode> VIEW_MODES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private static volatile Object pendingViewButton, pendingViewClick;
+
+    /** Records the sort bar's native ListingViewModeButton and tap callback right before deciding whether to hide it. */
+    public static void setViewMode(Object button, Object onClick) {
+        pendingViewButton = button;
+        pendingViewClick = onClick;
+    }
+
+    /** True when the standalone Card/Classic button should be hidden: on Comments, or on 3-button profile bars. */
+    public static boolean hidesViewMode(Object sortClick) {
+        Object button = pendingViewButton, click = pendingViewClick;
+        pendingViewButton = pendingViewClick = null;
+        try {
+            String id = elementId(sortClick);
+            if (isCommentHeader(id)) return commentsOn();
+            if (id == null || headerSheet(id, "RECENT", null) == null) return false;
+            if (button instanceof Enum && click != null) {
+                VIEW_MODES.put(id, new ViewMode("CARD".equals(((Enum<?>) button).name()), click));
+            }
+            return !ActivityFilters.singleMenu();
+        } catch (RuntimeException | LinkageError failed) {
+            android.util.Log.w("TweakboxRecover", "Sort view mode check unavailable", failed);
+            return false;
+        }
+    }
+
+    static ViewMode viewModeFor(String elementId) {
+        if (elementId == null || ActivityFilters.singleMenu()) return null;
+        return VIEW_MODES.get(elementId);
+    }
+
+    @SuppressWarnings("unchecked")
+    static void openViewMode(ViewMode mode) {
+        if (mode == null || mode.onClick == null) return;
+        onMain(() -> ((Function0<Object>) mode.onClick).invoke());
+    }
+
     /** True when the sort bar belongs to our Comments tab header, so the Card/Classic toggle is hidden. */
     public static boolean isCommentHeaderTap(Object onClick) {
         try {
@@ -102,7 +152,9 @@ public final class FilterPills {
     /** One header button: the tap Reddit's pill calls, plus the icon and text its pill draws. */
     static final class Pill implements Function0<Object> {
         final Button button;
-        final String icon, text, description;
+        final String icon, description;
+        /** Shortened, if at all, before the button is drawn. */
+        String text;
         private final Object source;
         final Runnable tap;
         /** Space on each side of the icon and label, in dp. Set once, before the button is drawn. */
@@ -155,8 +207,8 @@ public final class FilterPills {
         if (offer.main == ActivityFilters.Main.SORT) {
             out.add(sortPill(state, source, () -> tapped.accept(Button.MAIN)));
         } else {
-            ActivityFilters.MainChoice now = ActivityFilters.mainChoices(offer)
-                    .get(ActivityFilters.mainIndex(sheet, state));
+            ProfileTabMenus.MainChoice now = ProfileTabMenus.mainChoices(offer)
+                    .get(ProfileTabMenus.mainIndex(sheet, state));
             out.add(new Pill(Button.MAIN, now.icon, now.label, now.label, source, () -> tapped.accept(Button.MAIN)));
         }
         List<String> chosen = FeedFilter.sorted(state.more.communities);
@@ -224,20 +276,56 @@ public final class FilterPills {
     }
 
     // One look for every tab's buttons, in dp. Reddit's own pill has 16 at the sides and a 20 icon.
-    private static final float ICON = 16, EDGE = 16, GAP = 8;
-    static final float MIN_PADDING = 8, MAX_PADDING = 28;
-    /** The layout toggle and overflow button at the end of a list's bar. */
-    private static final float BAR_ACTIONS = 72;
+    private static final float ICON = 16, EDGE = 16, GAP = 8, BORDER = 2;
+    /** Reddit's bundled Compose font is slightly wider than Android sans-serif-medium; pad estimates safely. */
+    private static final float TEXT_SCALE = 1.08f;
+    static final float MIN_PADDING = 6, MAX_PADDING = 28;
     /** A lone button keeps the padding of Reddit's Feed Options pill, and a button its padding before it is sized. */
     private static final float PLAIN_PADDING = 16;
-    /** Height of every tab's strip, above its separator line. */
+    /** Minimum height of every tab's strip, above its separator line. */
     private static final float STRIP = 52;
 
     /** Pure: the side padding with which buttons of these label widths fill {@code width}, within our limits. */
     static float padding(float width, float... labels) {
         float used = 2 * EDGE + (labels.length - 1) * GAP;
-        for (float label : labels) used += ICON + GAP + label;
+        for (float label : labels) used += ICON + GAP + BORDER + label;
         return Math.max(MIN_PADDING, Math.min(MAX_PADDING, (width - used) / (2 * labels.length)));
+    }
+
+    /** Pure: the room label {@code index} may use so that every button fits {@code width} at its narrowest. */
+    static float labelRoom(float width, int index, float... labels) {
+        float room = width - 2 * EDGE - (labels.length - 1) * GAP - labels.length * (ICON + GAP + BORDER + 2 * MIN_PADDING);
+        for (int i = 0; i < labels.length; i++) if (i != index) room -= labels[i];
+        return room;
+    }
+
+    /** Pure: a chosen name one letter shorter, or null when it is as short as it stays readable. */
+    static String shorter(String name) {
+        int letters = name.endsWith("\u2026") ? name.length() - 1 : name.length();
+        return letters <= SHORTEST_NAME ? null : name.substring(0, letters - 1) + "\u2026";
+    }
+
+    /** Letters of a shortened name, with its r/. */
+    private static final int SHORTEST_NAME = 6;
+
+    /** The width of one of Reddit's icon buttons at the end of a sort bar, in dp. */
+    private static final float TRAILING = 40;
+    /** What Reddit draws after the buttons of each sort bar, in dp. */
+    private static final java.util.Map<String, Float> TAKEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A sort bar is composing; its \u22ee menu and moderator button take room our buttons must leave. */
+    public static void barButtons(Object onClick, boolean moderator, boolean menu) {
+        try {
+            String id = elementId(onClick);
+            if (id != null) TAKEN.put(id, (moderator ? TRAILING : 0) + (menu ? TRAILING : 0));
+        } catch (RuntimeException | LinkageError failed) {
+            android.util.Log.w("TweakboxRecover", "Sort bar width unavailable", failed);
+        }
+    }
+
+    private static float taken(String id) {
+        Float taken = id == null ? null : TAKEN.get(id);
+        return taken == null ? 0 : taken;
     }
 
     /** Widens the buttons evenly so they fill their strip; {@code taken} is what else the strip holds. */
@@ -249,10 +337,33 @@ public final class FilterPills {
         paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
         paint.setTextSize(14 * screen.scaledDensity);
         float[] labels = new float[pills.size()];
-        for (int i = 0; i < labels.length; i++) labels[i] = paint.measureText(pills.get(i).text) / screen.density;
-        float padding = padding(screen.widthPixels / screen.density - taken, labels);
+        for (int i = 0; i < labels.length; i++) {
+            labels[i] = paint.measureText(pills.get(i).text) * TEXT_SCALE / screen.density;
+        }
+        float width = screen.widthPixels / screen.density - taken;
+        for (int i = 0; i < labels.length; i++) {
+            Pill pill = pills.get(i);
+            if (pill.button != Button.COMMUNITY || !pill.text.startsWith("r/")) continue;
+            float room = labelRoom(width, i, labels);
+            for (String name; labels[i] > room && (name = shorter(pill.text)) != null; ) {
+                pill.text = name;
+                labels[i] = paint.measureText(name) * TEXT_SCALE / screen.density;
+            }
+        }
+        float padding = padding(width, labels);
         for (Pill pill : pills) pill.padding = padding;
         return pills;
+    }
+
+    /** Actual strip height for dividers and pull-to-refresh offset, scaling cleanly with fontScale > 1. */
+    static float barHeight() {
+        Activity activity = FeedCalendar.activity();
+        float scale = activity == null ? 1f : activity.getResources().getConfiguration().fontScale;
+        return barHeightForScale(scale);
+    }
+
+    static float barHeightForScale(float fontScale) {
+        return fontScale <= 1f ? STRIP : Math.round(STRIP + (fontScale - 1f) * 24f);
     }
 
     /** The side padding Reddit's pill uses: ours on our buttons. */
@@ -276,10 +387,11 @@ public final class FilterPills {
         }
 
         @Override public Object invoke(Object composer, Object flags) {
-            float start = EDGE;
-            for (Pill pill : pills) {
-                drawPill(composer, start, top, pill);
-                start = 0;
+            int last = pills.size() - 1;
+            for (int i = 0; i <= last; i++) {
+                float start = i == 0 ? EDGE : 0;
+                float end = i == last ? EDGE : GAP;
+                drawPill(composer, start, top, end, top, pills.get(i));
             }
             return RedditCompose.unit();
         }
@@ -323,10 +435,11 @@ public final class FilterPills {
             if (sheet == null) return false;
             follow();
             // Reddit's own tap carries the feed to reload, so it runs first and we answer the event it sends.
+            // In 3-button mode the standalone view-mode toggle moves into Filters -> View; only the menu takes room.
             scrollRow(composer, new Row(fit(pills(sheet, ActivityFilters.tabState(sheet.key), onClick, tapped -> {
                 pending = tapped;
                 ((Function0<Object>) onClick).invoke();
-            }), isCommentHeader(id) ? 0 : BAR_ACTIONS), 8));
+            }), taken(id)), 8));
             return true;
         } catch (RuntimeException | LinkageError failed) {
             android.util.Log.w("TweakboxRecover", "Filter buttons unavailable", failed);
@@ -354,7 +467,8 @@ public final class FilterPills {
         String owner = PersonalLists.owner();
         String list = pinnedList(id);
         if (list != null) {
-            return new ActivityFilters.TabSheet(key(owner, list), POSTS.buttons(ActivityFilters.Main.TYPE), reload);
+            return new ActivityFilters.TabSheet(key(owner, list), POSTS.buttons(ActivityFilters.Main.TYPE), reload,
+                    null, null, viewModeFor(id));
         }
         return isHistoryHeader(id, sortName) ? historySheet(owner, sortName, reload, null) : null;
     }
@@ -364,7 +478,7 @@ public final class FilterPills {
     static ActivityFilters.TabSheet historySheet(String owner, String sort, Runnable reload,
                                                  java.util.function.Consumer<String> onSort) {
         return new ActivityFilters.TabSheet(key(owner, PersonalLists.HISTORY),
-                POSTS.buttons(ActivityFilters.Main.HISTORY), reload, sort, onSort);
+                POSTS.buttons(ActivityFilters.Main.HISTORY), reload, sort, onSort, viewModeFor(HISTORY_HEADER));
     }
 
     // ---- Taps -------------------------------------------------------------------------------------
@@ -409,7 +523,7 @@ public final class FilterPills {
     // ---- Posts: Reddit's own pill as Sort, then Subreddit and Filters -----------------------------
 
     static boolean postsOn() {
-        return enabled() && ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES) && FeedCalendar.available();
+        return enabled() && FeedCalendar.available();
     }
 
     private static volatile Button postsTap;
@@ -432,9 +546,12 @@ public final class FilterPills {
         if (profileBar) PROFILE_BARS.add(flairTap);
     }
 
+    /** Disables ScrollableTabRow selected-index auto-scroll on profile Posts so pill 0 never clips on the left. */
+    public static int postsTabIndex(int reddit) { return profileBar && postsOn() ? -1 : reddit; }
+
     /** The same bar was just drawn. The Posts tab's gets the line the other tabs have. */
     public static void feedBarLine(Object composer) {
-        if (profileBar && postsOn()) line(composer, STRIP);
+        if (profileBar && postsOn()) line(composer, barHeight());
         profileBar = false;
     }
 
@@ -468,7 +585,7 @@ public final class FilterPills {
         if (!(sort instanceof Pill)) return;
         try {
             List<Pill> pills = postsPills(((Pill) sort).source);
-            for (int i = 1; i < pills.size(); i++) drawPill(composer, 0, 0, pills.get(i));
+            for (int i = 1; i < pills.size(); i++) drawPill(composer, 0, 0, GAP, 0, pills.get(i));
         } catch (RuntimeException | LinkageError failed) {
             android.util.Log.w("TweakboxRecover", "Posts filter buttons unavailable", failed);
         }
@@ -544,7 +661,7 @@ public final class FilterPills {
                         Object section = HEADERS.get(feedKey(feed));
                         if (section != null && enabled()) {
                             drawHeader(section, feed, args[1]);
-                            line(args[1], STRIP);
+                            line(args[1], barHeight());
                         }
                         return RedditCompose.unit();
                     });
@@ -590,19 +707,23 @@ public final class FilterPills {
     public static float commentsTop(float reddit) { return commentsOn() ? 0 : reddit; }
 
     private static volatile Object stripRefreshOffset;
+    private static volatile float stripRefreshHeight;
 
-    /** Pull-to-refresh indicator top offset on Comments: clears our 52 dp filter strip when on. */
+    /** Pull-to-refresh indicator top offset on Comments: clears our filter strip when on. */
     public static Object commentsRefreshOffset() { return refreshOffset(commentsOn()); }
 
-    /** Pull-to-refresh indicator top offset on History and pinned lists: clears our 52 dp filter strip when on. */
+    /** Pull-to-refresh indicator top offset on History and pinned lists: clears our filter strip when on. */
     public static Object historyRefreshOffset() { return refreshOffset(enabled()); }
 
     private static Object refreshOffset(boolean active) {
         if (!active) return null;
+        float height = barHeight();
         Object offset = stripRefreshOffset;
-        if (offset == null) {
+        if (offset == null || stripRefreshHeight != height) {
             try {
-                stripRefreshOffset = offset = newDp(STRIP);
+                offset = newDp(height);
+                stripRefreshOffset = offset;
+                stripRefreshHeight = height;
             } catch (RuntimeException | LinkageError failed) {
                 android.util.Log.w("TweakboxRecover", "Refresh offset unavailable", failed);
                 return null;
@@ -710,8 +831,12 @@ public final class FilterPills {
 
     // ---- Replaced at patch time ------------------------------------------------------------------
 
-    /** Reddit's Feed Options pill with this space before and above it. */
-    private static void drawPill(Object composer, float start, float top, Object onClick) {
+    /** Reddit's Feed Options pill with explicit start, top, end and bottom padding. */
+    private static void drawPill(Object composer, float start, float top, float end, float bottom, Object onClick) {
+        throw new IllegalStateException();
+    }
+    /** Applies Compose heightIn(min = minDp) to a bar modifier so scaled fonts never clip our pills. */
+    public static Object minBarHeight(Object modifier, float minDp) {
         throw new IllegalStateException();
     }
     /** The scrolling row Reddit puts Feed Options and flairs in, taking the width its neighbours leave. */

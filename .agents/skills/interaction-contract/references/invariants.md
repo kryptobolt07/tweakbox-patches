@@ -90,11 +90,14 @@ General rules that hold for almost any app. Sweep each category while writing a 
 - Work tied to a screen stops when the screen goes away. No views, listeners or callbacks leak into the next screen.
 - Survive rotation, backgrounding and process death without losing the user's place or replaying actions.
 - Never block the main thread with disk, database or network work.
+- A page that is torn down and rebuilt shows its content again. Test several leaves and returns: the old page may be let go after the new one is built, and its clean-up must only touch its own views.
+- Do not shorten how long the host keeps a page alive without checking every page it holds, including those you did not add.
 
 ## 10. Accessibility
 
 - Every control has a label. The reading order follows the visual order.
 - The layout works at the largest font scale and with display zoom.
+- Controls added to a host row leave room for everything the host draws beside them, in every variant of that row. Check the longest label and an active state, not only the default.
 - Motion respects the system's reduced-motion setting.
 
 ## 11. Functional coverage

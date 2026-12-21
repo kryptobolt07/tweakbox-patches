@@ -234,6 +234,56 @@ final class ActivityRecovery {
         return (community ? "r/" : "u/") + name.toLowerCase(Locale.ROOT);
     }
 
+    /**
+     * Handles live profile and community headers inline without queuing on {@link RecoveryInterceptor}'s worker pool.
+     * Returns {@code true} when the reply is a live header that needs no archive lookup or response mutation.
+     */
+    boolean handleLiveHeaderInline(String op, JSONObject vars, JSONObject data) {
+        if (feed(op) || data == null) return false;
+        String name = name(op, vars);
+        if (name == null) return true;
+        final boolean community = SUB.equals(op);
+        String field = community ? "subredditInfoByName" : "redditorInfoByName";
+        if (!data.has(field)) return true;
+        String key = key(name, community);
+        ActivityFilters.recordScope(name, community);
+        final boolean recover = community
+                ? ExtraFeatures.archive() && ExtraFeatures.read(ExtraFeatures.COMMUNITIES)
+                : ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES);
+        if (!recover) return true;
+        JSONObject node = data.optJSONObject(field);
+        if (node == null) {
+            scopes.remove(key);
+            return true;
+        }
+        if (community ? ActivityHeaders.closed(node) : ActivityHeaders.missingAccount(node)) {
+            return false;
+        }
+        scopes.remove(key);
+        if (!community) {
+            String id = node.optString("id");
+            if (id.matches("t2_[a-z0-9]{1,13}")) {
+                ActivityIndex index = index(name);
+                if (index.accountId != null && !id.equals(index.accountId)) {
+                    indexes.remove(key);
+                    index = index(name);
+                }
+                index.accountId = id;
+                index.filtered = node.optBoolean("isProfileContentFiltered");
+                if (node.optBoolean("isBlocked")) blockedByViewer.put(key, Boolean.TRUE);
+                else blockedByViewer.remove(key);
+                index.unavailable = false;
+                if ("Redditor".equals(node.optString("__typename"))
+                        && node.optBoolean("isProfileContentFiltered")
+                        && name.equalsIgnoreCase(node.optString("name"))
+                        && !node.optBoolean("isBlocked")) {
+                    scopes.put(key, new Scope(id, false, true));
+                }
+            }
+        }
+        return true;
+    }
+
     boolean apply(Archive archive, String op, JSONObject vars, JSONObject data) throws Exception {
         String name = name(op, vars);
         if (name == null || data == null || !data.has(feed(op) ? parent(op)
@@ -491,6 +541,8 @@ final class ActivityRecovery {
         long last;
         /** Whether the archive's page was full, so another may follow. */
         boolean full;
+        /** The archive did not answer, which says nothing about whether it has more. */
+        boolean failed;
     }
 
     private static Batch records(Archive archive, Cursor from) throws Exception {
@@ -500,7 +552,10 @@ final class ActivityRecovery {
         if (!community && !from.ascending) {
             ActivityIndex.Page page = archive.activity.index(from.name).load(archive, from.name, comments,
                     ActivityIndex.Source.ARCHIVE, from.boundary > 0 ? Long.toString(from.boundary) : null);
-            if (page == null) return rows;
+            if (page == null) {
+                rows.failed = true;
+                return rows;
+            }
             rows.addAll(page.rows);
             rows.raw = page.next == null ? page.rows.size() : Math.max(1, page.rows.size());
             rows.full = page.next != null;
@@ -510,7 +565,10 @@ final class ActivityRecovery {
         }
         List<JSONObject> raw = archive.page(comments ? Archive.Kind.COMMENT : Archive.Kind.POST,
                 community ? null : from.name, community ? from.name : null, from.boundary, from.ascending);
-        if (raw == null) return rows;
+        if (raw == null) {
+            rows.failed = true;
+            return rows;
+        }
         rows.raw = raw.size();
         rows.full = raw instanceof Archive.Records ? ((Archive.Records) raw).full() : raw.size() >= Archive.PAGE;
         for (JSONObject row : raw) {
@@ -533,10 +591,19 @@ final class ActivityRecovery {
         long boundary = from.boundary;
         boolean hasMore = false;
         int maxPages = from.flairs != null ? MAX_PAGES_PER_STEP * 2 : MAX_PAGES_PER_STEP;
-        for (int p = 0; p < maxPages && archive.active() && !Archive.coolingDown(); p++) {
+        for (int p = 0; p < maxPages && archive.active(); p++) {
+            if (Archive.coolingDown()) {
+                hasMore = true;
+                break;
+            }
             List<JSONObject> first = (p == 0 && boundary == 0 && !from.ascending) ? from.scope.peek(comments) : null;
             Batch rows = first instanceof Batch ? (Batch) first
                     : records(archive, new Cursor(from.op, from.name, from.scope, null, boundary, from.ascending));
+            if (rows.failed) {
+                // Not the end: the next request asks for this page again.
+                hasMore = true;
+                break;
+            }
             if (rows.raw == 0 || rows.last <= 0) {
                 hasMore = false;
                 break;
@@ -586,6 +653,8 @@ final class ActivityRecovery {
         cursors.put(token, cursor);
         return token;
     }
+
+    boolean remembers(String token) { return cursors.containsKey(token); }
 
     JSONObject continuation(Archive archive, String op, JSONObject vars, boolean enabled) throws Exception {
         Cursor cursor = cursors.get(vars.optString("after"));

@@ -232,7 +232,7 @@ final class DetailedCommentView extends LinearLayout {
         });
     }
 
-    void bind(DetailedComments.CardModel next, Runnable onOpenThread, Runnable onOpenCommunity, Runnable onOpenMore) {
+    void bind(CommentCardModel next, Runnable onOpenThread, Runnable onOpenCommunity, Runnable onOpenMore) {
         this.openThread = onOpenThread;
         this.openCommunity = onOpenCommunity;
         this.openMore = onOpenMore;

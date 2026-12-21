@@ -11,10 +11,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Adds native own-profile tabs for Hidden, Upvoted, and Downvoted, each backed by Reddit's
- * {@code HistoryFeedScreen} pinned to a fixed sort without mutating shared preferences.
+ * {@code HistoryFeedScreen} pinned to a fixed sort without mutating shared preferences. Also adds Reddit's own
+ * History tab for accounts whose server settings leave it out.
  */
 public final class OwnProfileLists {
     public static final String KEY_HIDDEN = "hidden_index";
@@ -24,6 +26,8 @@ public final class OwnProfileLists {
     public static final String PANE_HIDDEN = "profile_hidden";
     public static final String PANE_UPVOTED = "profile_upvoted";
     public static final String PANE_DOWNVOTED = "profile_downvoted";
+
+    private static final String PANE_HISTORY = "profile_history";
 
     public static final String ARG_SORT = "tweakbox_history_sort";
 
@@ -45,6 +49,11 @@ public final class OwnProfileLists {
             final boolean custom = PersonalListOptions.custom(owner, own);
             if (!own && !custom) return;
             final List<String> order = PersonalListOptions.tabs(owner, own);
+            if (own) {
+                final boolean supplied = addHistory(list, OwnProfileLists::paneName,
+                        PersonalListOptions.active(owner, PersonalLists.HISTORY), OwnProfileLists::historyTab);
+                PersonalListOptions.setNativeHistory(owner, supplied);
+            }
             if (own) for (String key : profileTabKeys(order)) {
                 if (KEY_HIDDEN.equals(key)) {
                     addIfEnabled(list, KEY_HIDDEN, "search_hidden", "Hidden", PANE_HIDDEN);
@@ -62,6 +71,14 @@ public final class OwnProfileLists {
         } catch (RuntimeException | LinkageError failure) {
             Log.w(TAG, "Failed to arrange profile tabs", failure);
         }
+    }
+
+    /** Adds Reddit's History tab before About when it is wanted and missing. True when Reddit supplied it itself. */
+    static <T> boolean addHistory(List<T> list, Function<T, String> pane, boolean wanted, Supplier<T> tab) {
+        for (T item : list) if (PANE_HISTORY.equals(pane.apply(item))) return true;
+        final T history = wanted ? tab.get() : null;
+        if (history != null) list.add(Math.max(0, list.size() - 1), history);
+        return false;
     }
 
     static List<String> profileTabKeys(List<String> order) {
@@ -223,6 +240,11 @@ public final class OwnProfileLists {
     }
 
     private static Object newTab(String label, String paneName) {
+        return null;
+    }
+
+    /** Reddit's own History tab. Its pager opens the History screen for it whether or not the server offers it. */
+    private static Object historyTab() {
         return null;
     }
 

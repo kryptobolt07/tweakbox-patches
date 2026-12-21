@@ -22,6 +22,7 @@ final class PersonalListOptions {
     private static final String LIST_ORDER = "list_order";
     private static final String OTHER_ORDER = "other_profile_order";
     private static final String MODE_SUFFIX = ".mode";
+    private static final String NATIVE_HISTORY = "history_native";
     private static final String HIDDEN_SUFFIX = ".hidden";
     private static final List<String> OWN_PROFILE_BASE_TABS = Collections.unmodifiableList(Arrays.asList(
             "posts", "comments", "about", PersonalLists.SAVED, PersonalLists.HISTORY));
@@ -75,10 +76,43 @@ final class PersonalListOptions {
         final SharedPreferences prefs = prefs();
         if (prefs == null) return Mode.OFF;
         final String legacyKey = scoped(owner, key);
+        // Customized tabs list History as on. Until a mode is chosen, that means Reddit's recent posts, not a copy.
+        if (PersonalLists.HISTORY.equals(key) && !modeChosen(prefs, owner, key) && !ExtraFeatures.read(key)
+                && custom(owner, true) && !isTabHidden(owner, true, key)) return Mode.LIVE;
         return parseMode(
                 prefs.getString(legacyKey + MODE_SUFFIX, null),
                 prefs.getBoolean(legacyKey, ExtraFeatures.read(key))
         );
+    }
+
+    private static boolean modeChosen(SharedPreferences prefs, String owner, String key) {
+        final String legacyKey = scoped(owner, key);
+        return prefs.contains(legacyKey + MODE_SUFFIX) || prefs.contains(legacyKey);
+    }
+
+    /** Whether Reddit itself gives this account a History tab, as last seen on the profile. */
+    static boolean nativeHistory(String owner) {
+        final SharedPreferences prefs = owner == null ? null : prefs();
+        return prefs != null && prefs.getBoolean(scoped(owner, NATIVE_HISTORY), false);
+    }
+
+    static void setNativeHistory(String owner, boolean supplied) {
+        final SharedPreferences prefs = owner == null ? null : prefs();
+        if (prefs == null || nativeHistory(owner) == supplied) return;
+        prefs.edit().putBoolean(scoped(owner, NATIVE_HISTORY), supplied).apply();
+    }
+
+    /** History has a tab: Reddit's own, or ours. */
+    static boolean historyShown(String owner) {
+        return nativeHistory(owner) || active(owner, PersonalLists.HISTORY);
+    }
+
+    /** Turning on this tab also needs its list turned on. */
+    static boolean tabNeedsList(String owner, String key) {
+        if (PersonalLists.isFeedList(key)) return !active(owner, key);
+        if (!PersonalLists.HISTORY.equals(key) || historyShown(owner)) return false;
+        final SharedPreferences prefs = owner == null ? null : prefs();
+        return prefs != null && modeChosen(prefs, owner, key);
     }
 
     static void setMode(String owner, String key, Mode mode) {
@@ -312,7 +346,9 @@ final class PersonalListOptions {
                 if (active(owner, listKey)) activeLists.add(listKey);
             }
         }
-        return canHide(own, hiddenTabs(owner, own), activeLists, key);
+        final Set<String> gone = hiddenTabs(owner, own);
+        if (own && !historyShown(owner)) gone.add(PersonalLists.HISTORY);
+        return canHide(own, gone, activeLists, key);
     }
 
     static boolean setTabHidden(String owner, boolean own, String key, boolean hidden) {

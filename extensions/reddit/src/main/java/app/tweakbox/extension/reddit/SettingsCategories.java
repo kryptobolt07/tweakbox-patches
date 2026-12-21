@@ -225,17 +225,28 @@ final class SettingsCategories {
     }
 
     private static void mediaChoices(SettingsPage page, LinearLayout list) {
-        mediaChoice(page, list, ChatPreferences.MEDIA_LABELS, "icon_gallery", "none", "message", "sender", "both");
-        mediaChoice(page, list, ChatPreferences.MEDIA_QUALITY, "icon_image", "standard", "saver", "high");
+        View identity = mediaChoice(page, ChatPreferences.MEDIA_IDENTITY, "icon_user", null, "chat", "identity_sender");
+        identity.setVisibility(ChatMediaRows.sender(ChatPreferences.media(page.activity, ChatPreferences.MEDIA_LABELS))
+                ? View.VISIBLE : View.GONE);
+        list.addView(mediaChoice(page, ChatPreferences.MEDIA_LABELS, "icon_gallery",
+                which -> identity.setVisibility(ChatMediaRows.sender(which) ? View.VISIBLE : View.GONE),
+                "none", "message", "sender", "both"));
+        list.addView(identity);
+        list.addView(mediaChoice(page, ChatPreferences.MEDIA_QUALITY, "icon_image", null, "standard", "saver", "high"));
     }
 
-    private static void mediaChoice(SettingsPage page, LinearLayout list, String key, String icon, String... names) {
+    private static View mediaChoice(SettingsPage page, String key, String icon,
+                                    java.util.function.IntConsumer onPick, String... names) {
         String title = page.activity.getString(SettingsPage.string(page.activity, key));
         String[] labels = new String[names.length];
         for (int i = 0; i < names.length; i++)
             labels[i] = page.activity.getString(SettingsPage.string(page.activity, "media_" + names[i]));
-        list.addView(page.choice(title, icon, labels, () -> ChatPreferences.media(page.activity, key),
-                which -> ChatPreferences.media(page.activity, key, which)));
+        return page.choice(title, icon, labels,
+                java.util.Collections.singletonList(SettingsNeed.feature(page.activity, ExtraFeatures.SEARCH)),
+                () -> ChatPreferences.media(page.activity, key), which -> {
+            ChatPreferences.media(page.activity, key, which);
+            if (onPick != null) onPick.accept(which);
+        });
     }
 
     private static void recovery(SettingsPage page, LinearLayout list) {

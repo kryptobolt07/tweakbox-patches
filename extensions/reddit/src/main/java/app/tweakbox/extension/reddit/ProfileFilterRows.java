@@ -22,11 +22,20 @@ final class ProfileFilterRows {
 
     /** The rows under the sheet's Filter title: Show, Date, Post type, Subreddit, More filters, Reset. */
     static ArrayList<Object> filterRows(State state, Offer offer, int offset) {
+        return filterRows(state, offer, offset, null);
+    }
+
+    static ArrayList<Object> filterRows(State state, Offer offer, int offset, FilterPills.ViewMode viewMode) {
         ArrayList<Object> rows = new ArrayList<>();
         if (offer.saved && offer.main == null) {
             rows.add(row(ITEM_SHOW + offset, str("filter_activity", "Show"), "icon_save", MENU_SHOW + offset, false,
                     state.savedComments ? str("filter_show_comments", "Comments")
                             : str("filter_show_posts", "Posts")));
+        }
+        if (viewMode != null && offer.flat()) {
+            rows.add(row(ITEM_VIEW + offset, redditStr("view_mode_options_title", "Post view"),
+                    viewMode.card ? "icon_card" : "icon_classic", MENU_PICKER, false,
+                    redditStr(viewMode.card ? "option_card" : "option_compact", viewMode.card ? "Card" : "Compact")));
         }
         rows.add(row(ITEM_DATE + offset, str("filter_date", "Date"), "icon_clock", MENU_DATE + offset,
                 state.dates != null || state.date != DateRange.ANY,

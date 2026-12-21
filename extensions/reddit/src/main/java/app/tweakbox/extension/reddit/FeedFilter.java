@@ -84,6 +84,11 @@ final class FeedFilter {
 
     boolean isDefault(boolean posts) { return communities.isEmpty() && moreCount(posts) == 0; }
 
+    String signature() {
+        return java.util.Arrays.asList(sorted(communities), sorted(authors), sorted(sites), nsfw, vote, hideSpoilers,
+                minScore, minComments).toString();
+    }
+
     void reset() {
         communities.clear();
         authors.clear();

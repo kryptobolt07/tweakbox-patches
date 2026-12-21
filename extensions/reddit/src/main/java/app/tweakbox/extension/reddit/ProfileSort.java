@@ -15,7 +15,12 @@ final class ProfileSort {
     private static final String[] SORTS = {"NEW", "HOT", "TOP", "CONTROVERSIAL"};
     private static final String[] RANGES = {"HOUR", "DAY", "WEEK", "MONTH", "YEAR", "ALL"};
 
-    static boolean oldest(State state) { return state.oldestFirst && ExtraFeatures.archive(); }
+    /** Oldest reads a profile's archived rows, so it needs profile recovery and the archive. */
+    static boolean oldestOffered() {
+        return ExtraFeatures.archive() && ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES);
+    }
+
+    static boolean oldest(State state) { return state.oldestFirst && oldestOffered(); }
 
     static String sortName(String sort) {
         String name = sort.toLowerCase(Locale.ROOT);
@@ -66,7 +71,7 @@ final class ProfileSort {
             menus.add(newMenu(menu, title, Integer.valueOf(rootId), Collections.singletonList(
                     newGroup(GROUP_SUBMENU_BASE + 11 + i, null, style, ranges))));
         }
-        if (ExtraFeatures.archive()) {
+        if (oldestOffered()) {
             items.add(row(ITEM_SORT_OLDEST, str("filter_oldest", "Oldest"), "icon_archive", null, state.oldestFirst,
                     str("filter_archive_tag", "Archive")));
         }

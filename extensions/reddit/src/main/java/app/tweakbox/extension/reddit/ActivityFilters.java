@@ -24,7 +24,6 @@ public final class ActivityFilters {
     static final int ITEM_RANGE_END = 0x7f90ffff;
 
     static final int GROUP_FILTERS = 0x7f9000f0;
-    private static final int GROUP_SINGLE = 0x7f9000ef;
     static final int GROUP_SUBMENU_BASE = 0x7f9000f1;
 
     private static final int COMMENTS = 0x1000;
@@ -82,6 +81,7 @@ public final class ActivityFilters {
     static final int MENU_COUNT = 0x7f900900;
     static final int MENU_SHOW = 0x7f900a00;
     static final int ITEM_VOTE = 0x7f900014;
+    static final int ITEM_VIEW = 0x7f900015;
     static final int MENU_VOTE = 0x7f900b00;
     static final int MENU_SORT = 0x7f900d00;
     /** Top's time ranges, then Controversial's 0x100 later. */
@@ -125,6 +125,13 @@ public final class ActivityFilters {
         boolean filtersItems(boolean posts) {
             return dates != null || !more.isDefault(posts) || activity != ActivityMode.ALL
                     || date != DateRange.ANY || (posts && postType != PostType.ALL);
+        }
+
+        /** The same for two states exactly when they show the same rows. */
+        String signature() {
+            DateSheet.Choice picked = dates;
+            return java.util.Arrays.asList(flair, picked == null ? null : picked.mode + " " + picked.days + " " + picked.end,
+                    activity, date, postType, oldestFirst, sort, range, more.signature()).toString();
         }
 
         long minTimestamp(long nowSec) {
@@ -217,7 +224,7 @@ public final class ActivityFilters {
                 return menus;
             }
             tabSheet = null;
-            if (!ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES) && !ExtraFeatures.archive()) return menus;
+            if (!ExtraFeatures.read(ExtraFeatures.FEED_FILTERS)) return menus;
             int rootId = menuId(root);
             int rootTitleRes = menuTitleRes(root);
             if (origGroups == null || origGroups.isEmpty()) return menus;
@@ -225,8 +232,8 @@ public final class ActivityFilters {
             String scope = resolveScope(subreddit);
             if (scope == null) return menus;
             boolean isProfile = scope.startsWith("u/");
-            if (isProfile ? !ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES)
-                    : !CommunityPages.enabled() || !Archive.session().activity.isArchivedCommunity(scope.substring(2))) {
+            if (!isProfile && (!CommunityPages.enabled()
+                    || !Archive.session().activity.isArchivedCommunity(scope.substring(2)))) {
                 return menus;
             }
             boolean posts = ExtraFeatures.read(ExtraFeatures.FEED_FILTERS);
@@ -240,7 +247,7 @@ public final class ActivityFilters {
             Object listStyle = groupStyle(groups.get(0));
             if (posts && isProfile) correctSort(groups, state, listStyle);
             // If archive is enabled, append "Oldest (Archive)" to the first Sort group when present.
-            if (posts && ExtraFeatures.archive() && !groups.isEmpty()) {
+            if (posts && (isProfile ? ProfileSort.oldestOffered() : ExtraFeatures.archive()) && !groups.isEmpty()) {
                 Object firstGroup = groups.get(0);
                 ArrayList<Object> sortItems = groupItems(firstGroup);
                 if (sortItems != null && isSortGroup(sortItems)) {
@@ -360,7 +367,8 @@ public final class ActivityFilters {
         /** The tab has separate buttons, so the Subreddit row and More filters are not in its Filters sheet. */
         boolean flat() { return main != null && !single; }
         boolean typeRow() { return posts && (main != Main.TYPE || single); }
-        boolean activityRow() { return activity; }
+        /** Hidden only and Archived only pick out recovered rows, so they need profile recovery. */
+        boolean activityRow() { return activity && ExtraFeatures.read(ExtraFeatures.RECOVER_PROFILES); }
     }
 
     static boolean singleMenu() { return ExtraFeatures.read(ExtraFeatures.SINGLE_FILTER_MENU); }
@@ -418,18 +426,25 @@ public final class ActivityFilters {
         final Runnable reload;
         final String currentSort;
         final java.util.function.Consumer<String> onSort;
+        final FilterPills.ViewMode viewMode;
 
         TabSheet(String key, Offer offer, Runnable reload) {
-            this(key, offer, reload, null, null);
+            this(key, offer, reload, null, null, null);
         }
 
         TabSheet(String key, Offer offer, Runnable reload, String currentSort,
                  java.util.function.Consumer<String> onSort) {
+            this(key, offer, reload, currentSort, onSort, null);
+        }
+
+        TabSheet(String key, Offer offer, Runnable reload, String currentSort,
+                 java.util.function.Consumer<String> onSort, FilterPills.ViewMode viewMode) {
             this.key = key;
             this.offer = offer;
             this.reload = reload;
             this.currentSort = currentSort;
             this.onSort = onSort;
+            this.viewMode = viewMode;
         }
     }
 
@@ -438,114 +453,11 @@ public final class ActivityFilters {
     /** Builds the whole menu model for one header button's sheet: the tab's own choices, or its filters. */
     static List<Object> tabMenus(TabSheet sheet, int rootId, int titleRes, Object style, boolean filters) {
         tabSheet = sheet;
-        State state = getOrCreate(sheet.key);
-        Offer offer = sheet.offer.forPage(state.savedComments);
-        List<Object> menus = new ArrayList<>();
-        if (filters) {
-            menus.add(newMenu(rootId, stringId("filter_button", titleRes), null, Collections.singletonList(
-                    newGroup(GROUP_FILTERS, null, style, ProfileFilterRows.filterRows(state, offer, 0)))));
-            menus.addAll(ProfileFilterRows.filterMenus(rootId, style, state, offer, 0));
-            return menus;
-        }
-        if (offer.single) return singleMenus(sheet, state, offer, rootId, titleRes, style);
-        if (offer.main == Main.SORT) return ProfileSort.sortMenus(state, rootId, titleRes, style);
-        menus.add(newMenu(rootId, stringId(offer.main == Main.TYPE ? "filter_post_type" : "filter_activity", titleRes),
-                null, Collections.singletonList(newGroup(GROUP_FILTERS, null, style, choiceRows(sheet, state, offer)))));
-        return menus;
+        return ProfileTabMenus.tabMenus(sheet, rootId, titleRes, style, filters);
     }
 
-    /** Everything of one tab in one sheet, grouped as Reddit's own on Posts: what it shows, then its filters. */
-    private static List<Object> singleMenus(TabSheet sheet, State state, Offer offer, int rootId, int titleRes,
-                                            Object style) {
-        List<Object> groups = new ArrayList<>(), menus = new ArrayList<>();
-        boolean sort = offer.main == Main.SORT;
-        if (sort) menus.addAll(ProfileSort.sortMenus(state, rootId, titleRes, style));
-        // Hidden, Upvoted and Downvoted have only a post type, which is one of the filter rows here.
-        if (offer.main != Main.TYPE) {
-            groups.add(newGroup(GROUP_FILTERS, sort ? str("filter_sort", "Sort by") : str("filter_activity", "Show"),
-                    style, sort ? groupItems(menuGroups(menus.remove(0)).get(0)) : choiceRows(sheet, state, offer)));
-        }
-        groups.add(newGroup(groups.isEmpty() ? GROUP_FILTERS : GROUP_SINGLE, str("filter_group_title", "Filter"), style,
-                ProfileFilterRows.filterRows(state, offer, 0)));
-        menus.add(0, newMenu(rootId, titleRes, null, groups));
-        menus.addAll(ProfileFilterRows.filterMenus(rootId, style, state, offer, 0));
-        return menus;
-    }
-
-    /** The tab's own choices, with the one on now marked. */
-    private static ArrayList<Object> choiceRows(TabSheet sheet, State state, Offer offer) {
-        ArrayList<Object> items = new ArrayList<>();
-        int current = mainIndex(sheet, state);
-        List<MainChoice> choices = mainChoices(offer);
-        for (int i = 0; i < choices.size(); i++) {
-            MainChoice choice = choices.get(i);
-            items.add(row(choice.id, choice.label, choice.icon, null, i == current, null));
-        }
-        return items;
-    }
-
-    /** One choice of a header's first button. */
-    static final class MainChoice {
-        final int id;
-        final String label, icon;
-
-        MainChoice(int id, String label, String icon) {
-            this.id = id;
-            this.label = label;
-            this.icon = icon;
-        }
-    }
-
-    static List<MainChoice> mainChoices(Offer offer) {
-        List<MainChoice> out = new ArrayList<>();
-        switch (offer.main) {
-            case SAVED:
-                out.add(new MainChoice(MENU_SHOW + 1, str("filter_show_posts", "Posts"), "icon_text_post"));
-                out.add(new MainChoice(MENU_SHOW + 2, str("filter_show_comments", "Comments"), "icon_comment"));
-                break;
-            case HISTORY:
-                for (SortOption option : HISTORY_SORTS) {
-                    out.add(new MainChoice(option.id, redditStr(option.labelKey, option.fallback), option.icon));
-                }
-                break;
-            case TYPE:
-                for (PostType type : TYPE_ORDER) {
-                    int id = typeId(type);
-                    out.add(new MainChoice(id, postTypeLabel(type), choiceIcon(id, ITEM_POST_TYPE)));
-                }
-                break;
-            default:
-        }
-        return out;
-    }
-
-    /** The position of the choice that is on now. */
-    static int mainIndex(TabSheet sheet, State state) {
-        switch (sheet.offer.main) {
-            case SAVED: return state.savedComments ? 1 : 0;
-            case HISTORY:
-                for (int i = 0; i < HISTORY_SORTS.length; i++) {
-                    if (HISTORY_SORTS[i].name.equalsIgnoreCase(sheet.currentSort)) return i;
-                }
-                return 0;
-            case TYPE: return java.util.Arrays.asList(TYPE_ORDER).indexOf(state.postType);
-            default: return 0;
-        }
-    }
-
-    private static final PostType[] TYPE_ORDER = {PostType.ALL, PostType.TEXT, PostType.IMAGE, PostType.VIDEO,
-            PostType.GALLERY, PostType.CROSSPOST, PostType.LINK};
-
-    private static int typeId(PostType type) {
-        switch (type) {
-            case TEXT: return TYPE_TEXT;
-            case IMAGE: return TYPE_IMAGE;
-            case VIDEO: return TYPE_VIDEO;
-            case GALLERY: return TYPE_GALLERY;
-            case LINK: return TYPE_LINK;
-            case CROSSPOST: return TYPE_CROSSPOST;
-            default: return TYPE_ALL;
-        }
+    static ArrayList<Object> firstGroupItems(Object menu) {
+        return groupItems(menuGroups(menu).get(0));
     }
 
     static State tabState(String key) { return getOrCreate(key); }
@@ -568,6 +480,11 @@ public final class ActivityFilters {
             if (base == null) return false;
             boolean comments = (itemId & COMMENTS) != 0;
             if (comments) itemId -= COMMENTS;
+            if (itemId == ITEM_VIEW && sheet != null && sheet.viewMode != null) {
+                refresh(vm, true);
+                FilterPills.openViewMode(sheet.viewMode);
+                return true;
+            }
             if (dispatchTabSort(itemId, sheet)) {
                 refresh(vm, true);
                 return true;
@@ -669,74 +586,7 @@ public final class ActivityFilters {
     }
 
     static boolean select(int itemId, State state) {
-        if (itemId > MENU_FLAIR && itemId <= MENU_FLAIR + 1 + state.flairIds.size()) {
-            int index = itemId - MENU_FLAIR - 2;
-            state.flair = index < 0 ? null : state.flairIds.get(index);
-            return true;
-        }
-        if (itemId >= DATE_ANY && itemId <= DATE_YEAR) state.dates = null;
-        FeedFilter more = state.more;
-        if (itemId > MENU_NSFW && itemId <= MENU_NSFW + FeedFilter.Nsfw.values().length) {
-            more.nsfw = FeedFilter.Nsfw.values()[itemId - MENU_NSFW - 1];
-            return true;
-        }
-        if (itemId > MENU_VOTE && itemId <= MENU_VOTE + FeedFilter.Vote.values().length) {
-            more.vote = FeedFilter.Vote.values()[itemId - MENU_VOTE - 1];
-            return true;
-        }
-        if (itemId == MENU_SPOILER + 1 || itemId == MENU_SPOILER + 2) {
-            more.hideSpoilers = itemId == MENU_SPOILER + 2;
-            return true;
-        }
-        if (itemId > MENU_SCORE && itemId <= MENU_SCORE + FeedFilter.SCORES.length) {
-            more.minScore = FeedFilter.SCORES[itemId - MENU_SCORE - 1];
-            return true;
-        }
-        if (itemId > MENU_COUNT && itemId <= MENU_COUNT + FeedFilter.COUNTS.length) {
-            more.minComments = FeedFilter.COUNTS[itemId - MENU_COUNT - 1];
-            return true;
-        }
-        if (itemId == MENU_SHOW + 1 || itemId == MENU_SHOW + 2) {
-            state.savedComments = itemId == MENU_SHOW + 2;
-            if (state.savedComments) {
-                state.postType = PostType.ALL;
-                state.more.minComments = 0;
-                state.more.sites.clear();
-            }
-            return true;
-        }
-        if (ProfileSort.selectSort(itemId, state)) return true;
-        switch (itemId) {
-            case ITEM_SORT_OLDEST:
-                state.oldestFirst = !state.oldestFirst;
-                return true;
-            case ITEM_RESET:
-                state.flair = null;
-                state.dates = null;
-                state.more.reset();
-                state.activity = ActivityMode.ALL;
-                state.date = DateRange.ANY;
-                state.postType = PostType.ALL;
-                state.oldestFirst = false;
-                return true;
-            case ACT_ALL: state.activity = ActivityMode.ALL; return true;
-            case ACT_HIDDEN: state.activity = ActivityMode.HIDDEN; return true;
-            case ACT_ARCHIVE: state.activity = ActivityMode.ARCHIVE; return true;
-            case DATE_ANY: state.date = DateRange.ANY; return true;
-            case DATE_DAY: state.date = DateRange.DAY; return true;
-            case DATE_WEEK: state.date = DateRange.WEEK; return true;
-            case DATE_MONTH: state.date = DateRange.MONTH; return true;
-            case DATE_YEAR: state.date = DateRange.YEAR; return true;
-            case TYPE_ALL: state.postType = PostType.ALL; return true;
-            case TYPE_TEXT: state.postType = PostType.TEXT; return true;
-            case TYPE_IMAGE: state.postType = PostType.IMAGE; return true;
-            case TYPE_VIDEO: state.postType = PostType.VIDEO; return true;
-            case TYPE_GALLERY: state.postType = PostType.GALLERY; return true;
-            case TYPE_CROSSPOST: state.postType = PostType.CROSSPOST; return true;
-            case TYPE_LINK: state.postType = PostType.LINK; return true;
-            default:
-                return false;
-        }
+        return ProfileFilterSelection.select(itemId, state);
     }
 
     // The app persists the previous sort across restarts. Alternate from the observed request, per scope.

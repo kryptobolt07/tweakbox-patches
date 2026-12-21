@@ -39,7 +39,9 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 
-Chat search uses `ChatSearchBatch` for worker queries, `ChatEventParser` for Matrix events, `ChatResultSet` for snapshots and grouped rows, `ChatMessageRow` for binding, and `ChatSearchHeader` and `ChatSearchGeometry` for layout. Profile filters use `ActivityMatching`, `ProfileFilterRows` and `ProfileSort`. `CommentProjection` merges comment sources, `CommentMutations` sends votes and saves, and `CommentOverflow` owns the menu. `RecoverySearch` handles search replay and `ArchiveGallery` resolves gallery and inline media.
+Chat search uses `ChatSearchBatch` for worker queries, `ChatEventParser` for Matrix events, `ChatResultSet` for snapshots and grouped rows, `ChatMessageRow` for binding, and `ChatSearchHeader` and `ChatSearchGeometry` for layout. `ChatSearchSelection` governs tab choices and `ChatSearchCoverage` manages backfill demand. The overlay uses `ChatSearchPanel`, `ChatSearchStatus`, `ChatMatchBar`, `ChatSearchKeyboard` and `ChatSearchDestination`.
+
+Profile filters use `ActivityMatching`, `ProfileFilterRows`, `ProfileTabMenus`, `ProfileFilterSelection` and `ProfileSort`. `CommentEnrichment` gathers context and `CommentCardModel` carries the rendered values. `CommentProjection` merges comment sources, `CommentMutations` sends votes and saves, and `CommentOverflow` owns the menu. `RecoverySearch` handles search replay and `ArchiveGallery` resolves gallery and inline media.
 
 The recovery hooks separate `FilterPillFace.kt`, `FilterScrollStrip.kt`, `FilterBarChrome.kt`, `HistoryScreen.kt`, `CommentActionBar.kt` and `CommentShareSheet.kt` from their installation entry points.
 
