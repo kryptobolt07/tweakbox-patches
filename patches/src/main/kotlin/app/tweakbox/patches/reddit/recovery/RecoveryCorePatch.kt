@@ -44,10 +44,16 @@ internal val recoveryCorePatch = patch {
     }
 }
 
+internal val historyScreenPatch = patch {
+    extendWith("extensions/reddit.mpe")
+    dependsOn(tweakboxSettingsPatch)
+    execute { wireHistoryPinnedScreen() }
+}
+
 /** Shared own-profile tab hooks used by personal lists and profile/Search tab customization. */
 internal val profileTabsCorePatch = patch {
     extendWith("extensions/reddit.mpe")
-    dependsOn(recoveryCorePatch)
+    dependsOn(recoveryCorePatch, historyScreenPatch)
 
     execute {
         installOwnProfileTabs()

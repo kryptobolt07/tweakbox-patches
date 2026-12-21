@@ -142,7 +142,7 @@ A signal belongs to the requested object. Check each supported union at its defi
 
 | Fingerprint | Source | Extension calls |
 |---|---|---|
-| `ApolloControlGetOrCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/NetworkPatch.kt:155` | `TweakboxNetwork.effectiveFetchPolicy(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
+| `ApolloControlGetOrCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/NetworkPatch.kt:164` | `TweakboxNetwork.effectiveFetchPolicy(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
 | `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:47` | `SignedOutCommunity.created(Ljava/lang/Object;Landroid/os/Bundle;)V` |
 | `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:71` | — |
 | `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:72` | `SignedOutCommunity.skipVisitNotice(Ljava/lang/Object;Ljava/lang/Object;Z)Z` |

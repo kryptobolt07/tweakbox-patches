@@ -27,7 +27,7 @@ public final class OwnProfileLists {
     public static final String PANE_UPVOTED = "profile_upvoted";
     public static final String PANE_DOWNVOTED = "profile_downvoted";
 
-    private static final String PANE_HISTORY = "profile_history";
+    static final String PANE_HISTORY = "profile_history";
 
     public static final String ARG_SORT = "tweakbox_history_sort";
     /** Marks the History page as opened by the profile's own tab, whatever Reddit's server flag says. */
@@ -43,6 +43,9 @@ public final class OwnProfileLists {
 
     /** Data sources of History pages opened by the profile's own tab. */
     private static final Set<Object> TAB_SOURCES =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final String ARG_STANDALONE = "tweakbox_history_standalone";
+    private static final Set<Object> STANDALONE_SOURCES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private OwnProfileLists() {}
@@ -136,12 +139,21 @@ public final class OwnProfileLists {
      * Reddit's page asks its server flag instead, and with that off draws the toolbar it has when opened on its own.
      */
     public static Object createPinnedScreen(String paneName) {
+        return createScreen(paneName, false);
+    }
+
+    static Object createStandalone(String paneName) {
+        return createScreen(paneName, true);
+    }
+
+    private static Object createScreen(String paneName, boolean standalone) {
         try {
             final String sortName = sortForPane(paneName);
             if (sortName == null && !PANE_HISTORY.equals(paneName)) return null;
             final Bundle args = new Bundle();
             if (sortName != null) args.putString(ARG_SORT, sortName);
-            else args.putBoolean(ARG_TAB, true);
+            else if (!standalone) args.putBoolean(ARG_TAB, true);
+            if (standalone) args.putBoolean(ARG_STANDALONE, true);
             return newHistoryScreen(args);
         } catch (RuntimeException | LinkageError failure) {
             Log.w(TAG, "Failed to create pinned profile tab screen", failure);
@@ -163,6 +175,11 @@ public final class OwnProfileLists {
         return pinnedSortOfScreen(screen) != null;
     }
 
+    private static boolean isStandaloneScreen(Object screen) {
+        final Bundle args = screen == null ? null : screenArgs(screen);
+        return args != null && args.getBoolean(ARG_STANDALONE);
+    }
+
     private static boolean isTabScreen(Object screen) {
         try {
             final Bundle args = screen == null ? null : screenArgs(screen);
@@ -173,12 +190,36 @@ public final class OwnProfileLists {
     }
 
     /** True for a History page inside a profile, which has no toolbar of its own. */
-    public static boolean isTab(Object screen) {
-        return isPinnedScreen(screen) || isTabScreen(screen);
+    public static boolean skipToolbar(Object screen, boolean nativeSkip) {
+        try {
+            return hideToolbar(isStandaloneScreen(screen), isPinnedScreen(screen) || isTabScreen(screen), nativeSkip);
+        } catch (RuntimeException | LinkageError failure) {
+            Log.w(TAG, "Could not resolve History toolbar", failure);
+            return nativeSkip;
+        }
+    }
+
+    static boolean hideToolbar(boolean standalone, boolean embedded, boolean nativeSkip) {
+        return !standalone && (embedded || nativeSkip);
+    }
+
+    public static kotlin.jvm.functions.Function2<Object, Integer, Object> pinnedTitle(Object screen) {
+        final String sort = pinnedSortOfScreen(screen);
+        if (sort == null) return null;
+        final String title = label("search_" + sort.toLowerCase(java.util.Locale.ROOT),
+                sort.substring(0, 1) + sort.substring(1).toLowerCase(java.util.Locale.ROOT));
+        return (composer, flags) -> {
+            drawTitle(title, composer);
+            return RedditCompose.unit();
+        };
+    }
+
+    private static void drawTitle(String title, Object composer) {
     }
 
     /** Whether History's rows start as in Reddit's own tab: a menu beside the buttons, then its privacy note. */
     public static boolean startsAsTab(Object dataSource) {
+        if (STANDALONE_SOURCES.contains(dataSource)) return false;
         return TAB_SOURCES.contains(dataSource) || tabFlag(dataSource);
     }
 
@@ -205,6 +246,7 @@ public final class OwnProfileLists {
         try {
             bindDataSourceWithSort(dataSource, pinnedSortOfScreen(screen));
             if (dataSource != null && isTabScreen(screen)) TAB_SOURCES.add(dataSource);
+            if (dataSource != null && isStandaloneScreen(screen)) STANDALONE_SOURCES.add(dataSource);
         } catch (RuntimeException | LinkageError failure) {
             Log.w(TAG, "Failed to bind pinned data source", failure);
         }
@@ -220,21 +262,22 @@ public final class OwnProfileLists {
 
     /** Pinned tabs keep Reddit's sort header when Extra post filters is on: its tap opens the filter sheet. */
     public static boolean skipsHeaders(Object dataSource) {
-        return isPinnedDataSource(dataSource) && !FilterPills.enabled();
+        return isPinnedDataSource(dataSource) && !STANDALONE_SOURCES.contains(dataSource) && !FilterPills.enabled();
     }
 
     public static boolean skipsHeadersOnScreen(Object screen) {
-        return isPinnedScreen(screen) && !FilterPills.enabled();
+        return isPinnedScreen(screen) && !isStandaloneScreen(screen) && !FilterPills.enabled();
     }
 
     /**
-     * Number of non-post header elements a pinned screen keeps (0 when headers are hidden, 1 when the Feed Options
-     * pill header is shown without the History visibility banner), 2 for our History tab, or -1 for Reddit's own page.
+     * Number of non-post header elements a pinned screen keeps: 1 when the sort header is shown (standalone always,
+     * profile tabs when Extra post filters is on) without the History visibility banner, 2 for our History tab, or -1
+     * for Reddit's own page.
      */
     public static int expectedHeaderCount(Object screen) {
         if (isTabScreen(screen)) return 2;
         if (!isPinnedScreen(screen)) return -1;
-        return FilterPills.enabled() ? 1 : 0;
+        return FilterPills.enabled() || isStandaloneScreen(screen) ? 1 : 0;
     }
 
     static void bindSortProviderWithSort(Object sortProvider, String sortName) {
@@ -260,6 +303,7 @@ public final class OwnProfileLists {
     static void clearBindingsForTest() {
         SORT_PROVIDERS.clear();
         DATA_SOURCES.clear();
+        STANDALONE_SOURCES.clear();
     }
 
     private static String label(String suffix, String fallback) {

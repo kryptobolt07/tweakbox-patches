@@ -14,6 +14,21 @@ import java.util.List;
 
 public class OwnProfileListsTest {
 
+    @Test public void dockListsKeepBackAndProfileTabsNeverDuplicateIt() {
+        for (boolean nativeSkip : new boolean[]{false, true}) {
+            assertFalse(OwnProfileLists.hideToolbar(true, true, nativeSkip));
+            assertFalse(OwnProfileLists.hideToolbar(true, false, nativeSkip));
+            assertTrue(OwnProfileLists.hideToolbar(false, true, nativeSkip));
+            assertEquals(nativeSkip, OwnProfileLists.hideToolbar(false, false, nativeSkip));
+        }
+        for (String list : Arrays.asList("Hidden", "Upvoted", "Downvoted")) {
+            assertEquals(list.toUpperCase(java.util.Locale.ROOT),
+                    OwnProfileLists.sortForPane(DockShortcuts.pinnedPane(list)));
+        }
+        assertEquals("profile_history", DockShortcuts.pinnedPane("History"));
+        assertNull(DockShortcuts.pinnedPane("Saved"));
+    }
+
     @After
     public void tearDown() {
         OwnProfileLists.clearBindingsForTest();
