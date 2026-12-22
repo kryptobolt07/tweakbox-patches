@@ -471,6 +471,7 @@ final class ChatCache {
                             msg.cached = new ChatSearchIndex.Cached(stream == null || stream.isEmpty() ? null : stream,
                                     cursor.getLong(11), edition == null ? null : edition.edit,
                                     edition == null ? 0 : edition.edited);
+                            msg.thread = msg.cached.stream;
                         }
                     } else blocked.add(key);
                 }
@@ -545,11 +546,13 @@ final class ChatCache {
                 String sender = !ChatNames.weak(live.sender) || existing == null
                         ? names.label(senderId, live.sender) : existing.sender;
                 boolean pinned = pinnedKeys.contains(key) || (existing != null && existing.pinned);
-                byKey.put(key, new ChatSearchIndex.Message(
+                ChatSearchIndex.Message shown = new ChatSearchIndex.Message(
                         live.id, senderId, sender, live.timestamp,
                         existing != null && existing.isMedia() && !live.media.isEmpty()
                                 ? ChatMediaRows.overlay(live.body, existing.body) : live.body,
-                        avatar, onlyRoomId, title, live.media, mediaUrl, mediaWidth, mediaHeight, pinned));
+                        avatar, onlyRoomId, title, live.media, mediaUrl, mediaWidth, mediaHeight, pinned);
+                if (existing != null) shown.thread = existing.thread;
+                byKey.put(key, shown);
             }
         }
 

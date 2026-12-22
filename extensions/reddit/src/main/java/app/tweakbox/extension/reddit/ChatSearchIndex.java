@@ -29,6 +29,8 @@ final class ChatSearchIndex {
     final List<Message> messages;
     final Map<String, List<Message>> byRoom = new HashMap<>();
     private final Map<String, List<SenderOption>> sendersByRoom = new HashMap<>();
+    private final Map<String, Message> besideMedia = new HashMap<>();
+    private final Map<String, List<Message>> mediaBeside = new HashMap<>();
     private String lastPlainQuery;
     private List<Match> lastPlainMatches;
 
@@ -113,7 +115,26 @@ final class ChatSearchIndex {
             ids.add(m.id);
             byRoom.computeIfAbsent(m.roomId, ignored -> new ArrayList<>()).add(m);
         }
+        for (List<Message> rows : byRoom.values()) {
+            Map<String, Message> pairs = ChatMediaText.pair(rows);
+            if (pairs.isEmpty()) continue;
+            besideMedia.putAll(pairs);
+            for (Message row : rows) {
+                Message text = pairs.get(row.id);
+                if (text != null) mediaBeside.computeIfAbsent(text.id, ignored -> new ArrayList<>()).add(row);
+            }
+        }
         buildSenders(sorted, currentUserId);
+    }
+
+    /** The words to show with a picture, or an empty string. */
+    String mediaText(Message picture) {
+        return ChatMediaText.of(picture, besideMedia.get(picture.id));
+    }
+
+    /** Pictures that this message is shown with. */
+    List<Message> mediaWith(Message text) {
+        return mediaBeside.getOrDefault(text.id, Collections.emptyList());
     }
 
     private void buildSenders(List<Message> sorted, String currentUserId) {
@@ -286,6 +307,8 @@ final class ChatSearchIndex {
         final List<ChatQuery.LinkHit> links;
         final boolean pinned;
         boolean threadRoot;
+        /** First message of the thread this is a reply in. Null in the main stream or when unknown. */
+        String thread;
         /** The sender deleted their account. */
         boolean gone;
         /** Where Reddit's cache has this message. Null for messages from anywhere else. */
@@ -343,6 +366,7 @@ final class ChatSearchIndex {
             links = row.links;
             pinned = row.pinned;
             threadRoot = row.threadRoot;
+            thread = row.thread;
         }
 
         /** Names arrive after messages do, so they are applied when results are published. */

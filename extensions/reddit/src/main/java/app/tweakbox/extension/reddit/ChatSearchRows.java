@@ -137,11 +137,12 @@ final class ChatSearchRows extends BaseAdapter {
         }
 
         /** Media in the same two columns as Reddit Search, under one divider per day like Messages. */
-        static List<Item> media(List<ChatSearchIndex.Match> matches, int labels) {
+        static List<Item> media(List<ChatSearchIndex.Match> matches, int labels,
+                                java.util.function.Function<ChatSearchIndex.Message, String> text) {
             List<Item> out = new ArrayList<>();
             java.util.function.ToIntFunction<ChatSearchIndex.Match> labelDp = match ->
                     (ChatMediaRows.sender(labels) ? 32 : 0)
-                    + (ChatMediaRows.message(labels) && !ChatMediaRows.message(match.message.body).isEmpty() ? 46 : 0);
+                    + (ChatMediaRows.message(labels) && !text.apply(match.message).isEmpty() ? 46 : 0);
             Calendar calendar = Calendar.getInstance();
             int start = 0;
             long day = -1;
@@ -379,7 +380,8 @@ final class ChatSearchRows extends BaseAdapter {
             }
             case TYPE_MEDIA_ROW: {
                 ChatMediaGrid row = recycled == null
-                        ? new ChatMediaGrid(context, session, callback, this::formatDay, this::mediaIdentity)
+                        ? new ChatMediaGrid(context, session, callback, this::formatDay, this::mediaIdentity,
+                                this::mediaText)
                         : (ChatMediaGrid) recycled;
                 row.bind(item.mediaRow);
                 return row;
@@ -430,6 +432,10 @@ final class ChatSearchRows extends BaseAdapter {
         ChatPeople.Member room = message.roomId == null ? null : roomById.get(message.roomId);
         return ChatMediaRows.resolveIdentity(message, room, currentUserId, mode,
                 ChatPreview.author(context, message), senderAvatar(message));
+    }
+
+    private String mediaText(ChatSearchIndex.Message message) {
+        return cache == null ? ChatMediaText.of(message, null) : cache.index.mediaText(message);
     }
 
     String senderAvatar(ChatSearchIndex.Message message) {

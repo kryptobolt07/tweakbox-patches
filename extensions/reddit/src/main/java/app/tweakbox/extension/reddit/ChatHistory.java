@@ -359,6 +359,7 @@ final class ChatHistory {
                 body.body, portrait, row.roomId, row.roomName, body.media, body.mediaUrl, body.mediaWidth,
                 body.mediaHeight, pinned);
         result.threadRoot = thread;
+        result.thread = row.thread;
         result.gone = row.gone;
         return result;
     }

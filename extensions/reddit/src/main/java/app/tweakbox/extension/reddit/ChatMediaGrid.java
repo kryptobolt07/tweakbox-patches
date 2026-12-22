@@ -29,6 +29,7 @@ final class ChatMediaGrid extends ViewGroup {
     private final ChatSearchRows.Callback callback;
     private final LongFunction<String> date;
     private final Function<ChatSearchIndex.Message, ChatMediaRows.Identity> identity;
+    private final Function<ChatSearchIndex.Message, String> text;
     private final int gutter, rowGap, minWide, labels, place, quality;
     private final int[] heights = new int[ChatMediaRows.BATCH], tops = new int[ChatMediaRows.BATCH];
     private final boolean[] first = new boolean[ChatMediaRows.BATCH];
@@ -36,12 +37,14 @@ final class ChatMediaGrid extends ViewGroup {
     private boolean wide;
 
     ChatMediaGrid(Context context, Object session, ChatSearchRows.Callback callback,
-                  LongFunction<String> date, Function<ChatSearchIndex.Message, ChatMediaRows.Identity> identity) {
+                  LongFunction<String> date, Function<ChatSearchIndex.Message, ChatMediaRows.Identity> identity,
+                  Function<ChatSearchIndex.Message, String> text) {
         super(context);
         this.session = session;
         this.callback = callback;
         this.date = date;
         this.identity = identity;
+        this.text = text;
         gutter = dp(context, ChatMediaRows.GUTTER_DP);
         rowGap = dp(context, ChatMediaRows.ROW_GAP_DP);
         minWide = dp(context, ChatMediaRows.MIN_WIDE_DP);
@@ -103,7 +106,7 @@ final class ChatMediaGrid extends ViewGroup {
         final FrameLayout photo;
         final ChatSkeletons.MediaImageView image;
         final GradientDrawable surface, border = new GradientDrawable();
-        final TextView badge;
+        final TextView badge, sent;
         LinearLayout byline;
         ChatAvatarView avatar;
         TextView name, sender, message;
@@ -136,7 +139,6 @@ final class ChatMediaGrid extends ViewGroup {
                 sender.setTextColor(color(c, "rdt_meta_text_color"));
                 sender.setSingleLine();
                 sender.setEllipsize(TextUtils.TruncateAt.END);
-                sender.setCompoundDrawablePadding(dp(c, 4));
                 LinearLayout names = new LinearLayout(c);
                 names.setOrientation(VERTICAL);
                 names.setPaddingRelative(dp(c, 6), 0, 0, 0);
@@ -169,18 +171,8 @@ final class ChatMediaGrid extends ViewGroup {
                 if (w != mw || h != mh) requestLayout();
             });
             photo.addView(image, -1, -1);
-            badge = text(c, "Meta");
-            badge.setTextColor(Color.WHITE);
-            badge.setTypeface(badge.getTypeface(), Typeface.BOLD);
-            GradientDrawable pill = new GradientDrawable();
-            pill.setColor(Color.argb(184, 0, 0, 0));
-            pill.setCornerRadius(dp(c, 4));
-            badge.setBackground(pill);
-            badge.setPadding(dp(c, 5), dp(c, 1), dp(c, 5), dp(c, 1));
-            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
-            int inset = dp(c, 6);
-            bp.setMargins(inset, inset, inset, inset);
-            photo.addView(badge, bp);
+            badge = overlay(c, Gravity.BOTTOM | Gravity.END, 4);
+            sent = ChatMediaRows.sender(labels) ? sentBadge(c) : null;
             addView(photo, new LayoutParams(-1, 1));
             if (!ChatMediaRows.nameAbove(place)) add(byline, 6, 0);
             if (!ChatMediaRows.messageAbove(place)) add(message, 6, 0);
@@ -192,20 +184,41 @@ final class ChatMediaGrid extends ViewGroup {
             addView(label, new LayoutParams(-1, -2));
         }
 
-        /** Second line of the name: who sent it in a group, and an arrow with "You" on what this account sent. */
+        private TextView overlay(Context c, int gravity, int radiusDp) {
+            TextView label = text(c, "Meta");
+            label.setTextColor(Color.WHITE);
+            label.setTypeface(label.getTypeface(), Typeface.BOLD);
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(Color.argb(184, 0, 0, 0));
+            pill.setCornerRadius(dp(c, radiusDp));
+            label.setBackground(pill);
+            label.setPadding(dp(c, 5), dp(c, 1), dp(c, 5), dp(c, 1));
+            FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-2, -2, gravity);
+            int inset = dp(c, 6);
+            at.setMargins(inset, inset, inset, inset);
+            photo.addView(label, at);
+            return label;
+        }
+
+        /** On the picture itself, so what this account sent stands out while scrolling, like its own side of a chat. */
+        private TextView sentBadge(Context c) {
+            TextView label = overlay(c, Gravity.TOP | Gravity.END, 12);
+            label.setText(string(c, "you"));
+            Drawable arrow = c.getDrawable(icon(c, "icon_send_fill")).mutate();
+            arrow.setTint(ChatSearchUi.accent(c));
+            int size = dp(c, 12);
+            arrow.setBounds(0, 0, size, size);
+            label.setCompoundDrawablesRelative(arrow, null, null, null);
+            label.setCompoundDrawablePadding(dp(c, 4));
+            label.setPaddingRelative(dp(c, 7), dp(c, 3), dp(c, 8), dp(c, 3));
+            return label;
+        }
+
+        /** Who sent it is a second line under a group's name, or the badge on what this account sent. */
         private void bindSender(Context c, ChatMediaRows.Identity who) {
-            boolean shown = who.sent || !who.sender.isEmpty();
-            sender.setVisibility(shown ? VISIBLE : GONE);
-            if (!shown) return;
-            sender.setText(who.sent ? c.getString(string(c, "you")) : ChatPreview.name(c, who.sender, who.senderGone));
-            Drawable arrow = null;
-            if (who.sent) {
-                arrow = c.getDrawable(icon(c, "icon_send_fill")).mutate();
-                arrow.setTint(sender.getCurrentTextColor());
-                int size = dp(c, 12);
-                arrow.setBounds(0, 0, size, size);
-            }
-            sender.setCompoundDrawablesRelative(arrow, null, null, null);
+            sent.setVisibility(who.sent ? VISIBLE : GONE);
+            sender.setVisibility(who.sender.isEmpty() ? GONE : VISIBLE);
+            if (!who.sender.isEmpty()) sender.setText(ChatPreview.name(c, who.sender, who.senderGone));
         }
 
         void resolveMediaSize() {
@@ -226,7 +239,7 @@ final class ChatMediaGrid extends ViewGroup {
             Context c = getContext();
             ChatMediaRows.Identity who = identity.apply(m);
             CharSequence displayName = ChatPreview.name(c, who.name, who.gone);
-            String caption = ChatMediaRows.message(m.body);
+            String caption = text.apply(m);
             if (name != null) {
                 name.setText(displayName);
                 bindSender(c, who);
