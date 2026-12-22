@@ -1,7 +1,7 @@
 # Reddit — Chat Search verification
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-20`
+- **Updated:** `2026-12-22`
 - **Verified:** `2026.50.0`
 - **Summary:** Acceptance expectations (X1–X14), standing checks (S1–S8), offline fixtures, and run-ID verification log.
 
@@ -39,6 +39,7 @@
 
 ## Verification record
 
+- 2026-12-22 · I39, I40 · API 35. 2026.50.0 `20261222-211834-DrBQRM` and `20261222-212257-kTmJWe`: size, colour and spacing match Reddit's search Media tab for "food", light and dark, in all three positions. Tapping the picture opened its message. The arrow, a long group name and a group sender's line were judged in a throwaway build that repeated the account's one picture. Both 2026.49.0 builds patch, pass `verify-classes.sh` and hold the same fonts and icon, but were not looked at on a device. A real sent picture and a sent GIF wait for the phone.
 - 2026-12-22 · I38, I39 · API 35. 2026.50.0 `20261222-142010-mrMPIZ`: the one picture showed the text sent before it in all three positions, light and dark. Nothing, Message and Name each showed only their part. Searching a word of it listed the picture in Media and only the text in Messages. The badge was judged on 2026.49.0 in a throwaway build that marked copies of that picture as sent. A real sent picture, a sent GIF and a full gallery wait for the phone.
 
 - 2026-12-21 · I10, I22, I24, I34, I35, settings search · API 35, 2026.50.0 `20261221-013730-pM3Nq4`; 2026.49.0 (2649001) validated without installing. Media showed a day divider with the sender above the picture and no per-picture date. In the native Chats list, a chat marked unread here showed the bold name and preview, Reddit's dot and the edge bar with Bar and dot chosen. An earlier build put the bold hook in the peek branch because the bar hook shifted indices. Hooks are now inserted later point first. Typing "privacy" and "media" found rows by section and page. A mixed gallery (tall, wide, many pictures), the sticky media day heading, the None and Dot marks, and bold off remain unchecked: the emulator account has one picture.

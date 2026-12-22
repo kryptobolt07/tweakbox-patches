@@ -483,7 +483,7 @@ final class DetailedCommentView extends LinearLayout {
         fontsLoaded = true;
     }
 
-    private static Typeface loadFont(Context context, String name, Typeface fallback) {
+    static Typeface loadFont(Context context, String name, Typeface fallback) {
         try {
             int id = context.getResources().getIdentifier(name, "font", context.getPackageName());
             if (id != 0) {
