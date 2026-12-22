@@ -1,3 +1,9 @@
+## [1.8.1-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.1-dev.1...v1.8.1-dev.2) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* open posts in withheld mature communities signed out without the age prompt ([2c26992](https://github.com/kryptobolt07/tweakbox-patches/commit/2c26992e98d203e6936ef252f145994e3ccd0069))
+
 ## [1.8.1-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.0...v1.8.1-dev.1) (2026-12-22)
 
 ### 🐛 Bug Fixes
