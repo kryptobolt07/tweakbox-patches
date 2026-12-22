@@ -446,7 +446,22 @@ private fun hookDetailedCardReplacement(method: app.morphe.patcher.util.proxy.mu
     val ifEqzIdx = moveResultIdx + 1
     require(insns[ifEqzIdx].opcode == Opcode.IF_EQZ)
     val skipBodyIdx = targetIndexOf(offsets, ifEqzIdx, insns[ifEqzIdx] as OffsetInstruction)
-    val endRestartIdx = (skipBodyIdx + 1 until insns.size).first { insns[it].opcode == Opcode.INVOKE_VIRTUAL }
+    // The skip branch may first settle registers that the shared ending reads. Our exit repeats those moves and then
+    // passes over the skip itself, which Compose refuses once something has been drawn.
+    val skipCallIdx = (skipBodyIdx until insns.size).first { insns[it].opcode == Opcode.INVOKE_VIRTUAL }
+    val settle = insns.subList(skipBodyIdx, skipCallIdx).joinToString("\n") {
+        require(it.opcode == Opcode.MOVE_OBJECT || it.opcode == Opcode.MOVE_OBJECT_FROM16) {
+            "Unexpected ${it.opcode} before the comment section's skip"
+        }
+        it as TwoRegisterInstruction
+        "move-object/from16 v${it.registerA}, v${it.registerB}"
+    }
+    val skipCall = (insns[skipCallIdx] as ReferenceInstruction).reference as MethodReference
+    require(skipCall.parameterTypes.isEmpty() && skipCall.returnType == "V") { "Comment section skip moved" }
+    val endRestartIdx = (skipCallIdx + 1 until insns.size).first { insns[it].opcode == Opcode.INVOKE_VIRTUAL }
+    require(((insns[endRestartIdx] as ReferenceInstruction).reference as MethodReference).returnType != "V") {
+        "Comment section ending moved"
+    }
 
     val composerReg = insns[a0Idx].registersUsed[0]
     val boolReg = (insns[moveResultIdx] as OneRegisterInstruction).registerA
@@ -467,6 +482,7 @@ private fun hookDetailedCardReplacement(method: app.morphe.patcher.util.proxy.mu
             invoke-static {v$thisReg, v$eventsReg, v$composerReg}, $DETAILED->render(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Z
             move-result v$boolReg
             if-eqz v$boolReg, :tbx_native_comment
+            $settle
             goto/16 :tbx_comment_end
             :tbx_native_comment
         """.trimIndent(),

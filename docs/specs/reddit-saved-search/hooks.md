@@ -20,10 +20,10 @@
 | `ComposeTextFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentActionBar.kt:40` | returns `V` |
 | `clickable` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentActionBar.kt:247` | — |
 | `sharedCommentCtor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentActionBar.kt:526` | `class(Lcom/reddit/sharing/custom/ShareableData$ShareableCommentData;)`, `name(<init>)` |
-| `ShareActionSheetFactoryFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:24` | — |
-| `ShareSheetButtonsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:32` | `field(Lcom/reddit/sharing/custom/ShareableData;)`, `field(Lcom/reddit/sharing/ShareSheetBrandingV1Variant;)`, `field(Ljava/lang/Boolean;:TRUE)`, `field(Ljava/lang/Boolean;:FALSE)`; returns `Ljava/util/List;` |
-| `ShareCommentHandlerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:45` | `class(Lcom/reddit/comments/events/handler/OnClickShareCommentEventHandler$handle$2$2;)`, `name(invokeSuspend)` |
-| `handler` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:95` | returns `Ljava/lang/Object;` |
+| `ShareActionSheetFactoryFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:25` | — |
+| `ShareSheetButtonsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:33` | `field(Lcom/reddit/sharing/custom/ShareableData;)`, `field(Lcom/reddit/sharing/ShareSheetBrandingV1Variant;)`, `field(Ljava/lang/Boolean;:TRUE)`, `field(Ljava/lang/Boolean;:FALSE)`; returns `Ljava/util/List;` |
+| `ShareCommentHandlerFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:46` | `class(Lcom/reddit/comments/events/handler/OnClickShareCommentEventHandler$handle$2$2;)`, `name(invokeSuspend)` |
+| `handler` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:100` | returns `Ljava/lang/Object;` |
 | `UpdateCommentVoteStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/DetailedComments.kt:35` | `name(name)`, `string("UpdateCommentVoteState")`; returns `Ljava/lang/String;` |
 | `UpdateCommentSaveStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/DetailedComments.kt:42` | `name(name)`, `string("UpdateCommentSaveState")`; returns `Ljava/lang/String;` |
 | `state` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/DetailedComments.kt:52` | `name(setValue)`; returns `V` |
@@ -172,8 +172,8 @@
 
 | Fingerprint | Source | Extension calls |
 |---|---|---|
-| `ShareSheetButtonsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:75` | — |
-| `handler` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:104` | — |
+| `ShareSheetButtonsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:79` | — |
+| `handler` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/CommentShareSheet.kt:109` | — |
 | `CommentStatsRowFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/DetailedComments.kt:419` | `DetailedComments.statsRowOf(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
 | `FeedOptionsPillFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterPillFace.kt:118` | — |
 | `FeedOptionsPillFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterPillFace.kt:123` | — |

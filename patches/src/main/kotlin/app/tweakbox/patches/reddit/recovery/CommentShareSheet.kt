@@ -7,6 +7,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructionsWithLa
 import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.opcode
+import app.morphe.patcher.util.p0Register
 import app.morphe.patcher.util.registersUsed
 import app.tweakbox.patches.reddit.settings.kotlinUnitField
 import com.android.tools.smali.dexlib2.Opcode
@@ -64,9 +65,12 @@ internal fun hookShareSave() {
     val store = (slots.index until insns.size).first {
         insns[it].opcode == Opcode.APUT_OBJECT && insns[it].registersUsed.let { used -> used[0] == saved && used[1] == array }
     }
-    val args = (dataRead.instruction as TwoRegisterInstruction).registerB
-    val data = (dataRead.instruction as ReferenceInstruction).reference
-    require(saved < 16 && args < 16) { "Share sheet registers moved" }
+    val data = (dataRead.instruction as ReferenceInstruction).reference as FieldReference
+    // Reddit may reuse the register it read the arguments into, so start from the sheet object. Nothing overwrites that.
+    val sheetArgs = sheet.classDef.instanceFields.single { it.type == data.definingClass }
+    val self = sheet.method.p0Register
+    require(insns.none { it.opcode.setsRegister() && it.registersUsed.firstOrNull() == self }) { "Share sheet object moved" }
+    require(saved < 16 && array < 16) { "Share sheet registers moved" }
     // Branches land on the array's size, so run between the size and the array and put the size back.
     val size = insns[slots.index - 1]
     require(size is NarrowLiteralInstruction && (size as OneRegisterInstruction).registerA == array) {
@@ -75,7 +79,9 @@ internal fun hookShareSave() {
     sheet.method.addInstructionsWithLabels(
         slots.index,
         """
-            iget-object v$array, v$args, $data
+            move-object/from16 v$array, v$self
+            iget-object v$array, v$array, $sheetArgs
+            iget-object v$array, v$array, $data
             invoke-static/range {v$array .. v$array}, $DETAILED->shareSaveButton(Ljava/lang/Object;)I
             move-result v$array
             if-eqz v$array, :tbx_slot_ready
@@ -90,7 +96,6 @@ internal fun hookShareSave() {
     require(store > slots.index) { "Share save slot moved" }
 
     val unit = kotlinUnitField()
-    val dataField = data as FieldReference
     for ((button, saving) in listOf(save to 1, unsave to 0)) {
         val handler = Fingerprint(
             parameters = listOf(button.type, "Lkotlin/coroutines/jvm/internal/ContinuationImpl;"),
@@ -100,11 +105,11 @@ internal fun hookShareSave() {
                     (if (saving == 1) "handleSave" else "handleUnsave") + "\$1;",
             )),
         ).match()
-        val sheetArgs = handler.classDef.instanceFields.single { it.type == dataField.definingClass }
+        val handlerArgs = handler.classDef.instanceFields.single { it.type == data.definingClass }
         handler.method.addInstructionsWithLabels(
             0,
             """
-                iget-object v0, p0, $sheetArgs
+                iget-object v0, p0, $handlerArgs
                 iget-object v0, v0, $data
                 const/4 v1, 0x$saving
                 invoke-static {v0, v1}, $DETAILED->shareSaveTapped(Ljava/lang/Object;Z)Z
