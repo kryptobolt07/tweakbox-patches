@@ -134,24 +134,24 @@ A signal belongs to the requested object. Check each supported union at its defi
 | `PostDetailScreenArgumentsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:78` | `name(toString)`, `string("PostDetailScreenArguments(analyticsScreenData=")`, `string(", linkKindWithId=")` |
 | `CommentComposerUiStateFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:84` | `name(toString)`, `string("CommentComposerElementUiState(isLocked=")`, `string(", promotedComposerDisabled=")` |
 | `CommentComposerParamsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/Fingerprints.kt:90` | `name(toString)`, `string("CommentComposerParams(subredditId=")`, `string(", postId=")` |
-| `paramsField` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:169` | `class(Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;)`, `name(<init>)` |
-| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:180` | `call(<init>)` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:216` | — |
+| `paramsField` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:170` | `class(Lcom/reddit/comments/elements/composer/CommentComposerElementViewModel;)`, `name(<init>)` |
+| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:181` | `call(<init>)` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:217` | — |
 
 ### Hooks & extension bridges (from Kotlin)
 
 | Fingerprint | Source | Extension calls |
 |---|---|---|
-| `ApolloControlGetOrCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/NetworkPatch.kt:164` | `TweakboxNetwork.effectiveFetchPolicy(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
+| `ApolloControlGetOrCreateCallFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/network/NetworkPatch.kt:166` | `TweakboxNetwork.effectiveFetchPolicy(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object` |
 | `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:47` | `SignedOutCommunity.created(Ljava/lang/Object;Landroid/os/Bundle;)V` |
 | `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:71` | — |
 | `CommunityVisitWarningFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/CommunityScreen.kt:72` | `SignedOutCommunity.skipVisitNotice(Ljava/lang/Object;Ljava/lang/Object;Z)Z` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:58` | `SignedOutProfile.created(Ljava/lang/Object;Landroid/os/Bundle;)V` |
-| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:74` | `SignedOutSession.skipsCache(Ljava/lang/Object;)Z` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:100` | `SignedOutSession.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:105` | `SignedOutSession.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
-| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:152` | `SignedOutSession.hidesMatureBanner(Ljava/lang/Object;)Z` |
-| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:194` | `SignedOutSession.replyBarNotice(Ljava/lang/Object;)Ljava/lang/String` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:59` | `SignedOutProfile.created(Ljava/lang/Object;Landroid/os/Bundle;)V` |
+| `UpdateCachedLinkFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:75` | `SignedOutSession.skipsCache(Ljava/lang/Object;)Z` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:101` | `SignedOutSession.onScreenAttached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `match` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:106` | `SignedOutSession.onScreenDetached(Ljava/lang/Object;Landroid/view/View;)V` |
+| `PostDetailMatureInputFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:153` | `SignedOutSession.hidesMatureBanner(Ljava/lang/Object;)Z` |
+| `build` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/signedout/SignedOutPatch.kt:195` | `SignedOutSession.replyBarNotice(Ljava/lang/Object;)Ljava/lang/String` |
 <!-- code-ref:end -->
 
 ## Expectations

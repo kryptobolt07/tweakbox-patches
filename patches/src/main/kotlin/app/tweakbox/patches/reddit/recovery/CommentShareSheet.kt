@@ -8,6 +8,7 @@ import app.morphe.patcher.extensions.InstructionExtensions.instructions
 import app.morphe.patcher.fieldAccess
 import app.morphe.patcher.opcode
 import app.morphe.patcher.util.registersUsed
+import app.tweakbox.patches.reddit.settings.kotlinUnitField
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.NarrowLiteralInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
@@ -88,6 +89,7 @@ internal fun hookShareSave() {
     )
     require(store > slots.index) { "Share save slot moved" }
 
+    val unit = kotlinUnitField()
     val dataField = data as FieldReference
     for ((button, saving) in listOf(save to 1, unsave to 0)) {
         val handler = Fingerprint(
@@ -108,7 +110,7 @@ internal fun hookShareSave() {
                 invoke-static {v0, v1}, $DETAILED->shareSaveTapped(Ljava/lang/Object;Z)Z
                 move-result v0
                 if-eqz v0, :tbx_reddit_save
-                sget-object v0, Lkotlin/Unit;->a:Lkotlin/Unit;
+                sget-object v0, $unit
                 return-object v0
                 :tbx_reddit_save
                 nop

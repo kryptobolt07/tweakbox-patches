@@ -16,6 +16,7 @@ import app.tweakbox.patches.reddit.network.enableInterceptor
 import app.tweakbox.patches.reddit.network.redditNetworkPatch
 import app.tweakbox.patches.reddit.settings.tweakboxSettingsPatch
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
+import app.tweakbox.patches.shared.executeNamed
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
@@ -43,7 +44,7 @@ val signedOutViewPatch = patch(
     extendWith("extensions/reddit.mpe")
     dependsOn(tweakboxSettingsPatch, redditNetworkPatch)
 
-    execute {
+    executeNamed("View posts signed out") {
         checkNotNull(SignedOutResources::class.java.getResourceAsStream("/reddit/signedout/values/strings.xml")).use { source ->
             readXml(source).use { strings ->
                 resourceXml("res/values/strings.xml").use { destination ->

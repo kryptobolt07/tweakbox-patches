@@ -15,6 +15,9 @@ import app.tweakbox.patches.reddit.settings.COMPOSE
 import app.tweakbox.patches.reddit.settings.kotlinUnitField
 import app.tweakbox.patches.reddit.settings.tweakboxSettingsPatch
 import app.tweakbox.patches.shared.Constants.COMPATIBILITY_REDDIT
+import app.tweakbox.patches.shared.body
+import app.tweakbox.patches.shared.executeNamed
+import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
@@ -41,7 +44,7 @@ val dockPatch = patch(
     extendWith("extensions/reddit.mpe")
     dependsOn(tweakboxSettingsPatch, historyScreenPatch, redditSessionPatch)
 
-    execute {
+    executeNamed("Customize navigation bar") {
         checkNotNull(DockResources::class.java.getResourceAsStream("/reddit/dock/values/strings.xml")).use { source ->
             readXml(source).use { strings ->
                 resourceXml("res/values/strings.xml").use { destination ->
@@ -71,7 +74,7 @@ val dockPatch = patch(
 /** Hand the finished list to the extension just before Reddit turns it into its immutable list. */
 private fun hookTabList() {
     val method = BottomTabListFingerprint.match().method
-    val instructions = method.implementation!!.instructions.toList()
+    val instructions = method.body.instructions.toList()
     val add = instructions.indexOfFirst {
         it.opcode == Opcode.INVOKE_VIRTUAL && ((it as ReferenceInstruction).reference as MethodReference).let { call ->
             call.definingClass == "Ljava/util/ArrayList;" && call.name == "add"
@@ -94,7 +97,7 @@ private fun hookTabList() {
 /** Intercept shortcut tab taps before Reddit selects a tab, and wire activity + screen-push bridges from the same method. */
 private fun hookTabClick() {
     val method = BottomNavClickFingerprint.match().method
-    val instructions = method.implementation!!.instructions.toList()
+    val instructions = method.body.instructions.toList()
     val sheetInit = instructions.indexOfFirst {
         it.opcode == Opcode.INVOKE_DIRECT && ((it as ReferenceInstruction).reference as MethodReference).let { call ->
             call.definingClass == "Lcom/reddit/screens/loggedoutbottomsheet/LoggedOutBottomSheetScreen;" &&
@@ -155,7 +158,7 @@ private fun hookTabClick() {
 /** Wire native global Search launch using the same `typeaheadNavigator` path Reddit's app shortcut uses. */
 private fun wireGlobalSearch() {
     val method = BottomNavAppShortcutFingerprint.match().method
-    val instructions = method.implementation!!.instructions.toList()
+    val instructions = method.body.instructions.toList()
     val labelIndex = instructions.indexOfFirst {
         (it.opcode == Opcode.CONST_STRING || it.opcode == Opcode.CONST_STRING_JUMBO) &&
             ((it as ReferenceInstruction).reference as StringReference).string == "typeaheadNavigator"
@@ -222,9 +225,13 @@ private fun wireGlobalSearch() {
 
 /** Reddit's Icon composable, found by the icon vector type Reddit's icon enum hands out. */
 private fun wireIcon() {
-    val icons = Fingerprint(definingClass = ICONS, name = "A").match()
-    val vector = icons.method.returnType
-    val composer = icons.method.parameterTypes.first().toString()
+    // The enum's static icon getters all share one shape: (composer, int) -> vector, and the enum has hundreds.
+    val getter = Fingerprint(definingClass = ICONS, name = "<clinit>").match().classDef.methods.first {
+        AccessFlags.STATIC.isSet(it.accessFlags) && it.parameterTypes.size == 2 && it.parameterTypes[1] == "I" &&
+            it.returnType != "V" && it.returnType != "I" && it.name != "<clinit>"
+    }
+    val vector = getter.returnType
+    val composer = getter.parameterTypes.first().toString()
     val icon = Fingerprint(
         parameters = listOf(vector, "Ljava/lang/String;", "L", "J", "Z", composer, "I", "I"),
         returnType = "V",

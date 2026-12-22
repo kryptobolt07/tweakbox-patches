@@ -95,9 +95,9 @@ Reddit builds the bar's tab list in one method: it picks tab models, drops nulls
 
 | Fingerprint | Source | Anchors |
 |---|---|---|
-| `profile` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/DockPatch.kt:52` | `class(Lcom/reddit/profile/ui/screens/detail/ProfileDetailsScreen;)`, `name(<init>)` |
-| `icons` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/DockPatch.kt:225` | `class(Lcom/reddit/ui/compose/icons/IconEnum;)`, `name(A)` |
-| `icon` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/DockPatch.kt:228` | returns `V` |
+| `profile` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/DockPatch.kt:55` | `class(Lcom/reddit/profile/ui/screens/detail/ProfileDetailsScreen;)`, `name(<init>)` |
+| `getter` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/DockPatch.kt:229` | `class(Lcom/reddit/ui/compose/icons/IconEnum;)`, `name(<clinit>)` |
+| `icon` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/DockPatch.kt:235` | returns `V` |
 | `BottomTabListFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/Fingerprints.kt:12` | `call(java.util.Arrays.asList)`, `call(java.util.ArrayList.add)`, `field(Lcom/reddit/session/mode/common/SessionMode;)` |
 | `BottomNavClickFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/Fingerprints.kt:22` | `name(invoke)`, `call(com.reddit.screens.loggedoutbottomsheet.LoggedOutBottomSheetScreen.<init>)`, `field(Lcom/reddit/launch/bottomnav/BottomNavTab;:Post)`, `field(Lcom/reddit/common/editusername/presentation/CreatePostType;:BOTTOM_BAR)`; returns `Ljava/lang/Object;` |
 | `BottomNavAppShortcutFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/Fingerprints.kt:34` | `class(Lcom/reddit/launch/bottomnav/BottomNavScreen$applyAppShortcut$1;)`, `name(invokeSuspend)`, `string("typeaheadNavigator")`, `call(com.reddit.domain.model.search.SearchCorrelation.<init>)`, `field(Lcom/reddit/domain/model/search/OriginElement;:SEARCH_BAR)`; returns `Ljava/lang/Object;` |

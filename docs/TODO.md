@@ -8,7 +8,12 @@ The single active backlog and "what's next" list (review at 120 lines). Ids (`T-
 
 - [x] **T-025** `[repo]` Audited file sizes and separated search, filter, comment and tooling responsibilities. Follow-up split tab selection, coverage, overlays, profile menu choices and comment enrichment from the three largest controllers. Use the [optional growth prompts](README.md#review-prompts) to assess future changes.
 
-- [ ] **T-001** `[patches]` Replace template example patch with the first real Tweakbox patch, then delete `patches/src/main/kotlin/app/tweakbox/patches/example/`, `extensions/extension/`, `docs/apps/example/`, and `COMPATIBILITY_EXAMPLE*` — *Done when:* first real patch passes L0–L2 and no example code remains.
+- [x] **T-001** `[patches]` Removed the template example patch, its extension, dossier and `COMPATIBILITY_EXAMPLE*` (2026-12-22).
+- [ ] **T-026** `[repo]` Hardening pass, 2026-12-22. Replaced obfuscated anchors, explained every patch failure, added a warning for hooks shared with other patch sources, logged silent catches and split the largest controllers.
+  - [x] Every method outside Tweakbox's own classes is identical before and after on 2026.50.0 and 2026.49.0. 396 extension tests pass. API 35, 2026.50.0 `20261222-135400-C4VHw8`: chat search, sender filter, date range, room and Back, Saved, Comments, Feed options and Extra features. Morphe 2.6.0 applies in both orders with Desktop 2.7.0 and lists 13 shared hooks.
+  - [ ] Check the same screens on arm64 and at runtime on 2026.49.0. Also check the direct-room match bar, a blocked profile's checkbox and the comment share sheet's Save.
+  - [ ] `ChatSearchMode` still holds query scheduling and navigation, because both use its closing, navigating and moving flags. Give those flags one owner before splitting further.
+  - [ ] Compose keys remain in the chat header, AndroidView and Chats home header fingerprints. No anchor there was unique on both versions.
 - [ ] **T-024** `[reddit]` [2026.50.0 port](journal/2026-12-18-reddit-2026-50-port.md). Validate a separately sourced arm64 APKM before recommending it. On a phone repeat cold pin ordering, room return, settings toggles, recovery filters and scoped profile checks. Retain the earlier device cases below.
 - [ ] **T-023** `[reddit]` [Saved and History search](specs/reddit-saved-search/README.md), [profile filters](specs/reddit-profile-filters/README.md) and [chat](specs/reddit-chat-search/contract.md) follow-up. Local list switches and account data left unchanged during profile testing.
   - [ ] 2026-12-21, second round from the phone. The added History tab looks like Reddit's own (Saved I35) and refreshes after any opened post (Saved I29), Saved's buttons scroll away (filters I22), settings search builds nothing while typing and closes the keyboard (chat speed I14–I15), and settings were renamed. Emulator, 2026.50.0 `20261221-221443-9jo5Bw` with Reddit's History flag forced off: a video reopened from Saved and a text post on the newer post page both moved to the top of History; Saved and Upvoted hid and returned their buttons; slowest frame while typing 57 ms. Clean build `20261221-222751-zkFYgV` and 2026.49.0 `20261221-222800-PrOABl` patch; on the clean build a post opened from Home came first in History. Not checked: a phone where Reddit's flag is really off and 2026.49.0 at runtime.
@@ -76,7 +81,7 @@ The single active backlog and "what's next" list (review at 120 lines). Ids (`T-
 
 - [x] **T-016** `[repo]` Share agent skills, route Claude to the common source and extend responsibility review across the repository ([ADR 0012](decisions/0012-shared-agent-workflows-and-review-scope.md)).
 
-- [ ] **T-003** `[release]` Decide on release signing: `./gradlew generateSigningKey`, commit `morphe-signing.pub`, store `MORPHE_SIGNING_KEY` secret (or close as unsigned).
+- [x] **T-003** `[release]` Signing is on: `MORPHE_SIGNING_KEY` signs the `.mpp` and `patches-bundle.json` publishes the public key ([guide](guides/release-process.md#one-time-repository-settings)).
 - [ ] **T-004** `[repo]` Add `patches-bundle.png` icon for Morphe Manager; add `OPENROUTER_API_KEY` secret or disable `.github/workflows/issue_triage.yml`.
 - [x] **T-002** `[repo]` PR workflow permissions — retired `2026-12-09` (solo repo, direct pushes).
 - [x] **T-005** `[dev-env]` Local Android SDK & GitHub Packages creds (`2026-12-09`, `./gradlew buildAndroid` passes locally).
