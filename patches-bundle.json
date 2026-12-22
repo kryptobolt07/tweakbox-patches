@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-22T09:45:56",
-  "description": "## [1.8.1-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.0...v1.8.1-dev.1) (2026-12-22)\n\n### 🐛 Bug Fixes\n\n* show the message sent with each picture in chat Media and badge the ones you sent ([58a3eee](https://github.com/kryptobolt07/tweakbox-patches/commit/58a3eeed022adf96dd14cf2539a0076068543e68))\n* stop post menus and full comment cards crashing on Reddit 2026.49.0 ([589e345](https://github.com/kryptobolt07/tweakbox-patches/commit/589e34564c9153a9addfb27d12f189581b37af61))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.8.1-dev.1/patches-1.8.1-dev.1.mpp",
+  "created_at": "2026-12-22T11:46:28",
+  "description": "## [1.8.1-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.1-dev.1...v1.8.1-dev.2) (2026-12-22)\n\n### 🐛 Bug Fixes\n\n* open posts in withheld mature communities signed out without the age prompt ([2c26992](https://github.com/kryptobolt07/tweakbox-patches/commit/2c26992e98d203e6936ef252f145994e3ccd0069))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.8.1-dev.2/patches-1.8.1-dev.2.mpp",
   "signature_download_url": "",
-  "version": "1.8.1-dev.1",
+  "version": "1.8.1-dev.2",
   "public_key": "uZEm76I7mJHtksHN0rv1zkhfSVTMjEp89fuMCi/mOAI="
 }
