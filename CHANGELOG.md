@@ -1,3 +1,10 @@
+## [1.8.1-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.0...v1.8.1-dev.1) (2026-12-22)
+
+### 🐛 Bug Fixes
+
+* show the message sent with each picture in chat Media and badge the ones you sent ([58a3eee](https://github.com/kryptobolt07/tweakbox-patches/commit/58a3eeed022adf96dd14cf2539a0076068543e68))
+* stop post menus and full comment cards crashing on Reddit 2026.49.0 ([589e345](https://github.com/kryptobolt07/tweakbox-patches/commit/589e34564c9153a9addfb27d12f189581b37af61))
+
 ## [1.8.0](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.7.0...v1.8.0) (2026-12-21)
 
 ### ✨ New Features
