@@ -33,7 +33,7 @@ Click the button below to add this source in Morphe Manager (supports both `main
 
 ### Using it with other patch sources
 
-You can apply Tweakbox together with Morphe's own Reddit patches or another source such as bin0culars-patches. Problems come from two patches changing the same screen, so choose one of them for each of these:
+You can apply Tweakbox together with Morphe's own Reddit patches or another source such as bin0culars-patches, if it supports the same Reddit version. Problems come from two patches changing the same screen, so choose one of them for each of these:
 
 - **Bottom navigation bar:** Customize navigation bar, or the other source's patch that hides, restyles or reorders the bar.
 - **Community and mature content dialogs:** View posts signed out works with Morphe's Remove subreddit dialog from v1.3.0. Leave out similar patches from other sources if a dialog misbehaves.

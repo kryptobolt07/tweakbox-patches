@@ -159,7 +159,7 @@ A signal belongs to the requested object. Check each supported union at its defi
 | ID | Must be true | Level | Evidence | Result |
 |---|---|---|---|---|
 | X1 | Default-on (`default = true`, opt-in until 2026-12-21) pinned to `COMPATIBILITY_REDDIT` | L1–L2 | `--validate` build `20261213-235111-6bmgRc` (opt-in); default-on not yet re-validated | Pending |
-| X2 | A withheld mature post opens with its comments and no Oops frame | L3 | Check the rendered post, badge and comments. Historical logs retired | Pass (`20261214-032701-Tvrp3R`) |
+| X2 | A withheld mature post opens with its comments and no Oops frame | L3 | Check the rendered post, badge and comments. Historical logs retired | Pass for direct links (`20261214-032701-Tvrp3R`). Fails from a signed-out community, 2026-12-22 (T-027) |
 | X3 | Feed, inbox, ordinary profiles and other posts stay signed in, also right after Back | L3 | No `Signed-out API` line for them | Pending |
 | X4 | A mature post the account can open stays signed in, without the banner | L3 | Vote state and reply box present | Pending |
 | X5 | Writes on a signed-out post are stopped. Back restores them elsewhere | L3 | Use interceptor fixtures without sending a real write | Pending |
