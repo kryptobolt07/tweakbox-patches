@@ -44,7 +44,7 @@ If two sources change the same code, the patching log has one warning, "Tweakbox
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.8.1-dev.2](https://github.com/kryptobolt07/tweakbox-patches/releases/tag/v1.8.1-dev.2)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**15 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.8.1-dev.3](https://github.com/kryptobolt07/tweakbox-patches/releases/tag/v1.8.1-dev.3)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**15 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
