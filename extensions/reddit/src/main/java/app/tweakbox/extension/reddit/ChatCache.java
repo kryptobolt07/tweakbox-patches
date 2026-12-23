@@ -418,6 +418,7 @@ final class ChatCache {
             // Rows with unreadable relation JSON are counted here and logged once after the scan.
             ChatFailures relationFailures = new ChatFailures();
             try (Cursor cursor = db.query(EVENTS_SELECT + readable + roomClause + EVENTS_FILTER)) {
+                if (onlyRoomId == null) widen(cursor);
                 while (cursor != null && cursor.moveToNext()) {
                     if ((++rowCount & 127) == 0) checkCancelled();
                     String roomId = cursor.getString(0);
@@ -621,6 +622,17 @@ final class ChatCache {
     }
 
     static String defaultRedditAvatarUrl(String userId) { return ChatAvatarUrls.defaultRedditAvatarUrl(userId); }
+
+    /** Android runs a query again from its start for every full window, so a long sorted read gets a larger one. */
+    private static void widen(Cursor cursor) {
+        if (android.os.Build.VERSION.SDK_INT < 28 || !(cursor instanceof android.database.AbstractWindowedCursor)) return;
+        try {
+            ((android.database.AbstractWindowedCursor) cursor).setWindow(
+                    new android.database.CursorWindow("tweakbox-chat", 16L << 20));
+        } catch (RuntimeException noMemory) {
+            // The default window reads the same rows, only slower.
+        }
+    }
 
     static String eventKey(String roomId, String eventId) {
         return roomId + "\0" + eventId;

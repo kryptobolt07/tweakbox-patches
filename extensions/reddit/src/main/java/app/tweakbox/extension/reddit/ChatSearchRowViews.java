@@ -117,6 +117,12 @@ final class ChatSearchRowViews {
         final ImageView check;
         String boundAvatar = UNBOUND;
 
+        /** The checkmark, for screen readers. */
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setSelected(check.getVisibility() == VISIBLE);
+        }
+
         PersonRow(Context context, ChatSearchRows rows) {
             super(context);
             this.context = context;
@@ -238,6 +244,12 @@ final class ChatSearchRowViews {
         final TextView title;
         final TextView desc;
         final ImageView check;
+
+        /** The checkmark, for screen readers. */
+        @Override public void onInitializeAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            info.setSelected(check.getVisibility() == VISIBLE);
+        }
 
         FilterOptionRow(Context context, ChatSearchRows rows) {
             super(context);

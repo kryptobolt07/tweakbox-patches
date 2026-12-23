@@ -1,7 +1,7 @@
 # Reddit — Chat Search verification
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-22`
+- **Updated:** `2026-12-23`
 - **Verified:** `2026.50.0`
 - **Summary:** Acceptance expectations (X1–X14), standing checks (S1–S8), offline fixtures, and run-ID verification log.
 
@@ -46,6 +46,7 @@
 
 - 2026-12-21 · I24, I34–I36 · API 35, 2026.50.0 `20261221-002455-QTD3YJ`. Compared the same peeking avatar on Chats home, All and Messages. Visible artwork height was within about 1 px of native. Media showed a 63 × 76 px slot at half size. Checked sender above, below and hidden, with date retained. Confirmed the Data saver selection and restored Standard. Size mapping and placeholder suppression have fixtures. Actual server image quality and a mixed gallery on arm64 remain unchecked.
 
+- 2026-12-23 · Code audit. Restoring saved history reads in pages, republishing shares unchanged messages, a new room list waits for the running search, closing search before its views exist no longer fails, the loading bar stops while hidden, screen readers hear selected filter choices, and the end of a filter pill removes it (28 by 30 dp, still under 48 dp). Chat search with Media, Messages and Chats opened on API 35 `20261223-194550-dOB6Sc`. Speed and memory were not measured.
 - 2026-12-20 · Read receipts dead end + Media grid/shimmer polish (`20261220-230101-8tQbR5` on API 35 x86_64 `2026.50.0`; `2026.49.0` fingerprints `20261220-230110-heqbcz`, live `2026.49.0` runtime unverified). Live two-account read test and read-only audit of `1,143` rooms / `2,202` `read_receipt` rows on phone (`6b1bd080`) found `0` peer `m.read` receipts (`601` own reads of peer messages, `1,323` own sent messages, `278` unjoined rows), and native SDK inspection confirmed `SplitLazyRoomSyncEphemeralJsonAdapter` → `JoinedRoomHandler` stores every incoming `m.read` userId raw with `RoomFilter.ephemeral = null`. Removed all read-receipt features (`ChatReceipts*`, `ChatReaderRow`, `ChatReceiptSheetRow`, `SendReadMarkersFingerprint`, `IncomingReadFingerprint`) while preserving **Mark messages unread** (`I22`, `I26`) and **Privacy → Don’t send typing indicator** (`I33`). Updated Media grid to `12 dp` gutters + `8 dp` top padding, full-width spanning for ultra-wide images (`≥ 2.2:1`) with `FIT_CENTER` for extreme horizontal strips, ±15% capped column leveling, uncropped Glide loads (`FIT_CENTER` during `into()`), EXIF/decoded-dimension relayout, `CENTER_INSIDE` for genuinely tiny bitmaps, and a synchronized left-to-right `ShimmerView` sweep. Verified **Extra features → Chats** (no Read receipts rows; **Chat speed**, **Chat search**, **Privacy → Don’t send typing indicator**, **Saved chat history** intact) and **Chat Search → Media** tile geometry (`21 px` = `8 dp` top pad, `42 px` = `16 dp` side pad, `32 px` = `12 dp` gutter) on emulator with zero logcat errors; multi-aspect & ultra-wide real-gallery rendering and live typing-suppression peer test remain for phone check.
 
 - 2026-12-20 · I23, I28–I33 · API 35, Reddit 2026.50.0 (`20261220-215734-3pmXRc`, plus `20261220-215204-uybp0c` and `20261220-214400-VO9VdT`; `2026.49.0` fingerprints `20261220-215749-bVCK2U`, live `2026.49.0` runtime unverified). Historical pre-removal verification record (read-receipt rows superseded by the dead-end removal above; **Privacy → Don’t send typing indicator** `I33` retained):

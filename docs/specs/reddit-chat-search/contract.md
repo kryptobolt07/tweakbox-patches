@@ -1,7 +1,7 @@
 # Reddit — Chat Search interaction contract
 
 - **Parent:** [Chat Search](README.md)
-- **Updated:** `2026-12-22`
+- **Updated:** `2026-12-23`
 - **Verified:** `2026.50.0`
 - **Summary:** What each action on the search screens must do to the screen, its state and its timing. Written before code, walked on the phone in table order.
 
@@ -45,6 +45,8 @@ This contract follows the [interaction-contract skill](../../../.agents/skills/i
 | I38 | Look at a picture in Media with **Message** or **Name and message** chosen | Reddit sends pictures without a caption, so the text is the message the same person sent directly before or after it: same chat and thread, within a minute, nearest first, up to two lines. Pictures sent in one go share it. Someone else's message in between ends the search. Nothing is shown when there is none, and stickers never get one. Searching those words in Media finds the picture, without adding it to Messages. | text on recycle | position chosen in I34, dates and people filters | paired once per index, off the UI thread | `ChatMediaTextTest`. Device: a picture with text before it, after it and none, in all three positions |
 | I39 | Look at a picture you sent, with **Name** shown and **Chat name** chosen | A small orange send arrow sits before the chat's name. Nothing covers the picture except its GIF or sticker badge. A long name is cut at its end, never the arrow. Other people's pictures have no arrow. | arrow on recycle | chat name, screen reader text naming you | — | Device: your picture and someone else's in one view, a sent GIF, a long name, light and dark theme |
 | I40 | Look at the text around a picture in Media | It has the look of Reddit's own search Media tab: a 16dp round icon and the name in 12sp regular in Reddit's weak text colour, then up to two lines of message in 12sp semibold, 4dp apart, with 16dp between pictures. The same in all three positions of I34. | — | — | — | Device: next to Reddit's search for a common word, Media tab, light and dark theme |
+| I41 | Scroll far in a section, switch to another and back while messages arrive | The section is as long as it was and stays at its place. Only a new question starts it from the top. | Length on a new question | Scroll position | — | Code review, not run on a device |
+| I42 | Storage fills up, saving fails, or saved messages are deleted, while search holds only part of the history | Messages that were only in the file count as missing and can be asked for again. | Read ranges | Chats, names, pins | — | Code review, not run on a device |
 
 ### Compatibility on upgrade
 

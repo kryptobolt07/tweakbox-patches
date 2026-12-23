@@ -311,7 +311,18 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
     void setRoomMessages(List<?> next) {
         if (closing || isGlobal() || next == roomMessages) return;
         roomMessages = next;
-        queueQuery(0);
+        refreshRoom();
+    }
+
+    private final Runnable roomRefresh = this::refreshRoom;
+
+    /** A busy chat changes its list faster than a large one can be read, so a running search finishes first. */
+    private void refreshRoom() {
+        if (closing || answering) return;
+        ui.removeCallbacks(roomRefresh);
+        long wait = mergeAfter - android.os.SystemClock.uptimeMillis();
+        if (wait > 0) ui.postDelayed(roomRefresh, wait);
+        else queueQuery(0);
     }
 
     /** Reopens the full search screen when collapsed to the match bar (e.g. tapping header search icon). */
@@ -515,7 +526,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
         ChatSearch.clearNavigatingGlobal(this);
         ui.removeCallbacksAndMessages(null);
         motion.dispose(root, header, panel, bar);
-        if (header.progressBar != null) header.progressBar.dispose();
+        // Closed before the header colour was read: the views were never built.
+        if (header != null && header.progressBar != null) header.progressBar.dispose();
         directory.unwatch(directoryReady);
         directory.attend(this, false, true);
         directory.demand(this, null, 0);
@@ -621,7 +633,8 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
             else suggestionsPage = next;
         }
         if (page != null && pendingScrollRestore == null) {
-            renderedLimit = next.version == results.version ? next.limit : PAGE_SIZE;
+            // Newer messages for the same question keep how far the section was read.
+            renderedLimit = java.util.Objects.equals(next.key, displayedKey) ? next.limit : PAGE_SIZE;
         }
         page = next;
         list = page.list;
@@ -991,6 +1004,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                         refreshWaiting = false;
                         mergeDirectory();
                     }
+                    if (snapshotMessages != roomMessages) refreshRoom();
                 });
             } catch (InterruptedException cancelled) {
                 Thread.currentThread().interrupt();
@@ -1005,6 +1019,7 @@ final class ChatSearchMode implements TextWatcher, ChatFilters.Listener, ChatSea
                     matches.current = -1;
                     ChatSearchHighlight.clear();
                     renderUi(true);
+                    if (snapshotMessages != roomMessages) refreshRoom();
                 });
             }
         });

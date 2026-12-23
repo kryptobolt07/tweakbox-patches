@@ -8,6 +8,7 @@ import app.morphe.patcher.patch.patch
 import app.morphe.patcher.patch.readXml
 import app.morphe.patcher.patch.resourceXml
 import app.morphe.patcher.util.findFreeRegister
+import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import app.tweakbox.patches.reddit.chat.replaceBridge
 import app.tweakbox.patches.reddit.network.redditSessionPatch
 import app.tweakbox.patches.reddit.recovery.historyScreenPatch
@@ -19,16 +20,19 @@ import app.tweakbox.patches.shared.body
 import app.tweakbox.patches.shared.executeNamed
 import com.android.tools.smali.dexlib2.AccessFlags
 import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.builder.MutableMethodImplementation
 import com.android.tools.smali.dexlib2.iface.instruction.FiveRegisterInstruction
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction
 import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference
 import com.android.tools.smali.dexlib2.iface.reference.StringReference
+import com.android.tools.smali.dexlib2.immutable.ImmutableMethod
 
 private const val DOCK = "Lapp/tweakbox/extension/reddit/Dock;"
 private const val SHORTCUTS = "Lapp/tweakbox/extension/reddit/DockShortcuts;"
 private const val ICONS = "Lcom/reddit/ui/compose/icons/IconEnum;"
 private const val BOTTOM_NAV_SCREEN = "Lcom/reddit/launch/bottomnav/BottomNavScreen;"
+internal const val BOTTOM_NAV_TAB = "Lcom/reddit/launch/bottomnav/BottomNavTab;"
 private const val BASE_SCREEN = "Lcom/reddit/screen/BaseScreen;"
 private const val SEARCH_CORRELATION = "Lcom/reddit/domain/model/search/SearchCorrelation;"
 
@@ -66,6 +70,7 @@ val dockPatch = patch(
         }
         hookTabList()
         hookTabClick()
+        hookChatTab()
         wireGlobalSearch()
         wireIcon()
     }
@@ -152,6 +157,33 @@ private fun hookTabClick() {
             invoke-static {p0, p1, v0}, $pushCall
             return-void
         """
+    }
+}
+
+/** Reddit files its chat screens under Notifications. With a Chat tab in the bar they must not claim that tab. */
+private fun hookChatTab() {
+    mapOf(ChatListTabFingerprint to "chatTab", ChatDiscoverTabFingerprint to "nestedChatTab").forEach { (screen, hook) ->
+        val match = screen.match()
+        val original = match.method
+        val field = (original.body.instructions.first { it.opcode == Opcode.SGET_OBJECT } as ReferenceInstruction).reference
+        val replacement = MutableMethod(
+            ImmutableMethod(
+                match.classDef.type, original.name, original.parameters, original.returnType, original.accessFlags,
+                original.annotations, original.hiddenApiRestrictions, MutableMethodImplementation(2),
+            ),
+        )
+        replacement.addInstructions(
+            0,
+            """
+                sget-object v0, $field
+                invoke-static {v0}, $DOCK->$hook(Ljava/lang/Object;)Ljava/lang/Object;
+                move-result-object v0
+                check-cast v0, $BOTTOM_NAV_TAB
+                return-object v0
+            """,
+        )
+        match.classDef.methods.remove(original)
+        match.classDef.methods.add(replacement)
     }
 }
 

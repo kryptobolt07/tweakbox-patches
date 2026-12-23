@@ -66,6 +66,14 @@ final class ChatAvatarUrls {
         return fallback;
     }
 
+    /** One text per picture, shared by every message that shows it. */
+    private static final String[] DEFAULTS = new String[8];
+    static {
+        for (int i = 0; i < DEFAULTS.length; i++) {
+            DEFAULTS[i] = "https://www.redditstatic.com/avatars/defaults/v2/avatar_default_" + i + ".png";
+        }
+    }
+
     /** Computes Reddit's deterministic default avatar URL (same base-36 mod 8 formula as nuf.a). */
     static String defaultRedditAvatarUrl(String userId) {
         if (userId == null || userId.isEmpty()) return null;
@@ -78,7 +86,7 @@ final class ChatAvatarUrls {
         try {
             long numeric = Long.parseLong(base36, 36);
             if (numeric < 0) return null;
-            return "https://www.redditstatic.com/avatars/defaults/v2/avatar_default_" + (numeric % 8L) + ".png";
+            return DEFAULTS[(int) (numeric % 8L)];
         } catch (NumberFormatException ignored) {
             return null;
         }

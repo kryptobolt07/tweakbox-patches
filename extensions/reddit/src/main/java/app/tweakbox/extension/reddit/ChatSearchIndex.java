@@ -369,6 +369,34 @@ final class ChatSearchIndex {
             thread = row.thread;
         }
 
+        /** Same message with what its chat knows about it now. */
+        private Message(Message row, String avatar, boolean pinned, boolean threadRoot) {
+            id = row.id;
+            senderId = row.senderId;
+            sender = row.sender;
+            this.avatar = avatar;
+            timestamp = row.timestamp;
+            body = row.body;
+            foldedBody = row.foldedBody;
+            roomId = row.roomId;
+            roomName = row.roomName;
+            room = row.room;
+            author = row.author;
+            media = row.media;
+            mediaUrl = row.mediaUrl;
+            mediaWidth = row.mediaWidth;
+            mediaHeight = row.mediaHeight;
+            links = row.links;
+            this.pinned = pinned;
+            this.threadRoot = threadRoot;
+            thread = row.thread;
+            gone = row.gone;
+        }
+
+        Message placed(String avatar, boolean pinned, boolean threadRoot) {
+            return new Message(this, avatar, pinned, threadRoot);
+        }
+
         /** Names arrive after messages do, so they are applied when results are published. */
         Message labelled(ChatNames names, String title) {
             String person = names.label(senderId, sender);
