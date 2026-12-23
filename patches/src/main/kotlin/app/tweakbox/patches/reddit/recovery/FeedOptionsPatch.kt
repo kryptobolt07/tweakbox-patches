@@ -26,6 +26,7 @@ private val CONST_OPCODES = setOf(Opcode.CONST, Opcode.CONST_4, Opcode.CONST_16,
  * Subreddit feeds.
  */
 internal fun installFeedOptionsFilters() {
+    installFeedRestart()
     val vmInitMatch = FeedOptionsViewModelInitFingerprint.match()
     val vmInit = vmInitMatch.method
     val vmInsns = vmInit.instructions.toList()

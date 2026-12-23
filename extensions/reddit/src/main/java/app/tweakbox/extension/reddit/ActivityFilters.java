@@ -105,6 +105,8 @@ public final class ActivityFilters {
         volatile String sort, range;
         /** Posts: our last reload sent no time range, so requests need {@link #range} put back. */
         volatile boolean resent;
+        /** The {@link #chosen} the feed was last emptied for, or null while it shows the default view. */
+        private volatile String shown;
 
         /** Top and Controversial are the sorts with a time range. */
         boolean ranged() { return "TOP".equals(sort) || "CONTROVERSIAL".equals(sort); }
@@ -128,10 +130,13 @@ public final class ActivityFilters {
         }
 
         /** The same for two states exactly when they show the same rows. */
-        String signature() {
+        String signature() { return chosen() + sort + range; }
+
+        /** What Feed Options has set, without Reddit's own sort. */
+        String chosen() {
             DateSheet.Choice picked = dates;
             return java.util.Arrays.asList(flair, picked == null ? null : picked.mode + " " + picked.days + " " + picked.end,
-                    activity, date, postType, oldestFirst, sort, range, more.signature()).toString();
+                    activity, date, postType, oldestFirst, more.signature()).toString();
         }
 
         long minTimestamp(long nowSec) {
@@ -493,7 +498,9 @@ public final class ActivityFilters {
             State state = STATES.get(key);
             if (state == null) return false;
             Runnable apply = () -> {
-                if (STATES.get(key) == state) reload(vm, state, sheet);
+                if (STATES.get(key) != state) return;
+                askStartOver(key, state);
+                reload(vm, state, sheet);
             };
             if (itemId == ITEM_SUB || itemId == ITEM_AUTHOR || itemId == ITEM_SITE) {
                 SubredditPicker.Kind kind = itemId == ITEM_SUB ? SubredditPicker.Kind.COMMUNITY
@@ -520,12 +527,49 @@ public final class ActivityFilters {
                 return true;
             }
             if (!select(itemId, state)) return false;
+            askStartOver(key, state);
             reload(vm, state, sheet);
         } catch (RuntimeException | LinkageError failed) {
             android.util.Log.w("TweakboxRecover", "Filter action unavailable", failed);
         }
         return true;
     }
+
+    /** When our own choice asked for a reload, so the feed's next refresh is the answer to it. */
+    private static volatile long startOver;
+    private static final long START_OVER_MS = 3000;
+
+    /** Only a profile's or a community's feed, and only for a choice that differs from what it shows. */
+    static void askStartOver(String key, State state) {
+        if (!key.matches("(c/)?[ru]/.*")) return;
+        String chosen = state.chosen();
+        if (chosen.equals(state.shown == null ? new State().chosen() : state.shown)) return;
+        state.shown = chosen;
+        startOver = System.nanoTime();
+    }
+
+    /** Whether this refresh answers a choice made here. Only once: later refreshes keep the rows as Reddit does. */
+    static boolean startsOver(String type) {
+        long asked = startOver;
+        if (asked == 0 || !"SORT_CHANGE".equals(type)) return false;
+        startOver = 0;
+        return System.nanoTime() - asked < START_OVER_MS * 1_000_000L;
+    }
+
+    /**
+     * Called as a feed starts to refresh. Reddit keeps the old rows until new ones arrive, also when the refresh
+     * fails, and rows from before the choice would then stand under a filter they do not match.
+     */
+    public static void beforeRefresh(Object pager, Object type) {
+        try {
+            if (type != null && startsOver(type.toString())) emptyFeed(pager);
+        } catch (RuntimeException | LinkageError failed) {
+            android.util.Log.w("TweakboxRecover", "Feed not cleared", failed);
+        }
+    }
+
+    /** Replaced at patch time: Reddit's own reset of a feed's rows. */
+    private static void emptyFeed(Object pager) {}
 
     static void reload(Object vm, State state, TabSheet sheet) {
         FilterPills.changed();

@@ -243,7 +243,9 @@ final class ActivityRows {
     static long edgeTime(JSONObject node, boolean comments) {
         if (node == null) return 0;
         if (comments) return ThreadRecovery.epochSeconds(node.optString("createdAt"));
-        long direct = ThreadRecovery.epochSeconds(node.optString("createdAt"));
+        JSONObject post = node.optJSONObject("post");
+        // A text post's preview keeps its date on the post inside it.
+        long direct = ThreadRecovery.epochSeconds((post == null ? node : post).optString("createdAt"));
         if (direct > 0) return direct;
         JSONArray cells = node.optJSONArray("cells");
         for (int i = 0; cells != null && i < cells.length(); i++) {

@@ -33,3 +33,8 @@
 - @v2026.49.0 Hijacking `CreditBarModerationStatus.Blocked` without suppressing the text label renders the word `"Blocked"` beside the icon; use icon-only rendering (forcing the `showLabel` flag off or drawing the icon directly).
 - @v2026.50.0 Letting a row with an unknown community through a community filter shows wrong communities: the card finds the name later from the comment's link. Find it before filtering (`CommentCommunities`).
 - @v2026.50.0 A map with weak view keys still leaks when its value refers to the view. Keep such state on the view (`SettingsToggle`).
+- @v2026.50.0 An `instanceof` check on a Kotlin library type in the extension is folded to false: the extension's shrinker sees no subclass of it there. Do the check in a patch-time bridge (`ArchiveNotice.screen`).
+- @v2026.50.0 A recovered account header without a creation date fails the whole profile. While no archive answers the date is unknown, so the header shows an age of 0 days.
+- @v2026.50.0 An `AndroidView` between Reddit's composables fills the rest of the column and pushes later siblings out. Give it a fixed measured size.
+- @v2026.50.0 Reddit's feeds keep their old rows when a refresh fails, so rows from before stood under a new filter. `FeedRestart` empties the feed first, for our own filter choices only.
+- @v2026.50.0 Text posts with flair arrive as `PostPreviewComponent`, with their data under `post`. Reading the date only from the row or its cells let old posts through date filters.

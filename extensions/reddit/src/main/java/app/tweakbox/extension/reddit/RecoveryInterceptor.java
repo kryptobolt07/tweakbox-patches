@@ -166,7 +166,9 @@ final class RecoveryInterceptor implements Interceptor {
         JSONObject variables = null;
         JSONObject payload = null;
         String pacing = null;
-        boolean rowsShown = false;
+        // Whether an archive that is down may simply end the list: Reddit's rows, or its own empty state, stay.
+        boolean whole = false, rowsShown = false;
+        String feedName = null;
         if (!recover && !ActivityRecovery.feed(op) && !detailedComments) return chain.proceed(request);
         Archive archive = Archive.session();
         if (activity) {
@@ -189,6 +191,11 @@ final class RecoveryInterceptor implements Interceptor {
             pacing = FeedPacing.key(op, variables);
             // Reddit asks for a later page only below rows it already shows.
             rowsShown = variables != null && !variables.optString("after", "").isEmpty() && !variables.isNull("after");
+            whole = rowsShown || !filtering(op, variables);
+            if (ActivityRecovery.feed(op)) {
+                feedName = ActivityRecovery.name(op, variables);
+                ArchiveNotice.begin(op, feedName);
+            }
             String resume = FeedPacing.resume(pacing);
             // One of our own cursors ends with the session that made it.
             if (resume != null && (!resume.startsWith(ProfileRecovery.CURSOR) || archive.activity.remembers(resume))) {
@@ -202,7 +209,12 @@ final class RecoveryInterceptor implements Interceptor {
             }
             if (ActivityRecovery.feed(op) && variables != null && variables.optString("after", "").startsWith(ProfileRecovery.CURSOR)) {
                 // Never send a local cursor to Reddit, even after disabling the archive or changing accounts.
-                return continuation(chain, request, archive, op, variables, recover, pacing, rowsShown);
+                try {
+                    return continuation(chain, request, archive, op, variables, recover, pacing, whole);
+                } catch (IOException failed) {
+                    ArchiveNotice.failed(op, feedName, rowsShown, failed);
+                    throw failed;
+                }
             }
         }
         boolean useAnonymous = false;
@@ -283,7 +295,7 @@ final class RecoveryInterceptor implements Interceptor {
                     final JSONObject sent = payload;
                     final boolean anonymous = useAnonymous;
                     final Request base = request;
-                    FeedPacing.fill(op, pacing, data, rowsShown,
+                    FeedPacing.fill(op, pacing, data, whole,
                             cursor -> nextFeedPage(chain, base, archive, op, sent, cursor, icons, anonymous));
                     changed = true;
                 }
@@ -299,10 +311,16 @@ final class RecoveryInterceptor implements Interceptor {
             return archive.active() ? withBody(original, reply.toString()) : original;
         } catch (FeedPacing.Paused paused) {
             original.close();
+            ArchiveNotice.failed(op, feedName, rowsShown, paused);
             throw paused;
         } catch (Exception failed) {
             if (failed instanceof InterruptedException) Thread.currentThread().interrupt();
             Log.w(LOG_TAG, "Recovery skipped for " + op + " (" + failed.getClass().getSimpleName() + ")");
+            if (ArchiveNotice.outage(failed)) {
+                original.close();
+                ArchiveNotice.failed(op, feedName, rowsShown, failed);
+                throw new FeedPacing.Paused(failed);
+            }
             return ActivityRecovery.feed(op) ? filtered(op, variables, original, archive, failed) : original;
         }
     }
@@ -467,6 +485,7 @@ final class RecoveryInterceptor implements Interceptor {
         Object[] read = readVariables(request, op);
         request = (Request) read[0];
         JSONObject variables = (JSONObject) read[1];
+        if (ArchivePages.PAGE.equals(op) && variables != null) ArchiveNotice.opening(variables.optString("postId"));
         Response original = chain.proceed(request);
         if (variables == null) return original;
         try {
@@ -576,7 +595,7 @@ final class RecoveryInterceptor implements Interceptor {
     }
 
     private static Response continuation(Chain chain, Request request, Archive archive, String op,
-                                         JSONObject variables, boolean recover, String pacing, boolean rowsShown)
+                                         JSONObject variables, boolean recover, String pacing, boolean whole)
             throws IOException {
         try {
             JSONObject data = null;
@@ -592,7 +611,7 @@ final class RecoveryInterceptor implements Interceptor {
                     // A slow or rate-limited page keeps its cursor so Reddit can retry it; an empty page here
                     // would end the profile feed for good.
                     if (archive == Archive.session() && ActivityRecovery.enabled(op)
-                            && !(rowsShown && ActivityRecovery.Unavailable.complete(failed))) {
+                            && !(whole && ActivityRecovery.Unavailable.complete(failed))) {
                         throw new IOException("Activity page unavailable", failed);
                     }
                 }
@@ -604,7 +623,7 @@ final class RecoveryInterceptor implements Interceptor {
             if (recover && archive == Archive.session() && ActivityRecovery.enabled(op)
                     && FeedPacing.emptyWithMore(op, data)) {
                 AuthorIcons icons = AuthorIcons.forRequest(chain, request);
-                FeedPacing.fill(op, pacing, data, rowsShown, cursor -> !cursor.startsWith(ProfileRecovery.CURSOR) ? null
+                FeedPacing.fill(op, pacing, data, whole, cursor -> !cursor.startsWith(ProfileRecovery.CURSOR) ? null
                         : finish(WORK.submit(() -> icons.run(() -> archive.activity.continuation(archive, op,
                                 new JSONObject(variables.toString()).put("after", cursor), true)))));
             }
@@ -649,6 +668,14 @@ final class RecoveryInterceptor implements Interceptor {
     }
 
     // ---- Helpers ----------------------------------------------------------------------------------------------------
+
+    /** Whether the feed is read under filters of the viewer's choice, which can leave a page empty. */
+    private static boolean filtering(String op, JSONObject variables) {
+        String name = ActivityRecovery.name(op, variables);
+        ActivityFilters.State state = name == null ? null : ActivityFilters.forFeed(name,
+                ActivityRecovery.FEED.equals(op), ProfileRecovery.COMMENTS.equals(op));
+        return state != null && !state.isDefault();
+    }
 
     private static boolean on(String key) {
         return ExtraFeatures.read(key);

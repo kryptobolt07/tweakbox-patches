@@ -1,10 +1,22 @@
 # Reddit — Restore Deleted Content — Verification record
 
 - **Parent:** [README](README.md)
-- **Updated:** `2026-12-21`
+- **Updated:** `2026-12-23`
 - **Summary:** Device checks, patch runs and remaining verification gaps.
 
 ## Verification record
+
+2026-12-24 · API 35 emulator, build 2650001, run `20261224-004423-hfzcTC`, light theme. Arctic Shift answered HTTP 500 and PullPush sent nothing, so only outages could be checked on the device.
+
+- r/The_Donald (banned) and u/violentacrez (deleted): Reddit's error state shows the notice, Try again and Also use PullPush. Try again sent one new request and the notice returned. The one-tap offer turned the switch on, PullPush timed out after 4 s and the text changed to both archives. Also checked at font size 1.3 in dark theme. Nothing was clipped.
+- A deleted post shows the notice on Reddit's "Oops" page.
+- Live u/Ashamed-Outside9357: Posts (PullPush on) and Comments (off) scrolled to the end without a notice or Try again. Archived only and Past 24 hours show the notice instead of old rows. Post type and Reset filters load normally.
+- r/darwinawards is live and loads from Reddit without a notice.
+- No archive reply was seen, so recovery after an outage and every PullPush answer are covered by unit tests only (`ArchiveFallbackTest`, `ArchiveSourceTest`, `ArchiveNoticeTest`).
+- Builds 2649001 and 2649050 patch, and `verify-classes.sh` passes on all three.
+- Review build `20261224-005215-DFW10C`: a filter that matches nothing shows Reddit's own empty state (archive off). A filter changed offline ends in Reddit's own error with Try again, and fills in by itself when the connection returns in time. *Contains "kry"* and the end of Posts stay free of errors.
+- 2026.49.0, run `20261224-005244-2N2lfG`: banned community, deleted account, the one-tap offer and the end of a live profile behave the same.
+- Not seen on a device: the one line under rows, and a post Arctic Shift lacks while PullPush is silent (unit test only).
 
 - [2026.50.0 port](../../journal/2026-12-18-reddit-2026-50-port.md) · 2026-12-18. Match the extra post header flag and the new continuation-first Feed Options helper. Read the composer from the argument range. On API 35 the Text choice persisted on reopening the sheet, Reset restored the larger list, and profile Comments populated.
 

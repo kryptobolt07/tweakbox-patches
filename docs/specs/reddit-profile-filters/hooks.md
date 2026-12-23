@@ -12,6 +12,11 @@
 | Fingerprint | Source | Anchors |
 |---|---|---|
 | `AboutViewsFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/AboutTab.kt:20` | `call(androidx.recyclerview.widget.RecyclerView.setNestedScrollingEnabled)`, `field(Lcom/reddit/screens/profile/about/UserAccountScreen;)` |
+| `FeedErrorFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveNotice.kt:36` | `resource(feed_load_error_title)`, `resource(feed_load_error_message)`; returns `V` |
+| `RefreshErrorFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveNotice.kt:46` | `class(Lcom/reddit/feeds/impl/ui/RedditFeedViewModel$HandleLoadingSideEffects$3$1;)`, `name(invokeSuspend)`, `resource(error_network_error)`, `field(Lcom/reddit/feeds/impl/ui/RedditFeedViewModel;)` |
+| `PostErrorFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveNotice.kt:56` | `resource(post_load_error_message_default)`; returns `V` |
+| `ArchiveNotice#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveNotice.kt:84` | `class(Lkotlin/jvm/internal/CallableReference;)`, `name(getBoundReceiver)` |
+| `field` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveNotice.kt:98` | `class(Lcom/reddit/feeds/impl/ui/RedditFeedViewModel;)`, `name(<init>)` |
 | `card` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:12` | `string("PostActionScoreBarElement(linkId=")`, `string(", disableVotingForPcpV2=")` |
 | `footer` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:13` | `string("RplLinkFooterActionBarState(postId=")`, `string(", voteEnabled=")` |
 | `ctor` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/ArchiveVoting.kt:20` | `name(<init>)` |
@@ -38,9 +43,10 @@
 | `FeedOptionsNavigateBackFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:24` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetScreen$sheetHeaderLeading$1$1$1;)`, `name(invoke)`; returns `V` |
 | `FeedOptionsViewModelGetterFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:30` | `class(Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetScreen;)`; returns `Lcom/reddit/screens/feedoptions/SubredditFeedOptionsBottomSheetViewModel;` |
 | `FeedOptionsBack#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsBack.kt:95` | returns `Z` |
-| `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:145` | `name(<init>)` |
-| `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:158` | `name(<init>)` |
-| `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:170` | `name(<init>)` |
+| `menuCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:146` | `name(<init>)` |
+| `groupCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:159` | `name(<init>)` |
+| `itemCtorMatch` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedOptionsPatch.kt:171` | `name(<init>)` |
+| `FeedRestart#inline1` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FeedRestart.kt:36` | — |
 | `FlairFilterBarFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterBarChrome.kt:21` | `string("filter_flair_list")` |
 | `SortBarFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterBarChrome.kt:24` | `string("sort_bar")` |
 | `SavedBarFingerprint` | `patches/src/main/kotlin/app/tweakbox/patches/reddit/recovery/FilterBarChrome.kt:27` | `string("saved_content_view_switch")` |

@@ -37,7 +37,14 @@ final class ActivityIndex {
     static final class Page {
         final List<JSONObject> rows;
         final String next;
-        Page(List<JSONObject> rows, String next) { this.rows = rows; this.next = next; }
+        /** False when a source was silent, so the next read asks again. */
+        final boolean settled;
+        Page(List<JSONObject> rows, String next) { this(rows, next, true); }
+        Page(List<JSONObject> rows, String next, boolean settled) {
+            this.rows = rows;
+            this.next = next;
+            this.settled = settled;
+        }
     }
 
     private final Map<String, Item> items = new LinkedHashMap<>();
@@ -80,10 +87,15 @@ final class ActivityIndex {
             result = task.get();
             return result;
         } finally {
-            if (result == null && task.isDone()) {
+            if ((result == null || !result.settled) && task.isDone()) {
                 synchronized (requests) { requests.remove(key, task); }
             }
         }
+    }
+
+    /** Reads its pages again on the next request. Rows already found stay. */
+    void forgetPages() {
+        synchronized (requests) { requests.clear(); }
     }
 
     Page load(Archive session, String name, boolean comments, Source source, String after) throws Exception {
@@ -113,7 +125,7 @@ final class ActivityIndex {
                     + records.size() + " kept=" + rows.size() + " before=" + (before > 0));
             boolean full = records instanceof Archive.Records ? ((Archive.Records) records).full() : records.size() >= Archive.PAGE;
             String next = full && oldest != Long.MAX_VALUE ? Long.toString(oldest) : null;
-            return new Page(rows, next);
+            return new Page(rows, next, !(records instanceof Archive.Rows) || ((Archive.Rows) records).settled);
         });
         if (page != null && session == Archive.session()) {
             for (JSONObject row : page.rows) add(row, comments, source);

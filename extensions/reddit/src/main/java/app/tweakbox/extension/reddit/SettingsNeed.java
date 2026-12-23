@@ -31,6 +31,7 @@ final class SettingsNeed {
             case ExtraFeatures.RECOVER_THREADS:
             case ExtraFeatures.DISCOVER:
             case ExtraFeatures.COMMUNITIES:
+            case ExtraFeatures.PULLPUSH:
                 return ExtraFeatures.ARCHIVE;
             default:
                 return null;

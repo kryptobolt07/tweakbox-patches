@@ -1,7 +1,7 @@
 # Reddit — Restore Deleted Content — Search and recovery boundaries
 
 - **Parent:** [README](README.md)
-- **Updated:** `2026-12-21`
+- **Updated:** `2026-12-23`
 - **Summary:** Search scoping, source precedence and pagination boundaries.
 
 ## Search and recovery boundaries
@@ -33,3 +33,25 @@ RecoverySearch owns DynamicSearch replay. RecoveryInterceptor retains routing an
 - Shared OkHttp integration installs each interceptor once. A separately built archive client skips both. No replay of mutations.
 - Compare real reply shapes with the packaged Apollo selections and parser checks for missing profiles and communities. Check read-only controls, archive attribution and cache isolation before release.
 - Phone checks follow I01–I29. Use read-only navigation. Inspect only structure logs for normal and unavailable variants, never dump reply contents.
+
+## Archives
+
+`Archive` asks the sources in order and `ArchiveSource` holds what differs between them ([ADR 0021](../../decisions/0021-reddit-second-archive-and-outage-notice.md)).
+
+| | Arctic Shift | PullPush |
+|---|---|---|
+| Asked | First, always | When Arctic Shift fails, is paused, lacks ids, or has an empty page or thread |
+| Page size name | `limit` | `size` |
+| Order | `sort` | `sort` with `sort_type=created_utc` |
+| Thread | `link_id`, bare id | `link_id`, bare id |
+| Community record | Yes | None |
+| Time limit, pause | 12 s, 30 s after two failures | 4 s, 60 s after one failure |
+
+**PullPush, documented by its clients.** Read on 2026-12-24 in `jacklenzotti/pullpush-mcp`, `maxjo020418/BAScraper` and `ihsoyCT/ctarchive`:
+
+- Endpoints `/reddit/search/submission/` and `/reddit/search/comment/`. Replies are `{"data": [...]}` with an optional `metadata`. A failed reply can carry an `error` text.
+- `ids`, `author`, `subreddit`, `before` and `after` in epoch seconds, `sort`, `sort_type`, `size` from 1 to 100. `link_id` works for comments only. The next page is `before` the last row's `created_utc`.
+- `ctarchive` sends `limit`. The two clients that validate parameters say `size`, so we send `size` and assume no default.
+- `permalink` and `url` can be missing.
+
+**PullPush, not verified live.** It has never answered us: connections open and then nothing arrives. Unknown are the types of the values, whether `before` and `after` exclude the second they name, the real rate limit, how old and complete the data is, and whether any request succeeds. The parser accepts times as text or decimals and ids without prefixes. The test fixtures are built from the clients' code, not recorded.

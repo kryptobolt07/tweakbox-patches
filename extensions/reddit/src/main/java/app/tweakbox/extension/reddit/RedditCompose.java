@@ -31,6 +31,32 @@ final class RedditCompose {
     static void renderCheckbox(boolean checked, Function1<Boolean, Object> change,
                                Function2<Object, Integer, Object> label, Object composer) { throw new AssertionError(); }
 
+    /** Reddit's button in one of {@link #buttonLook}'s looks, at the size its error states use. */
+    static void renderButton(Function2<Object, Integer, Object> label, Function0<Object> click, Object look,
+                             Object composer) { throw new AssertionError(); }
+
+    /** The look Reddit's error states give their button. */
+    static Object primaryLook() { throw new AssertionError(); }
+
+    /** Reddit's button look of this name, such as Secondary, or the primary one when a build has no such look. */
+    static Object buttonLook(String name) {
+        Object primary = primaryLook();
+        for (java.lang.reflect.Field field : primary.getClass().getDeclaredFields()) {
+            if (!java.lang.reflect.Modifier.isStatic(field.getModifiers()) || field.getType() != primary.getClass()) continue;
+            try {
+                field.setAccessible(true);
+                Object look = field.get(null);
+                if (look != null && name.equals(look.toString())) return look;
+            } catch (ReflectiveOperationException | RuntimeException unreadable) {
+                return primary;
+            }
+        }
+        return primary;
+    }
+
+    /** Text in the style around it. */
+    static void renderText(String text, Object composer) { throw new AssertionError(); }
+
     /** Reddit's icon, in the current content colour. */
     static void renderIcon(Object icon, Object composer) { throw new AssertionError(); }
 

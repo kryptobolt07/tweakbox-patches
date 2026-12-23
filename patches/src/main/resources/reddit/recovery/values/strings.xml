@@ -3,7 +3,9 @@
     <string name="tweakbox_reddit_recovery_settings_section">Search and recovery</string>
     <string name="tweakbox_reddit_recovered_marker">Recovered from the archive</string>
     <string name="tweakbox_reddit_settings_archive">Use the Arctic Shift archive</string>
-    <string name="tweakbox_reddit_settings_archive_summary">Needed to bring back deleted content. Asks a third-party archive for copies.</string>
+    <string name="tweakbox_reddit_settings_archive_summary">Needed to bring back deleted content. Sends names and IDs to this outside archive.</string>
+    <string name="tweakbox_reddit_settings_pullpush">Also use PullPush</string>
+    <string name="tweakbox_reddit_settings_pullpush_summary">Ask a second outside archive when Arctic Shift is down or has no copy. It gets the same names and IDs, and may have no copy either.</string>
     <string name="tweakbox_reddit_settings_recover_threads">Show deleted comments</string>
     <string name="tweakbox_reddit_settings_recover_threads_summary">Fill in deleted or removed comments with archived copies. Needs the archive.</string>
     <string name="tweakbox_reddit_settings_discover_replies">Show comments Reddit leaves out</string>
@@ -22,7 +24,15 @@
     <string name="tweakbox_reddit_search_try_again">Try a different word or phrase.</string>
     <string name="tweakbox_reddit_search_retry">Retry search</string>
     <string name="tweakbox_reddit_search_unavailable">Some matches couldn\'t load</string>
-    <string name="tweakbox_reddit_search_busy">The archive is busy. Try again in a moment.</string>
+    <string name="tweakbox_reddit_search_busy">The archive isn\'t answering. Reddit itself is working. Try again in a moment.</string>
+    <string name="tweakbox_reddit_archive_notice_title">The archive isn\'t working right now</string>
+    <string name="tweakbox_reddit_archive_notice_title_both">The archives aren\'t working right now</string>
+    <string name="tweakbox_reddit_archive_notice_offer">This page comes from Arctic Shift, an outside archive that isn\'t answering. Reddit itself is working. You can also ask PullPush, another outside archive. It gets the same names and IDs.</string>
+    <string name="tweakbox_reddit_archive_notice_both">This page comes from outside archives, and neither Arctic Shift nor PullPush is answering. Reddit itself is working.</string>
+    <string name="tweakbox_reddit_archive_notice_nothing">This page comes from outside archives. Arctic Shift isn\'t answering, and PullPush has no copy of it. Reddit itself is working.</string>
+    <string name="tweakbox_reddit_archive_notice_more">The archive isn\'t answering, so older items can\'t load</string>
+    <string name="tweakbox_reddit_archive_notice_use_pullpush">Also use PullPush</string>
+    <string name="tweakbox_reddit_archive_try_again">Try again</string>
     <string name="tweakbox_reddit_hidden">Hidden on profile · Reddit search</string>
     <string name="tweakbox_reddit_removed">Deleted or removed · Archive</string>
     <string name="tweakbox_reddit_archive_activity">archived activity</string>

@@ -55,6 +55,8 @@ final class ArchivePages {
     private static JSONObject record(Archive archive, String fullname) {
         Map<String, JSONObject> found = archive.byIds(Archive.Kind.POST, Collections.singletonList(fullname));
         JSONObject record = found.get(fullname);
+        // Only an archive that answered can say it has none.
+        ArchiveNotice.post(fullname, record == null && archive.active() && !archive.answered(Archive.Kind.POST, fullname));
         return record != null && NsfwPolicy.visible(record) && ThreadRecovery.allowed(record) ? record : null;
     }
 

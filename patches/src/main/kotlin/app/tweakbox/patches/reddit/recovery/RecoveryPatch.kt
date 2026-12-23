@@ -8,7 +8,7 @@ import app.tweakbox.patches.shared.executeNamed
 @Suppress("unused")
 val recoveryPatch = patch(
     name = "Recover hidden and deleted content",
-    description = "Shows hidden profile activity and optionally recovers deleted comments, accounts and banned communities from Arctic Shift.",
+    description = "Shows hidden profile activity and optionally recovers deleted comments, accounts and banned communities from the Arctic Shift and PullPush archives.",
     default = true,
 ) {
     compatibleWith(COMPATIBILITY_REDDIT)
@@ -19,6 +19,7 @@ val recoveryPatch = patch(
         installRecoveryBadges()
         installArchiveVoting()
         installRecoveryIndicators()
+        installArchiveNotice()
         installReadOnlyJoin()
         installProfileCommunityRoute()
         enablePatch("recovery")

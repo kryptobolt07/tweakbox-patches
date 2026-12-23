@@ -31,6 +31,8 @@ final class ExtraFeatures {
     static final String DETAILED_COMMENTS = "detailed_comments";
     /** Content recovery (ADR 0019). The archive is a third-party service, so it starts off. */
     static final String ARCHIVE = "archive";
+    /** Also asks the PullPush archive when Arctic Shift cannot help (ADR 0021). Another third party, so it starts off. */
+    static final String PULLPUSH = "pullpush";
     static final String RECOVER_THREADS = "recover_threads";
     static final String RECOVER_PROFILES = "recover_profiles";
     static final String COMMUNITIES = "recover_communities";
@@ -84,6 +86,7 @@ final class ExtraFeatures {
         KNOWN.put(key, value);
         if (!value && (FEED_FILTERS.equals(key) || COMMENT_FILTERS.equals(key))) ActivityFilters.disable(key);
         if (!value && (ARCHIVE.equals(key) || RECOVER_PROFILES.equals(key) || COMMUNITIES.equals(key))) Archive.clear();
+        if (PULLPUSH.equals(key)) Archive.session().reconsider();
         SharedPreferences preferences = preferences();
         if (preferences != null) preferences.edit().putBoolean(key, value).apply();
     }
@@ -101,6 +104,7 @@ final class ExtraFeatures {
             case RECOVER_PROFILES:
             case RECOVER_THREADS:
             case ARCHIVE:
+            case PULLPUSH:
             case DISCOVER:
             case COMMUNITIES:
                 return InstalledPatches.recovery();

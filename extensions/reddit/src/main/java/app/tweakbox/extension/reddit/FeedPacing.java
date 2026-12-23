@@ -58,10 +58,11 @@ final class FeedPacing {
     /**
      * Reads past pages that show nothing; throws when the budget ends with nothing to show yet.
      *
-     * @param rowsShown whether the request continues a list that already shows rows
+     * @param whole whether Reddit's own list may stand as it is when only an archive that never answered is left:
+     *     it already shows rows, or no filter emptied it
      * @param key from {@link #key} for the request as Reddit sent it, before any resume changed its cursor
      */
-    static void fill(String op, String key, JSONObject data, boolean rowsShown, Pages pages) throws IOException {
+    static void fill(String op, String key, JSONObject data, boolean whole, Pages pages) throws IOException {
         if (!emptyWithMore(op, data)) return;
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(BUDGET_MS);
         int read = 0;
@@ -80,7 +81,7 @@ final class FeedPacing {
         }
         // A page that could not be read is not the end of the list either: an empty one would say so.
         if (!emptyWithMore(op, data)) return;
-        if (rowsShown && ActivityRecovery.Unavailable.complete(failed)) {
+        if (whole && ActivityRecovery.Unavailable.complete(failed)) {
             // Reddit's list was read to its end. An archive that is down is no reason for an error under it.
             end(op, data);
             return;

@@ -29,6 +29,7 @@ final class SettingsCategories {
             {"recover_profiles", ExtraFeatures.RECOVER_PROFILES},
             {"recover_threads", ExtraFeatures.RECOVER_THREADS},
             {"archive", ExtraFeatures.ARCHIVE},
+            {"pullpush", ExtraFeatures.PULLPUSH},
             {"discover_replies", ExtraFeatures.DISCOVER},
             {"recover_communities", ExtraFeatures.COMMUNITIES},
     };

@@ -70,7 +70,8 @@ final class ArchiveStore {
             partial.delete();
             return;
         }
-        if (address.contains("/posts/search?") || address.contains("/posts/ids?")) index(file, data);
+        if (address.contains("/posts/search?") || address.contains("/posts/ids?")
+                || address.contains("/search/submission/?")) index(file, data);
         trim();
     }
 

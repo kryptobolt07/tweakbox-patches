@@ -29,7 +29,7 @@ Click the button below to add this source in Morphe Manager (supports both `main
 
 [PATCHES.md](PATCHES.md) describes each one.
 
-**Where the options are:** in Reddit, open **Settings → Extra features**. Applying a patch makes its options available there. Deleted posts and comments come from Arctic Shift, an outside archive that is contacted only after you turn that option on.
+**Where the options are:** in Reddit, open **Settings → Extra features**. Applying a patch makes its options available there. Deleted posts and comments come from Arctic Shift, an outside archive that is contacted only after you turn that option on. A second archive, PullPush, has its own option and is asked only when Arctic Shift is down or has no copy.
 
 ### Using it with other patch sources
 

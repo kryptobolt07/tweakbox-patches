@@ -44,6 +44,11 @@ final class ActivityRecovery {
         }
     }
 
+    /** See {@link Archive#reconsider}. */
+    void forgetPages() {
+        synchronized (indexes) { indexes.values().forEach(ActivityIndex::forgetPages); }
+    }
+
     boolean hasSearchData() { return !indexes.isEmpty(); }
 
     ActivityIndex existing(String name, boolean community) {
@@ -496,17 +501,25 @@ final class ActivityRecovery {
         Scope scope = new Scope(id, true, false);
         java.util.concurrent.Future<JSONObject> metaFuture = community
                 ? META_POOL.submit(() -> archive.community(name, id)) : null;
-        scope.first = records(archive, new Cursor(community ? FEED : POSTS, name, scope, null, 0, false));
-        if (scope.first.isEmpty() && !community && archive.active()) {
+        Batch rows = records(archive, new Cursor(community ? FEED : POSTS, name, scope, null, 0, false));
+        boolean silent = rows.failed;
+        if (rows.isEmpty() && !community && archive.active()) {
             scope.comments = true;
-            scope.first = records(archive, new Cursor(COMMENTS, name, scope, null, 0, false));
+            rows = records(archive, new Cursor(COMMENTS, name, scope, null, 0, false));
+            silent |= rows.failed;
         }
-        if (scope.first.isEmpty() || !archive.active()) {
+        // No archive could say. Reddit's page opens on its tabs, whose error state says why they are empty and can
+        // try again, instead of the dead end that would read as "nothing was archived".
+        final boolean outage = rows.isEmpty() && silent;
+        if (rows.isEmpty() && !outage || !archive.active()) {
             if (metaFuture != null) metaFuture.cancel(true);
             return false;
         }
-        long earliest = Long.MAX_VALUE;
-        for (JSONObject row : scope.first) earliest = Math.min(earliest, row.getLong("created_utc"));
+        if (outage) scope.comments = false;
+        else scope.first = rows;
+        // Reddit's header needs an age. Without evidence it says "0d"; a missing one breaks the page.
+        long earliest = outage ? System.currentTimeMillis() / 1000L : Long.MAX_VALUE;
+        for (JSONObject row : rows) earliest = Math.min(earliest, row.getLong("created_utc"));
         JSONObject meta = null;
         if (metaFuture != null) {
             try {
@@ -526,19 +539,20 @@ final class ActivityRecovery {
             if (icon.isEmpty()) icon = ActivityCards.sanitizeRedditUrl(meta.optString("icon_img", ""));
             if (!icon.isEmpty()) scope.communityIcon = icon;
         }
-        String label = ActivityHeaders.stateLabel(community ? "PRIVATE".equals(node.optString("forbiddenReason"))
+        String state = community ? "PRIVATE".equals(node.optString("forbiddenReason"))
                 ? "private_community" : "banned_community"
-                : "DeletedRedditor".equals(node.optString("__typename")) ? "deleted_account" : "suspended_account");
-        if (community && meta == null) meta = ActivityHeaders.fromPosts(scope.first);
+                : "DeletedRedditor".equals(node.optString("__typename")) ? "deleted_account" : "suspended_account";
+        String label = outage ? RecoveryInterceptor.label(state) : ActivityHeaders.stateLabel(state);
+        if (community && meta == null) meta = ActivityHeaders.fromPosts(rows);
         if (community) {
             scope.meta = meta;
             scope.name = name;
             scope.learnFlairs(scope.first);
-            if (meta != null && !meta.has("over18") && !meta.has("over_18")) meta.put("over18", ActivityHeaders.mostlyNsfw(scope.first));
+            if (meta != null && !meta.has("over18") && !meta.has("over_18")) meta.put("over18", ActivityHeaders.mostlyNsfw(rows));
         }
         data.put(field, community ? ActivityHeaders.community(name, id, label, earliest, meta, !scope.flairs.isEmpty())
-                : ActivityHeaders.account(name, id, label, earliest, scope.comments ? 0 : scope.first.size(),
-                scope.comments ? scope.first.size() : 0));
+                : ActivityHeaders.account(name, id, label, earliest, scope.comments ? 0 : rows.size(),
+                scope.comments ? rows.size() : 0));
         synchronized (scopes) {
             scopes.put(key, scope);
             scopes.notifyAll();
@@ -584,7 +598,8 @@ final class ActivityRecovery {
         rows.full = raw instanceof Archive.Records ? ((Archive.Records) raw).full() : raw.size() >= Archive.PAGE;
         for (JSONObject row : raw) {
             long created = row.optLong("created_utc");
-            if (created > 0) rows.last = created;
+            if (created > 0) rows.last = rows.last == 0 ? created
+                    : from.ascending ? Math.max(rows.last, created) : Math.min(rows.last, created);
             if (!ActivityRows.eligible(row, from.name, community, from.scope.id)) continue;
             if (community && from.scope.id != null && !row.isNull("subreddit_id")
                     && !from.scope.id.equalsIgnoreCase(row.optString("subreddit_id"))) continue;
@@ -603,15 +618,12 @@ final class ActivityRecovery {
         boolean hasMore = false;
         int maxPages = from.flairs != null ? MAX_PAGES_PER_STEP * 2 : MAX_PAGES_PER_STEP;
         for (int p = 0; p < maxPages && archive.active(); p++) {
-            if (Archive.coolingDown()) {
-                hasMore = true;
-                break;
-            }
             List<JSONObject> first = (p == 0 && boundary == 0 && !from.ascending) ? from.scope.peek(comments) : null;
             Batch rows = first instanceof Batch ? (Batch) first
                     : records(archive, new Cursor(from.op, from.name, from.scope, null, boundary, from.ascending));
             if (rows.failed) {
                 // Not the end: the next request asks for this page again.
+                if (collected.isEmpty()) throw new ArchiveNotice.Outage();
                 hasMore = true;
                 break;
             }
