@@ -44,11 +44,11 @@ If two sources change the same code, the patching log has one warning, "Tweakbox
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.8.1-dev.4](https://github.com/kryptobolt07/tweakbox-patches/releases/tag/v1.8.1-dev.4)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**15 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.8.1](https://github.com/kryptobolt07/tweakbox-patches/releases/tag/v1.8.1)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**14 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
-| 1 | [**Reddit**](PATCHES.md#reddit-comredditfrontpage) | 15 | `2026.50.0`, `2026.49.0` | [`com.reddit.frontpage`](https://play.google.com/store/apps/details?id=com.reddit.frontpage) |
+| 1 | [**Reddit**](PATCHES.md#reddit-comredditfrontpage) | 14 | `2026.50.0`, `2026.49.0` | [`com.reddit.frontpage`](https://play.google.com/store/apps/details?id=com.reddit.frontpage) |
 <!-- PATCHES_END -->
 
 ### 🛠️ Building locally
