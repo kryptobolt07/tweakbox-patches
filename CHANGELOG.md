@@ -1,3 +1,9 @@
+## [1.9.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.1...v1.9.0-dev.1) (2026-12-23)
+
+### ✨ New Features
+
+* explain when the archives are down and offer PullPush as a second archive ([09acf2d](https://github.com/kryptobolt07/tweakbox-patches/commit/09acf2d27245834578fd6fba4e16144234fe0a51))
+
 ## [1.8.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.0...v1.8.1) (2026-12-23)
 
 ### 🐛 Bug Fixes

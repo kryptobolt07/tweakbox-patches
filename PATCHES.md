@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.8.1** (`main`) · **14 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.9.0-dev.1** (`dev`) · **15 patches** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -18,9 +18,10 @@
 | **Hide chat typing indicator** | Adds a privacy option to stop Reddit from sending typing indicators in chats. |
 | **Mark chat messages unread** | Lets you mark messages unread from the message menu and customize unread indicators in Chats. |
 | **Open blocked profiles directly** | Lets you open profiles you blocked directly without Reddit's warning screen. |
+| **Patch diagnostics** | Adds optional in-memory diagnostics recording and a shareable report under Extra features. Recording starts off. |
 | **Profile and list filters** | Adds Reddit's Feed Options filter sheet to profile Posts, Comments, Saved, Hidden, Upvoted and Downvoted tabs, with multi-select community, author and site pickers. |
 | **Profile comment cards** | Adds an optional card layout for profile comments, like Reddit's post cards: community icon, post title, who you replied to, full text, media, voting, sharing and saving. |
-| **Recover hidden and deleted content** | Shows hidden profile activity and optionally recovers deleted comments, accounts and banned communities from Arctic Shift. |
+| **Recover hidden and deleted content** | Shows hidden profile activity and optionally recovers deleted comments, accounts and banned communities from the Arctic Shift and PullPush archives. |
 | **Saved, History and personal lists** | Adds Hidden, Upvoted and Downvoted tabs to your profile, searchable Saved and History lists, and automatic History refresh after opening posts. |
 | **Search chat messages** | Adds search on Chats home and inside conversations, with filters, media gallery and local history options. |
 | **View posts signed out** | Loads mature posts, communities and profiles from Reddit's public signed-out view (read-only) inside native screens and hides the mature banner. |
