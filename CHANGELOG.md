@@ -1,3 +1,9 @@
+## [1.9.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.9.0-dev.1...v1.9.0-dev.2) (2026-12-28)
+
+### ✨ New Features
+
+* open chat links in the chat and copy the link to a message ([6d35463](https://github.com/kryptobolt07/tweakbox-patches/commit/6d354634b1ed44c502b50eecb4f373980e19e41f))
+
 ## [1.9.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.1...v1.9.0-dev.1) (2026-12-23)
 
 ### ✨ New Features
