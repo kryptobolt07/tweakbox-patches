@@ -1,8 +1,8 @@
 {
-  "created_at": "2026-12-23T19:35:54",
-  "description": "## [1.9.0-dev.1](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.8.1...v1.9.0-dev.1) (2026-12-23)\n\n### ✨ New Features\n\n* explain when the archives are down and offer PullPush as a second archive ([09acf2d](https://github.com/kryptobolt07/tweakbox-patches/commit/09acf2d27245834578fd6fba4e16144234fe0a51))",
-  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.9.0-dev.1/patches-1.9.0-dev.1.mpp",
+  "created_at": "2026-12-28T08:46:12",
+  "description": "## [1.9.0-dev.2](https://github.com/kryptobolt07/tweakbox-patches/compare/v1.9.0-dev.1...v1.9.0-dev.2) (2026-12-28)\n\n### ✨ New Features\n\n* open chat links in the chat and copy the link to a message ([6d35463](https://github.com/kryptobolt07/tweakbox-patches/commit/6d354634b1ed44c502b50eecb4f373980e19e41f))",
+  "download_url": "https://github.com/kryptobolt07/tweakbox-patches/releases/download/v1.9.0-dev.2/patches-1.9.0-dev.2.mpp",
   "signature_download_url": "",
-  "version": "1.9.0-dev.1",
+  "version": "1.9.0-dev.2",
   "public_key": "uZEm76I7mJHtksHN0rv1zkhfSVTMjEp89fuMCi/mOAI="
 }
