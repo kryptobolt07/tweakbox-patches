@@ -22,7 +22,7 @@ Click the button below to add this source in Morphe Manager (supports both `main
 
 | Area | Patches |
 |---|---|
-| Chat | Search chat messages, Faster chats, Mark chat messages unread, Hide chat typing indicator |
+| Chat | Search chat messages, Faster chats, Mark chat messages unread, Chat links, Hide chat typing indicator |
 | Profiles and lists | Saved, History and personal lists, Profile and list filters, Customize profile and Search tabs, Profile comment cards |
 | Hidden and deleted content | Recover hidden and deleted content, View posts signed out, Open blocked profiles directly |
 | Everyday use | Customize navigation bar, Copy post text, Hide app update prompts |

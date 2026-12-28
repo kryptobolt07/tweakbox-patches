@@ -11,6 +11,7 @@ One living spec per feature, `docs/specs/<app>-<feature>.md` (or split into `doc
 |---|---|---|---|
 | [Reddit — Open Blocked Profiles Directly](reddit-blocked-profiles.md) | com.reddit.frontpage | in-progress | Let a profile the viewer blocked open without Reddit's "You have blocked" screen, switched on from a checkbox on that screen or from Extra features. |
 | [Reddit — Expanded Chat Details](reddit-chat-details.md) | com.reddit.frontpage | retired | Retired. Replaced Reddit's chat settings page with a page of its own: header, actions, Reddit's options, and the chat's members, media, links and pins. The user removed it after trying it; Reddit's own page is back. |
+| [Reddit — Chat Links](reddit-chat-links.md) | com.reddit.frontpage | in-progress | Open links to a chat or chat message in Reddit's own chat instead of the in-app browser, and copy the link to a message from its long-press menu. |
 | [Reddit — Chat Search](reddit-chat-search/README.md) *(8 parts)* | com.reddit.frontpage | in-progress | Discover chats and search available messages from Chats home or browse and search one conversation from its header. Each entry keeps its scope, filters and return path. |
 | [Reddit — Chat Speed](reddit-chat-speed.md) | com.reddit.frontpage | in-progress | Shorten the wait after joining or creating a chat and include cached pins in the first Chats page. |
 | [Reddit — Copy Post Text](reddit-copy-post-text.md) | com.reddit.frontpage | in-progress | Copy a post body from Reddit’s post menu. |

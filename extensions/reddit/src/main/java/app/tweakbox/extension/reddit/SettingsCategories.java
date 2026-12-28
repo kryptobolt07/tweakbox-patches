@@ -93,6 +93,7 @@ final class SettingsCategories {
             return SettingsPage.installed(page.activity, ChatSpeedSettings.MARKER)
                     || InstalledPatches.chatSearch()
                     || InstalledPatches.chatUnread()
+                    || InstalledPatches.chatLinks()
                     || InstalledPatches.chatPrivacy();
         }
         if ("page_lists".equals(area.name)) return InstalledPatches.personalLists();
@@ -132,6 +133,11 @@ final class SettingsCategories {
                 row.setVisibility(unread ? View.VISIBLE : View.GONE);
                 list.addView(row);
             }
+        }
+        if (InstalledPatches.chatLinks()) {
+            page.section(list, SettingsPage.string(page.activity, "section_chat_links"));
+            list.addView(page.toggle("open_chat_links", ExtraFeatures.CHAT_LINKS));
+            list.addView(page.toggle("copy_chat_link", ExtraFeatures.COPY_CHAT_LINK));
         }
         if (InstalledPatches.chatPrivacy()) {
             page.section(list, SettingsPage.string(page.activity, "section_chat_privacy"));

@@ -22,6 +22,7 @@ public final class InstalledPatches {
     public static boolean chatSearch() { return flag("chatSearch"); }
     public static boolean chatUnread() { return flag("chatUnread"); }
     public static boolean chatPrivacy() { return flag("chatPrivacy"); }
+    public static boolean chatLinks() { return flag("chatLinks"); }
     public static boolean recovery() { return flag("recovery"); }
     public static boolean profileFilters() { return flag("profileFilters"); }
     public static boolean personalLists() { return flag("personalLists"); }

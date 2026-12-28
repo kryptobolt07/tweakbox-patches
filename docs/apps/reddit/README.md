@@ -37,6 +37,7 @@ Ranked by impact × effort after subtracting what Reddit and Morphe (84 Reddit p
 | 12 | N1 | Customize navigation bar | 3 / M | in-progress | [reddit-navigation-bar](../../specs/reddit-navigation-bar.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/dock/*.kt`, `patches/src/main/resources/reddit/dock/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/Dock*.java` |
 | 13 | C4 | Faster chats | 3 / M | in-progress | [reddit-chat-speed](../../specs/reddit-chat-speed.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/speed/*.kt`, `patches/src/main/resources/reddit/speed/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/ChatSpeed*.java`, `ChatWake.java`, `ChatPins.java` |
 | 14 | P2 | Copy post text | 2 / S | in-progress | [reddit-copy-post-text](../../specs/reddit-copy-post-text.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/posts/CopyPostTextPatch.kt`, `patches/src/main/resources/reddit/posts/values/strings.xml`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/PostText.java` |
+| 15 | C5 | Chat links | 3 / S | in-progress | [reddit-chat-links](../../specs/reddit-chat-links.md) | `patches/src/main/kotlin/app/tweakbox/patches/reddit/chat/ChatLinksPatch.kt`, `extensions/reddit/src/main/java/app/tweakbox/extension/reddit/ChatLinks.java` |
 
 Reddit patch modules use `patches/src/main/kotlin/app/tweakbox/patches/reddit/*/*.kt`.
 

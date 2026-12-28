@@ -25,6 +25,14 @@
     <string name="tweakbox_reddit_settings_chat_unread_mark_none">No marker</string>
     <string name="tweakbox_reddit_settings_chat_unread_bold">Bold unread chats</string>
     <string name="tweakbox_reddit_settings_chat_unread_bold_summary">Show the name and last message in bold, like Reddit</string>
+    <string name="tweakbox_reddit_settings_section_chat_links">Chat links</string>
+    <string name="tweakbox_reddit_settings_open_chat_links">Open chat links in the chat</string>
+    <string name="tweakbox_reddit_settings_open_chat_links_summary">Links to a chat or message open here instead of in the browser</string>
+    <string name="tweakbox_reddit_settings_copy_chat_link">Copy link to a message</string>
+    <string name="tweakbox_reddit_settings_copy_chat_link_summary">Adds Copy link when you long press a chat message</string>
+    <string name="tweakbox_reddit_settings_chat_link_copy">Copy link</string>
+    <string name="tweakbox_reddit_settings_chat_link_copied">Link copied</string>
+    <string name="tweakbox_reddit_settings_chat_link_not_copied">Couldn’t copy the link</string>
     <string name="tweakbox_reddit_settings_section_chat_privacy">Privacy</string>
     <string name="tweakbox_reddit_settings_chat_block_typing">Hide when I’m typing</string>
     <string name="tweakbox_reddit_settings_chat_block_typing_summary">Others won’t see the typing indicator</string>

@@ -78,11 +78,15 @@ private object MessageDividerFingerprint : Fingerprint(
     ),
 )
 
-internal fun installReadActions(message: String) {
+/**
+ * Lets [owner] add rows to a message's menu: `sheet(Object)` receives the open menu, `insert(List, Object)` Reddit's
+ * rows and the message, and `action` and `dismiss` build a row and close the menu. Returns Reddit's row constructor.
+ */
+internal fun installMessageMenu(owner: String, message: String): MethodReference {
     MessageSheetFingerprint.method.addInstruction(0,
-        "invoke-static/range {p0 .. p0}, $MARKS->sheet(Ljava/lang/Object;)V")
+        "invoke-static/range {p0 .. p0}, $owner->sheet(Ljava/lang/Object;)V")
     val close = (DismissMessageFingerprint.match().instructionMatches.single().instruction as ReferenceInstruction).reference
-    replaceBridge(MARKS, "dismiss", 0) {
+    replaceBridge(owner, "dismiss", 0) {
         """
             check-cast p0, $SHEET
             invoke-virtual {p0}, $close
@@ -99,7 +103,7 @@ internal fun installReadActions(message: String) {
         }
     val icon = ctor.parameterTypes.first()
     val iconCtor = Fingerprint(definingClass = icon.toString(), name = "<init>", parameters = listOf("J", "I", "Z")).originalMethod
-    replaceBridge(MARKS, "action", 7) {
+    replaceBridge(owner, "action", 7) {
         """
             new-instance v1, $icon
             const-wide v2, 0x1400000014L
@@ -119,8 +123,13 @@ internal fun installReadActions(message: String) {
     val scratch = menu.method.findFreeRegister(build.index)
     menu.method.addInstructions(build.index, """
         move-object/from16 v$scratch, p0
-        invoke-static {v$list, v$scratch}, $MARKS->insert(Ljava/util/List;Ljava/lang/Object;)V
+        invoke-static {v$list, v$scratch}, $owner->insert(Ljava/util/List;Ljava/lang/Object;)V
     """)
+    return ctor
+}
+
+internal fun installReadActions(message: String) {
+    installMessageMenu(MARKS, message)
     val badge = UnreadBadgeFingerprint.match()
     val room = badge.instructionMatches[1].fieldReference
     val flag = badge.instructionMatches.last()

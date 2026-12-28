@@ -21,6 +21,10 @@ final class ExtraFeatures {
     /** Suppresses outgoing Matrix typing indicators. Starts off. */
     static final String CHAT_BLOCK_TYPING = "chat_block_typing";
     static final String SLIDE_CHATS = "slide_chats";
+    /** Opens links to chats and chat messages in the chat instead of the in-app browser. */
+    static final String CHAT_LINKS = "open_chat_links";
+    /** Adds "Copy link" to a chat message's menu. */
+    static final String COPY_CHAT_LINK = "copy_chat_link";
     /** Keep the active tab when launching profile Search or changing the words of any search. Starts off. */
     static final String KEEP_SEARCH_TAB = "keep_search_tab";
     /** Allow submitting blank queries on non-AI Reddit Search surfaces. Starts off. */
@@ -56,7 +60,7 @@ final class ExtraFeatures {
      */
     private static final java.util.Set<String> STARTS_ON = new java.util.HashSet<>(java.util.Arrays.asList(
             SEARCH, FEED_FILTERS, COMMENT_FILTERS, SEARCH_FILTERS, AUTO_REFRESH_HISTORY, ChatSpeed.JOIN, ChatSpeed.CREATE,
-            RECOVER_PROFILES, RECOVER_THREADS, HIDE_UPDATE_PROMPT, COPY_POST_TEXT));
+            RECOVER_PROFILES, RECOVER_THREADS, HIDE_UPDATE_PROMPT, COPY_POST_TEXT, CHAT_LINKS, COPY_CHAT_LINK));
 
     private static volatile Context app;
     private static final java.util.Map<String, Boolean> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
@@ -101,6 +105,9 @@ final class ExtraFeatures {
                 return InstalledPatches.chatUnread();
             case CHAT_BLOCK_TYPING:
                 return InstalledPatches.chatPrivacy();
+            case CHAT_LINKS:
+            case COPY_CHAT_LINK:
+                return InstalledPatches.chatLinks();
             case RECOVER_PROFILES:
             case RECOVER_THREADS:
             case ARCHIVE:

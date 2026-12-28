@@ -19,6 +19,7 @@ public class InstalledPatchesTest {
         FLAG_KEYS.put("chatSearch", Arrays.asList(ExtraFeatures.SEARCH, ExtraFeatures.SLIDE_CHATS));
         FLAG_KEYS.put("chatUnread", Arrays.asList(ExtraFeatures.CHAT_UNREAD));
         FLAG_KEYS.put("chatPrivacy", Arrays.asList(ExtraFeatures.CHAT_BLOCK_TYPING));
+        FLAG_KEYS.put("chatLinks", Arrays.asList(ExtraFeatures.CHAT_LINKS, ExtraFeatures.COPY_CHAT_LINK));
         FLAG_KEYS.put("recovery", Arrays.asList(
                 ExtraFeatures.RECOVER_PROFILES,
                 ExtraFeatures.RECOVER_THREADS,
@@ -44,6 +45,7 @@ public class InstalledPatchesTest {
         assertTrue(InstalledPatches.chatSearch());
         assertTrue(InstalledPatches.chatUnread());
         assertTrue(InstalledPatches.chatPrivacy());
+        assertTrue(InstalledPatches.chatLinks());
         assertTrue(InstalledPatches.recovery());
         assertTrue(InstalledPatches.profileFilters());
         assertTrue(InstalledPatches.personalLists());
@@ -110,6 +112,7 @@ public class InstalledPatchesTest {
             case "chatSearch": return InstalledPatches.chatSearch();
             case "chatUnread": return InstalledPatches.chatUnread();
             case "chatPrivacy": return InstalledPatches.chatPrivacy();
+            case "chatLinks": return InstalledPatches.chatLinks();
             case "recovery": return InstalledPatches.recovery();
             case "profileFilters": return InstalledPatches.profileFilters();
             case "personalLists": return InstalledPatches.personalLists();
